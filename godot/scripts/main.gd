@@ -38,6 +38,8 @@ var fx_layer: Control
 var toast_panel: PanelContainer
 var toast_label: Label
 var hint_label: Label
+var layout: BoxContainer
+var panel: PanelContainer
 # Panel
 var qty_buttons: Array[Button] = []
 var rows: Array = []  # one Dictionary of controls per type
@@ -106,15 +108,29 @@ func _build() -> void:
 	safe.add_theme_constant_override("margin_top", top_inset)
 	add_child(safe)
 
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 0)
-	safe.add_child(col)
+	layout = BoxContainer.new()
+	layout.add_theme_constant_override("separation", 0)
+	safe.add_child(layout)
 
-	_build_stage(col)
-	_build_panel(col)
+	_build_stage(layout)
+	_build_panel(layout)
+	get_viewport().size_changed.connect(_fit_layout)
+	_fit_layout()
+
+
+## Tall screens (phones): stage on top, types below. Wide screens (computers): types on the right,
+## like Clicker Heroes.
+func _fit_layout() -> void:
+	var s := get_viewport_rect().size
+	var wide := s.x > s.y * 1.1
+	layout.vertical = not wide
+	stage.size_flags_stretch_ratio = 1.6 if wide else 1.15
+	panel.custom_minimum_size = Vector2(minf(820.0, s.x * 0.38), 0) if wide else Vector2.ZERO
 
 
 func _safe_top() -> int:
+	if OS.has_feature("web"):
+		return 0
 	var safe := DisplayServer.get_display_safe_area()
 	var screen := DisplayServer.screen_get_size()
 	if screen.y <= 0 or safe.position.y <= 0:
@@ -126,6 +142,7 @@ func _safe_top() -> int:
 func _build_stage(parent: Control) -> void:
 	stage = Control.new()
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stage.size_flags_stretch_ratio = 1.15
 	stage.clip_contents = true
 	stage.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -263,8 +280,9 @@ func _bar(col: Color, h: int) -> ProgressBar:
 
 
 func _build_panel(parent: Control) -> void:
-	var panel := PanelContainer.new()
+	panel = PanelContainer.new()
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var pb := _box(PAPER, 0)
 	pb.content_margin_left = 14
 	pb.content_margin_right = 14

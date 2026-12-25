@@ -1,4 +1,4 @@
-name: Build
+name: Build (tests every push; phone apps on request)
 
 on:
   push:
@@ -29,6 +29,8 @@ jobs:
   android:
     name: Android APK (debug)
     needs: rules
+    # Phone builds run only when started by hand: Actions tab > this workflow > Run workflow.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -108,6 +110,7 @@ jobs:
   ios-library:
     name: iOS Rust library
     needs: rules
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

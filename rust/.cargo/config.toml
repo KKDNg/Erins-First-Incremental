@@ -1,0 +1,8 @@
+# Only used for the web build: cargo +nightly build -Zbuild-std --release --target wasm32-unknown-emscripten
+# Settings from the godot-rust book (web export, no threads).
+[target.wasm32-unknown-emscripten]
+rustflags = [
+    "-C", "link-args=-g -sSIDE_MODULE=2",
+    "-Zlink-native-libraries=no",
+    "-Cllvm-args=-enable-emscripten-cxx-exceptions=0",
+]

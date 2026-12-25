@@ -1,0 +1,105 @@
+name: Website
+
+# Builds the Godot + Rust game for the web and publishes it to GitHub Pages:
+# https://kkdng.github.io/thumplings/
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.7.1
+  # Must match the Emscripten version Godot's own web build uses (godot/.github/workflows/web_builds.yml).
+  EM_VERSION: 4.0.11
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build web version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: ${{ env.EM_VERSION }}
+
+      - name: Rust nightly for the web
+        run: |
+          rustup toolchain install nightly --profile minimal --component rust-src
+          rustup target add wasm32-unknown-emscripten --toolchain nightly
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: web
+
+      - name: Build Rust library (web and Linux)
+        working-directory: rust
+        run: |
+          cargo +nightly build -Zbuild-std --release --target wasm32-unknown-emscripten
+          cargo build --release
+          mkdir -p ../godot/bin
+          cp target/wasm32-unknown-emscripten/release/thumplings.wasm ../godot/bin/thumplings.web.wasm
+          cp target/release/libthumplings.so ../godot/bin/libthumplings.linux.x86_64.so
+          ls -la ../godot/bin
+
+      - name: Cache Godot and export templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot and export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          cd ~/godot
+          curl -sL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot && rm godot.zip
+          curl -sL -o t.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q t.tpz && mv templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/ && rm -r t.tpz templates
+
+      - name: Smoke test (game starts, no script errors)
+        working-directory: godot
+        run: |
+          ~/godot/godot --headless --path . --import 2>&1 | tail -3
+          ~/godot/godot --headless --path . --quit-after 300 2>&1 | tee run.log
+          ! grep -E "SCRIPT ERROR|Parse Error" run.log
+
+      - name: Export for web
+        working-directory: godot
+        run: |
+          mkdir -p ../export/web
+          ~/godot/godot --headless --path . --export-release "Web" ../export/web/index.html 2>&1 | tail -20
+          test -s ../export/web/index.html
+          ls -la ../export/web
+          ls ../export/web | grep -q "thumplings.web.wasm"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: export/web
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
