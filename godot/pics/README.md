@@ -1,6 +1,6 @@
 # pics
 
-Put your own creature pictures here, one per Pokédex number. They are packed into the app when you export it.
+Your own creature pictures, one per Pokédex number (currently 0001.webp to 1025.webp). Phone and desktop builds pack them in; the website downloads each one when its creature appears.
 
 The game reads the first number in each file name, so `1.png`, `001.png` and `25-pikachu.png` all work. Numbers 1 to 1025. PNG, WebP, JPG or SVG. If two files share a number, the one named with just the number is used.
 
