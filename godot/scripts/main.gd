@@ -316,8 +316,9 @@ func _build_row(parent: Control, i: int) -> Dictionary:
 		u.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		u.clip_text = true
 		u.add_theme_font_size_override("font_size", 12)
+		u.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.92))
 		u.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
-		u.add_theme_constant_override("outline_size", 4)
+		u.add_theme_constant_override("outline_size", 3)
 		u.tooltip_text = "Level %d: %s" % [game.upgrade_level(k), game.upgrade_text(i, k)]
 		u.pressed.connect(func() -> void: _on_upgrade(i, k))
 		ups.add_child(u)
