@@ -54,12 +54,6 @@ impl ThumpGame {
         self.game.step(&self.data, dt, &mut self.events);
     }
 
-    /// Tap the monster. Returns the damage dealt.
-    #[func]
-    fn tap(&mut self) -> f64 {
-        self.game.tap(&self.data, &mut self.events)
-    }
-
     /// Buy levels of a type. `q` is how many; 0 or less means as many as you can afford.
     #[func]
     fn buy(&mut self, i: i64, q: i64) -> bool {
@@ -161,10 +155,6 @@ impl ThumpGame {
     #[func]
     fn dps(&self) -> f64 {
         self.game.dps(&self.data)
-    }
-    #[func]
-    fn tap_damage(&self) -> f64 {
-        self.game.tap_damage_with(self.game.dps(&self.data))
     }
 
     // ----- the monster in front of you -----
@@ -346,10 +336,16 @@ impl ThumpGame {
 
     // ----- helpers -----
 
-    /// Short number for display: 950, 12.3K, 4.56M ... then 1.23e45.
+    /// Whole number for display, Clicker Heroes style: 33,840 / 146M / 10,191M (rounded down).
     #[func]
     fn format_number(&self, n: f64) -> GString {
         GString::from(format_number(n).as_str())
+    }
+
+    /// Same as format_number but rounded up, for prices (so "5" never hides a price of 5.35).
+    #[func]
+    fn format_price(&self, n: f64) -> GString {
+        GString::from(format_whole(n, true).as_str())
     }
 }
 
@@ -359,34 +355,62 @@ impl ThumpGame {
     }
 }
 
+/// Whole number for display, rounded down.
 pub fn format_number(n: f64) -> String {
+    format_whole(n, false)
+}
+
+/// Whole numbers only, like Clicker Heroes: use the smallest suffix that leaves at most 5 digits,
+/// with commas. 950, 33,840, 146M, 10,191M, 37,586Qa. Past the suffixes: 12,345e36.
+pub fn format_whole(n: f64, round_up: bool) -> String {
     if !n.is_finite() {
-        return "∞".into();
+        return "Infinity".into();
     }
-    if n < 1000.0 {
-        return if n < 10.0 && n.fract() != 0.0 { format!("{n:.1}") } else { format!("{}", n.floor()) };
-    }
-    const U: [&str; 11] = ["K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
-    let e = (n.log10() / 3.0 + 1e-9).floor() as usize;
-    if e <= U.len() {
-        let v = n / 10f64.powi((e * 3) as i32);
-        if v < 100.0 {
-            format!("{v:.2}{}", U[e - 1])
-        } else {
-            format!("{v:.0}{}", U[e - 1])
+    let n = n.max(0.0);
+    const U: [&str; 12] = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
+    let whole = |v: f64| if round_up { (v - 1e-9).ceil().max(0.0) } else { (v + 1e-9).floor() };
+    let mut tier = 0usize;
+    loop {
+        let v = whole(n / 1000f64.powi(tier as i32));
+        if v < 100_000.0 {
+            let s = commas(v as u64);
+            return if tier < U.len() { format!("{s}{}", U[tier]) } else { format!("{s}e{}", tier * 3) };
         }
-    } else {
-        format!("{n:.2e}")
+        tier += 1;
+        if tier > 400 {
+            return "Infinity".into();
+        }
     }
+}
+
+fn commas(v: u64) -> String {
+    let s = v.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn numbers() {
-        assert_eq!(super::format_number(5.0), "5");
-        assert_eq!(super::format_number(2.5), "2.5");
-        assert_eq!(super::format_number(12345.0), "12.35K");
-        assert_eq!(super::format_number(4.5e6), "4.50M");
+        use super::{format_number as f, format_whole};
+        assert_eq!(f(5.0), "5");
+        assert_eq!(f(2.5), "2");
+        assert_eq!(f(950.0), "950");
+        assert_eq!(f(33_840.0), "33,840");
+        assert_eq!(f(146_700_000.0), "146M");
+        assert_eq!(f(10_191_000_000.0), "10,191M");
+        assert_eq!(f(509e9), "509B");
+        assert_eq!(f(37_586e15), "37,586Qa");
+        assert_eq!(f(1.6e3), "1,600");
+        assert_eq!(format_whole(5.35, true), "6");
+        assert_eq!(format_whole(5.0, true), "5");
+        assert!(f(1e40).ends_with("e36"));
     }
 }

@@ -6,7 +6,6 @@ fn main() {
     let mut ev = vec![];
     let (dt, mut t, mut next) = (0.1, 0.0, 25);
     while t < 3600.0 {
-        if (t * 10.0f64).round() as i64 % 2 == 0 { g.tap(&d, &mut ev); }
         g.step(&d, dt, &mut ev);
         g.auto_advance = true;
         for i in 0..TYPES { for k in 0..7 { g.buy_upgrade(i, k); } }

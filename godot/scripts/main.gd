@@ -30,6 +30,9 @@ var qty_index := 0
 var _save_timer := 0.0
 var _row_timer := 0.0
 var _paused_at := 0.0
+var _strip_zone := 0  # zone the strip was last drawn for
+var _hit_timer := 0.0
+var _hit_damage := 0.0  # damage dealt since the last damage number
 
 var layout: BoxContainer
 var left: VBoxContainer
@@ -50,11 +53,9 @@ var strip: HBoxContainer
 var fx_layer: Control
 var toast_panel: PanelContainer
 var toast_label: Label
-var hint_label: Label
 # Left side
 var gold_label: Label
 var dps_label: Label
-var tap_label: Label
 var best_label: Label
 var qty_buttons: Array[Button] = []
 var rows: Array = []  # one Dictionary of controls per type
@@ -92,12 +93,12 @@ func _make_theme() -> Theme:
 	return t
 
 
-func _box(col: Color, radius: int, border := Color.TRANSPARENT, border_w := 0) -> StyleBoxFlat:
+func _box(col: Color, radius: int, border := Color.TRANSPARENT, border_w := 0, pad := 10) -> StyleBoxFlat:
 	var b := StyleBoxFlat.new()
 	b.bg_color = col
 	b.set_corner_radius_all(radius)
-	b.content_margin_left = 10
-	b.content_margin_right = 10
+	b.content_margin_left = pad
+	b.content_margin_right = pad
 	b.content_margin_top = 6
 	b.content_margin_bottom = 6
 	if border_w > 0:
@@ -119,11 +120,11 @@ func _label(text: String, size_: int, col := INK, align := HORIZONTAL_ALIGNMENT_
 	return l
 
 
-func _style_button(b: Button, col: Color, edge: Color) -> void:
-	b.add_theme_stylebox_override("normal", _box(col, 10, edge, 3))
-	b.add_theme_stylebox_override("hover", _box(col.lightened(0.1), 10, edge, 3))
-	b.add_theme_stylebox_override("pressed", _box(col.darkened(0.15), 10, edge, 3))
-	b.add_theme_stylebox_override("disabled", _box(col.lerp(Color("#8b8b8b"), 0.6), 10, edge.lerp(Color("#555555"), 0.6), 3))
+func _style_button(b: Button, col: Color, edge: Color, pad := 10) -> void:
+	b.add_theme_stylebox_override("normal", _box(col, 10, edge, 3, pad))
+	b.add_theme_stylebox_override("hover", _box(col.lightened(0.1), 10, edge, 3, pad))
+	b.add_theme_stylebox_override("pressed", _box(col.darkened(0.15), 10, edge, 3, pad))
+	b.add_theme_stylebox_override("disabled", _box(col.lerp(Color("#8b8b8b"), 0.6), 10, edge.lerp(Color("#555555"), 0.6), 3, pad))
 
 
 # ---------------------------------------------------------------- layout
@@ -252,10 +253,8 @@ func _build_left() -> void:
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tl.add_theme_constant_override("separation", -4)
 	totals.add_child(tl)
-	dps_label = _label("", 20)
-	tap_label = _label("", 20)
+	dps_label = _label("", 26)
 	tl.add_child(dps_label)
-	tl.add_child(tap_label)
 	best_label = _label("", 20, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	best_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	totals.add_child(best_label)
@@ -284,7 +283,8 @@ func _build_row(parent: Control, i: int) -> Dictionary:
 	card.add_child(h)
 
 	var buy := Button.new()
-	buy.custom_minimum_size = Vector2(140, 84)
+	buy.custom_minimum_size = Vector2(126, 84)
+	buy.clip_text = true
 	buy.add_theme_font_size_override("font_size", 20)
 	_style_button(buy, BLUE, BLUE_EDGE)
 	buy.pressed.connect(func() -> void: _on_buy(i))
@@ -303,21 +303,27 @@ func _build_row(parent: Control, i: int) -> Dictionary:
 	var level_l := _label("", 24, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	top.add_child(level_l)
 	var detail := _label("", 17, SOFT_INK)
+	detail.clip_text = true  # long text must not push the panel wider
 	mid.add_child(detail)
 	var ups := HBoxContainer.new()
-	ups.add_theme_constant_override("separation", 4)
+	ups.add_theme_constant_override("separation", 3)
 	mid.add_child(ups)
 	var up_buttons: Array[Button] = []
 	for k in game.upgrade_count():
 		var u := Button.new()
-		u.custom_minimum_size = Vector2(44, 40)
-		u.add_theme_font_size_override("font_size", 14)
+		# Equal shares of the row, clipped, so big prices never push the panel wider.
+		u.custom_minimum_size = Vector2(30, 40)
+		u.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		u.clip_text = true
+		u.add_theme_font_size_override("font_size", 12)
+		u.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
+		u.add_theme_constant_override("outline_size", 4)
 		u.tooltip_text = "Level %d: %s" % [game.upgrade_level(k), game.upgrade_text(i, k)]
 		u.pressed.connect(func() -> void: _on_upgrade(i, k))
 		ups.add_child(u)
 		up_buttons.append(u)
 
-	var badge := _type_icon(i, 72)
+	var badge := _type_icon(i, 62)
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(badge)
 
@@ -370,8 +376,7 @@ func _build_stage() -> void:
 	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.clip_contents = true
-	stage.mouse_filter = Control.MOUSE_FILTER_STOP
-	stage.gui_input.connect(_on_stage_input)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layout.add_child(stage)
 
 	scenery = preload("res://scripts/scenery.gd").new()
@@ -442,13 +447,6 @@ func _build_stage() -> void:
 		_refresh_auto())
 	stage.add_child(auto_button)
 
-	hint_label = _label("Tap the creature to attack!", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 6)
-	hint_label.anchor_left = 0.1
-	hint_label.anchor_right = 0.9
-	hint_label.anchor_top = 0.24
-	hint_label.anchor_bottom = 0.24
-	stage.add_child(hint_label)
-
 	fx_layer = Control.new()
 	fx_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -488,21 +486,6 @@ func _bar(col: Color, h: int) -> ProgressBar:
 
 # ---------------------------------------------------------------- input
 
-func _on_stage_input(e: InputEvent) -> void:
-	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
-		return
-	if game.monster_is_dead():
-		return
-	var pos: Vector2 = e.position
-	var d := game.tap()
-	if d > 0.0:
-		hint_label.visible = false
-		creature.hit()
-		_float_text(game.format_number(d), pos + Vector2(randf_range(-20, 20), -30), Color.WHITE, 30)
-		_spark(pos)
-		_handle_events()
-
-
 func _on_buy(i: int) -> void:
 	if game.buy(i, QTYS[qty_index]):
 		var card: PanelContainer = rows[i]["card"]
@@ -527,8 +510,13 @@ func _on_zone(z: int) -> void:
 # ---------------------------------------------------------------- loop
 
 func _process(delta: float) -> void:
+	if not game.monster_is_dead():
+		_hit_damage += game.dps() * delta
 	game.tick(delta)
 	_handle_events()
+	_hit_timer += delta
+	if _hit_timer >= 0.5 and _hit_damage >= 1.0 and not game.monster_is_dead():
+		_show_hit()
 	_update_hud()
 	_row_timer += delta
 	if _row_timer > 0.25:
@@ -540,12 +528,26 @@ func _process(delta: float) -> void:
 		_save()
 
 
+## Pop up the damage dealt since the last number, and make the creature flinch.
+func _show_hit() -> void:
+	var at := creature.position + creature.size * Vector2(randf_range(0.35, 0.65), randf_range(0.35, 0.6))
+	_float_text(game.format_number(_hit_damage), at, Color.WHITE, 30)
+	_spark(at)
+	creature.hit()
+	_hit_timer = 0.0
+	_hit_damage = 0.0
+
+
 func _handle_events() -> void:
 	for e in game.take_events():
 		match String(e["kind"]):
 			"spawned":
 				_refresh_monster()
+				if game.zone() != _strip_zone:
+					_refresh_strip()
 			"killed":
+				if _hit_damage >= 1.0:
+					_show_hit()
 				creature.defeat()
 				_coins(float(e["gold"]), bool(e["boss"]))
 			"zone_opened":
@@ -567,7 +569,6 @@ func _handle_events() -> void:
 func _update_hud() -> void:
 	gold_label.text = game.format_number(game.gold())
 	dps_label.text = "%s DPS" % game.format_number(game.dps())
-	tap_label.text = "%s tap damage" % game.format_number(game.tap_damage())
 	best_label.text = "Best zone %d" % game.highest_zone()
 	var hp := game.monster_hp()
 	var mx := game.monster_max_hp()
@@ -578,7 +579,7 @@ func _update_hud() -> void:
 		var left_s := game.boss_time_left()
 		timer_bar.visible = true
 		timer_bar.value = left_s / game.boss_time_total()
-		progress_label.text = "%.1f seconds left" % left_s
+		progress_label.text = "%d seconds left" % ceili(left_s)
 	else:
 		timer_bar.visible = false
 		if z == game.highest_zone():
@@ -639,6 +640,7 @@ func _refresh_strip() -> void:
 	for c in strip.get_children():
 		c.queue_free()
 	var z := game.zone()
+	_strip_zone = z
 	var hz := game.highest_zone()
 	var first := maxi(1, z - 2)
 	var prev := Button.new()
@@ -719,7 +721,7 @@ func _refresh_rows() -> void:
 		r["detail"].add_theme_color_override("font_color", _eff_colour(eff))
 		var n := game.type_levels_for(i, q)
 		var price := game.type_price(i, q)
-		buy.text = "%s\n%s" % [("HIRE" if lvl == 0 else "LVL UP") + ("" if n == 1 else " x%d" % n), game.format_number(price)]
+		buy.text = "%s\n%s" % [("HIRE" if lvl == 0 else "LVL UP") + ("" if n == 1 else " x%d" % n), game.format_price(price)]
 		buy.disabled = price > gold
 		var ups: Array[Button] = r["up_buttons"]
 		for k in ups.size():
@@ -729,15 +731,15 @@ func _refresh_rows() -> void:
 			if owned:
 				u.text = "OK"
 				u.disabled = false
-				_style_button(u, GREEN, GREEN.darkened(0.45))
+				_style_button(u, GREEN, GREEN.darkened(0.45), 1)
 			elif reached:
-				u.text = game.format_number(game.upgrade_price(k))
+				u.text = game.format_price(game.upgrade_price(k))
 				u.disabled = not game.upgrade_affordable(i, k)
-				_style_button(u, game.type_colour(i), GOLD if not u.disabled else game.type_colour(i).darkened(0.4))
+				_style_button(u, game.type_colour(i), GOLD if not u.disabled else game.type_colour(i).darkened(0.4), 1)
 			else:
 				u.text = str(game.upgrade_level(k))
 				u.disabled = true
-				u.add_theme_stylebox_override("disabled", _box(Color("#a08a6a"), 10, Color("#6b5a40"), 2))
+				u.add_theme_stylebox_override("disabled", _box(Color("#a08a6a"), 10, Color("#6b5a40"), 2, 1))
 		r["ups"].visible = lvl >= 1
 
 

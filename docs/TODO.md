@@ -7,15 +7,18 @@ Last updated: 2026-12-25. Claude shows this list at the end of each finished tas
 - [x] Real Pokémon names for all creatures (2026-12-25)
 - [x] Owner's type icons on the type rows and creature chips (2026-12-25)
 - [x] Deleted the leftover packing file from Downloads\Monsters
+- [x] No more tapping: flat 1 DPS plus the types (2026-12-25)
+- [x] Whole numbers everywhere (2026-12-25)
+- [x] Zone strip follows the current zone (2026-12-25)
 
 ## Later (owner's ideas)
 - [ ] Dark, Steel, Fairy (and Stellar) as extra types unlocked through prestige or transcendence (icons already in godot/types)
 
 ## Later (owner asked to be reminded)
 - [ ] Ascension: souls from primal Big creatures and levels, +10% damage per soul (progress stalls around zone 108 without it)
-- [ ] Skills: fill the 9 slots in the middle column
+- [ ] Skills: fill the 9 slots in the middle column (three were about clicking and need new ideas)
 - [ ] Ancients, including Affinity (boost one chosen type)
-- [ ] Critical hits
+- [ ] Critical hits (needs a new design now there is no tapping)
 - [ ] Treasure chests
 - [ ] Gilds
 - [ ] Mystery gifts
