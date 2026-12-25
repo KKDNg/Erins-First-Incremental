@@ -5,4 +5,6 @@ rustflags = [
     "-C", "link-args=-g -sSIDE_MODULE=2",
     "-Zlink-native-libraries=no",
     "-Cllvm-args=-enable-emscripten-cxx-exceptions=0",
+    # Godot's web player is built without WebAssembly exceptions; newer Rust nightlies turn them on by default.
+    "-Zemscripten-wasm-eh=false",
 ]
