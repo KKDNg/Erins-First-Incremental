@@ -2,7 +2,7 @@
 
 Read this first when picking the project up.
 
-Last updated: 2026-12-25.
+Last updated: 2026-12-26.
 
 ## Where things stand
 
@@ -10,6 +10,7 @@ Last updated: 2026-12-25.
 - **Layout:** like Clicker Heroes (owner's reference screenshot): gold bar, tabs and the types list on the left with big LVL UP buttons and upgrade squares, a skills column in the middle (empty slots for now), and the creature on a floating island on the right with the zone strip on top. Base canvas 1280x720; upright phones switch to 720x1280 with the creature on top.
 - **Name (owner's decision, 2026-12-25):** the game is called "Erin's First Incremental". It was called Thumplings before; the only places that old name remains are the lines that find saves made before the rename (`OLD_GAME_NAME` in `godot/scripts/main.gd`, `OLDKEY` in `web/src/template.html`). Godot stores saves in a folder named after the game, so changing the name again needs the same treatment. GitHub repo names cannot hold spaces or apostrophes, so the repo is `Erins-First-Incremental`; code uses `erins_first_incremental`.
 - **No tapping (owner's decision, 2026-12-25):** the game is fully idle. You always have a flat 1 DPS (`BASE_DPS`), plus the types. Tap damage, tap upgrades and the tap hint are gone. Damage lands as one hit a second of your full DPS (`HIT_EVERY`; the first hit is 0.25 s after a creature appears), the owner's request: the DPS label, the number that pops up and the HP drop are always the same whole number. DPS is rounded to a whole number and HP rounded up for that reason. Do not add click or tap mechanics back; several features of the web version assume clicks and need a new design (critical hits, the Frenzy, Golden Taps and Sure Strike skills, the Fervor, Ferocity and Stillness ancients).
+- **Balance target (owner's decision, 2026-12-26):** a year of perfect play from Bulbasaur to Pokémon 1,025, so Pokémon number N takes about N minutes and Gen 1 about 8 days. Not in the game yet. Details in ROADMAP; planning model in `tools/year`.
 - **Numbers are whole (owner's decision):** `format_whole` in `rust/src/lib.rs` uses the smallest suffix that leaves at most 5 digits (33,840 / 146M / 10,191M). Prices round up, everything else rounds down. Type multipliers (x0.5, x0.25) keep their decimals because rounding would make them wrong.
 - **Owner's local copy:** `D:\Software\Repos\Erin's First Incremental` on the owner's PC. It does not update by itself: pull it after every push (delete permission is needed for git there).
 - **Creatures are the heroes (owner's decision, 2026-12-25), replacing the 15 types as heroes and the short-lived shared level price:**

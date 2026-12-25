@@ -29,15 +29,26 @@ The owner's order: battle Pokémon and win gym badges at an even rate until the 
 - [ ] Elite Four: fight the member's whole real team, one after another, on a single timer; each defeat pays gold. It is a big grind wall
 - [ ] More mechanics will come from the owner later
 
+**Balance target (owner's decision, 2026-12-26): from Bulbasaur to the very end takes a year of perfect play**
+- Read as all 1,025 Pokémon (zone 10,250). Gyms, Elite Fours and every later boost fit inside that year
+- Rule of thumb: Pokémon number N should take the best player about N minutes. 1 + 2 + ... + 1,025 minutes = 365 days
+- Generations end on about day 8, 22, 52, 85, 146, 181, 228, 285 and 365. In Gen 1 the gyms open after about 3 hours, 12 hours, 1.1, 2, 3.1, 4.4, 6.1 and 8 days
+- The dial is one HP growth number per generation. Whatever is added later (badges, ascension, ancients, chests, critical hits) makes players faster, so retune HP afterwards to keep the year
+- Planning model: `tools/year`. It hits the year with about x1.22 HP per zone up to Pokémon 18, x1.03 for the rest of Gen 1, then x1.01 to x1.12 depending on the generation. HP ends near 10^215, inside the 10^308 limit, so big-number support is not needed for this plan
+- **Evolving must not raise the hero's price or base damage.** With the live rule (keeps its level, takes the new Pokémon's price and damage) a Golbat at level 900 becoming Crobat 127 Pokémon later makes the player absurdly strong, then the next wall lasts for years. Instead: keep level and price, and hit harder through better base stats and new moves
+- Still uneven in the model: type matchups make single Pokémon take from minutes to days. Smooth this with the real bot
+- Less than perfect play, by the model: Gen 1 takes 10 days when looking every 2 hours, 16 when looking 3 times a day, 30 once a day (8 when perfect). To the end of Gen 5: 156, 189 and 267 days (146 when perfect). Later generations are not reliable in the model yet
+- The real bot is too slow for a year of play. It needs a mode that skips ahead while farming
+
 **Being discussed** (Claude's proposals)
-- Upgrades become real moves, bought at the Red/Blue learn level x10 (Charizard: Ember 90, Leer 150, Rage 240, Slash 360, Flamethrower 460, Fire Spin 550). Attacks multiply that Pokémon's damage by 1 + power/50; other moves give the whole team +10%. Learned moves stay after evolving. Stone evolutions learn their earlier form's list. Caterpie, Metapod, Weedle, Kakuna, Abra and Ditto learn nothing
+- Upgrades become real moves, bought at the Red/Blue learn level x10 (Charizard: Ember 90, Leer 150, Rage 240, Slash 360, Flamethrower 460, Fire Spin 550). Attacks multiply that Pokémon's damage by 1 + power/50; other moves give the whole team +5% (+10% overflows the number limit within the year). Learned moves stay after evolving. Stone evolutions learn their earlier form's list. Caterpie, Metapod, Weedle, Kakuna, Abra and Ditto learn nothing
 - Base stat used: the higher of Attack and Special Attack, divided by the Gen 1 average of 84 (Magikarp x0.18, Gyarados x1.49, Mewtwo x1.83)
 - Gyms open after Pokémon 18, 38, 57, 76, 94, 113, 132 and 151, in the real order. Optional until the Elite Four, which needs all 8 badges
 - Each badge: x2 for its type and +25% for everyone. The +25% matters because the first Rock Pokémon (Geodude) joins at zone 740, long after Brock
 - Elite Four wins do the same for Ice, Fighting, Ghost and Dragon. The Champion boosts every type, which covers Normal, Flying and Bug
 - Beating the Champion opens the next generation and its new types (Dark and Steel with Gen 2)
 
-**Open questions for the owner:** how long Gen 1 should take; whether losing to the Elite Four sends you back to the first member; what non-attack moves do
+**Open questions for the owner:** whether losing to the Elite Four sends you back to the first member; what non-attack moves do; go-ahead to build
 
 **Measured with the bot in a scratch copy** (base stats and moves x10 in, no gyms or badges yet)
 - With the live rules a sensible player is still at zone 250 after 30 days of nonstop play, so zone HP must grow more slowly for the journey to be possible

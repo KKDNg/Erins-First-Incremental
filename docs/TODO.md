@@ -21,7 +21,9 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 ## Next: the Gen 1 journey (design in ROADMAP.md, being discussed)
 - [ ] Damage from base stats
 - [ ] Real moves as upgrades, at their real level x10
-- [ ] Slower HP growth, so a run can reach Mew at zone 1,510
+- [ ] Balance: a year of perfect play from Bulbasaur to Pokémon 1,025 (Pokémon number N takes about N minutes)
+- [ ] Evolving keeps the price as well as the level (otherwise late evolutions like Crobat break the balance)
+- [ ] Bot: skip ahead while farming, so it can play a whole year
 - [ ] Gym Battles button, 8 gyms, badges that boost damage
 - [ ] Elite Four and Champion: whole teams on one timer, gold for each defeat
 
