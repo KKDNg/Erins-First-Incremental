@@ -1,53 +1,40 @@
 # Roadmap
 
-Last updated: 2026-12-25. Status: **Clicker Heroes-style clone is playable, waiting for the owner's changes.**
+Last updated: 2026-12-25. Status: **Phone version (Godot + Rust) has the core loop; porting the rest of the web version next.**
 
 The rule for every step: if it makes the game harder to explain, leave it out.
 
-## Done: the clone
+## Done: phone version core loop
 
-- [x] Zones, 10 monsters each, a Big creature every 10 zones on a 30-second timer
-- [x] 1,025 creatures in Pokédex order and types, one per 10 zones
-- [x] Clicker Heroes-style monster health and gold, treasure chests
-- [x] Coins that drop, bounce and fly to the gold counter
-- [x] 15 types as heroes, unlocking every 10 zones, with a real type chart against creature types
-- [x] 7 upgrades per type, buy x1, x10, x25, x100 or max
-- [x] Affinity ancient: boost one chosen type
-- [x] 9 skills with cooldowns, mystery gifts, gilds
-- [x] Auto advance and zone picker
-- [x] Ascension with souls, primal bosses and 11 ancients
-- [x] Hit, death, spawn and boss animations, particles, damage numbers, screen shake
-- [x] Scenery that follows each creature's main type
-- [x] Gold while away, saves, save codes, phone and desktop layouts
-- [x] Game data spreadsheet for editing monsters, heroes, upgrades, skills, ancients and rules
+- [x] Godot 4.7 project with game rules in Rust (godot-rust), tested with `cargo test`
+- [x] Tap to attack, damage numbers, coins flying to the gold counter
+- [x] 15 types unlocking every 10 zones, levels, x1/x10/x25/x100/Max, damage doubling every 14 levels
+- [x] 7 upgrades per type
+- [x] Type effectiveness against each creature, shown on every type
+- [x] 1,025 creatures in Pokédex order, one per 10 zones, Big creature with a 30-second timer
+- [x] Auto advance, zone strip, step back and auto off when a Big creature wins
+- [x] Saves on the phone, gold while away (24 h cap)
+- [x] Placeholder creatures drawn by type and family; the owner's own pictures from `godot/pics/`
+- [x] GitHub Actions: tests, Android debug APK, iOS Rust library
 
-## Now: make it yours
+## Next: port the rest of the web version
 
-- [ ] Play for ten minutes and write down everything that annoys you
-- [ ] Choose the heroes, their abilities and their types
-- [ ] Rename the game and the tokens
-- [ ] Try the test speed slider in Options to see later zones quickly
+- [ ] Critical hits (Normal upgrade 6) and treasure chests
+- [ ] 9 skills with cooldowns (unlocked by upgrade 3 of the first 9 types)
+- [ ] Ascension: souls from primal Big creatures and levels, +10% damage per soul
+- [ ] Ancients, including Affinity (boost one chosen type)
+- [ ] Gilds and mystery gifts
+- [ ] Options screen: damage numbers, screen shake, sound, delete save
 
-**Check:** does someone else play for ten minutes without being asked to keep going?
+## Then: feel like a phone game
 
-## Next: worth coming back to
+- [ ] Sounds and haptics on tap, kill and level up
+- [ ] App icon and splash screen
+- [ ] Handle notches and very tall or short screens (test on real phones)
+- [ ] Bigger numbers past zone 4,900 (switch from f64 to a big-number type)
+- [ ] Release signing for Android; iPhone via Xcode
 
-- [ ] Add Steel, Dark and Fairy as types 16 to 18, if wanted
-- [ ] Big numbers past zone 4,900
+## Later ideas
 
-- [ ] More creatures, so nobody sees a repeat too early
-- [ ] New scenery every so often
-- [ ] Try it: keep 1 of 3 random perks after each restart
-- [ ] Sounds, with an off switch
-
-**Check:** do people restart on purpose, and enjoy it?
-
-## Later: show it off
-
-- [ ] A share picture that can be saved, not only screenshotted
-- [ ] Saves that follow you between phone and computer
-- [ ] A daily challenge that is the same for everyone
-
-## Left out on purpose
-
-Anything the owner has not asked for. Clans, mercenaries, relics and the second prestige layer from Clicker Heroes are not in yet.
+- [ ] Port the game data spreadsheet so creatures and rules can be edited without code
+- [ ] Achievements and a stats screen

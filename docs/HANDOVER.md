@@ -6,9 +6,21 @@ Last updated: 2026-12-25.
 
 ## Where things stand
 
-- **There is a playable game:** [Thumplings](https://claude.ai/artifact/7LCcv8dgCVkLmtMUUynFKg). The name is a placeholder.
-- **How we work now:** the owner plays it and says what to change. The owner asked for a full Clicker Heroes-style clone as the base, replacing the earlier simplified version.
-- **Next step:** the owner's first list of changes.
+- **Direction now: a phone game in Godot 4.7 + Rust**, for Android and iPhone. Repo: github.com/KKDNg/thumplings (private).
+- **Done in the Godot version (core loop):** tap to attack, 15 types with levels and their 7 upgrades, type effectiveness, zones with a Big creature on a 30-second timer every 10th zone, auto advance and zone strip, gold with flying coins, damage numbers, saving to the phone, gold while away (up to 24 h), placeholder creatures drawn by type, and the owner's own pictures from `godot/pics/`.
+- **Not yet ported from the web version:** skills, ancients, ascension/souls, gilds, treasure chests, mystery gifts, critical hits. See ROADMAP.
+- **Builds:** GitHub Actions builds a debug Android APK and the iOS Rust library on every push (docs/BUILDING.md). iPhone apps must be finished on a Mac with Xcode.
+- **Web version:** [Thumplings web](https://claude.ai/artifact/7LCcv8dgCVkLmtMUUynFKg), kept in `web/` as the reference for features still to port.
+
+## Godot + Rust layout
+
+- `rust/src/rules.rs`: all rules, no Godot code, with `cargo test` tests. Numbers match the web version.
+- `rust/src/lib.rs`: the `ThumpGame` node Godot sees. Events (killed, spawned, zone_opened, type_opened, boss_failed, doubled) are queued and read with `take_events()` each frame instead of signals, so scripts can call back into the node safely.
+- `rust/examples/pace.rs`: pacing bot. Current: zone 25 at 3.4 min, 50 at 5.3, 75 at 7.8, 100 at 17.9, about 108 after an hour (needs ascension to go further, as in the web version).
+- `godot/scripts/main.gd`: builds the whole screen in code (portrait, 720x1280 canvas, stretches to any phone). `creature.gd` draws placeholders; `pics.gd` finds the owner's pictures.
+- `godot/tests/screenshots.gd`: plays briefly and saves screenshots (`xvfb-run` on Linux).
+- Saves: `user://save.json` = {"game": Rust JSON, "saved_at": unix time}. The Rust loader accepts Godot-style floats for whole numbers.
+- Numbers are f64, so they overflow around zone 4,900, same as the web version. Fine for now.
 
 ## The game
 

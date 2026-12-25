@@ -1,0 +1,72 @@
+# Building Thumplings
+
+The game has two parts:
+
+- `rust/`: the game rules (damage, gold, zones, upgrades, saving), built as a library Godot loads.
+- `godot/`: the screens, animation and touch, in Godot 4.7 with GDScript.
+
+Godot finds the Rust library through `godot/thumplings.gdextension`, which lists one file per platform in `godot/bin/`. Those files are build output and are not in git.
+
+## The easy way: GitHub Actions
+
+Every push to `main` runs `.github/workflows/build.yml`:
+
+1. **Rust rules and tests**: `cargo test` plus the pacing bot.
+2. **Android APK (debug)**: builds the Rust library for Android, checks the game starts without script errors, and exports `thumplings.apk`.
+3. **iOS Rust library**: builds `libthumplings.ios.dylib` on a Mac runner.
+
+Download results from the repo's **Actions** tab → latest run → **Artifacts**. Install the APK on an Android phone by opening it there (allow installs from that source when asked). The debug APK is signed with a throwaway debug key, which is fine for your own phone.
+
+## On your own computer
+
+You need [Rust](https://rustup.rs) and [Godot 4.7](https://godotengine.org/download).
+
+### Play on desktop (fastest way to try changes)
+
+    cd rust
+    cargo build --release
+    # Linux
+    cp target/release/libthumplings.so ../godot/bin/libthumplings.linux.x86_64.so
+    # macOS
+    cp target/release/libthumplings.dylib ../godot/bin/libthumplings.macos.dylib
+    # Windows
+    copy target\release\thumplings.dll ..\godot\bin\thumplings.windows.x86_64.dll
+
+Then open `godot/project.godot` in Godot and press Play. The window is phone-shaped; drag to resize.
+
+### Android
+
+1. In Godot: **Editor → Manage Export Templates → Download** (once).
+2. Install Android Studio (for the Android SDK) and set its path in **Editor Settings → Export → Android**.
+3. Build the Rust library for phones:
+
+       rustup target add aarch64-linux-android
+       cargo install cargo-ndk
+       cd rust
+       cargo ndk -t arm64-v8a build --release
+       cp target/aarch64-linux-android/release/libthumplings.so ../godot/bin/libthumplings.android.arm64.so
+
+4. With your phone plugged in and USB debugging on, use the Android button at the top right of the Godot editor to run it on the phone, or **Project → Export → Android**.
+
+### iPhone (needs a Mac with Xcode and an Apple ID)
+
+1. Build the library (or download it from the Actions artifacts):
+
+       rustup target add aarch64-apple-ios
+       cd rust
+       cargo build --release --target aarch64-apple-ios
+       cp target/aarch64-apple-ios/release/libthumplings.dylib ../godot/bin/libthumplings.ios.dylib
+
+2. In Godot: **Project → Export → iOS**, fill in **App Store Team ID** (free Apple ID works for your own phone), and export. Open the Xcode project it makes and run it on your iPhone.
+
+A free Apple ID lets the app run on your phone for 7 days before it needs reinstalling from Xcode. A paid Apple Developer account removes that limit.
+
+## Your own creature pictures
+
+Put pictures in `godot/pics/`, named by Pokédex number (`1.png`, `001.png`, `25-name.png`). They are packed into the app when you export. Numbers without a picture use the drawn placeholder.
+
+## Tests
+
+    cd rust && cargo test --release          # rules
+    cd rust && cargo run --release --example pace   # how fast a bot reaches zones
+    cd godot && godot --path . --resolution 720x1280 --script res://tests/screenshots.gd -- /tmp   # screenshots

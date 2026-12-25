@@ -1,0 +1,19 @@
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.5
+reloadable = true
+
+[libraries]
+; Built from ../rust. See docs/BUILDING.md for the commands that put each file here.
+linux.debug.x86_64 = "res://bin/libthumplings.linux.x86_64.so"
+linux.release.x86_64 = "res://bin/libthumplings.linux.x86_64.so"
+windows.debug.x86_64 = "res://bin/thumplings.windows.x86_64.dll"
+windows.release.x86_64 = "res://bin/thumplings.windows.x86_64.dll"
+macos.debug = "res://bin/libthumplings.macos.dylib"
+macos.release = "res://bin/libthumplings.macos.dylib"
+android.debug.arm64 = "res://bin/libthumplings.android.arm64.so"
+android.release.arm64 = "res://bin/libthumplings.android.arm64.so"
+android.debug.x86_64 = "res://bin/libthumplings.android.x86_64.so"
+android.release.x86_64 = "res://bin/libthumplings.android.x86_64.so"
+ios.debug = "res://bin/libthumplings.ios.dylib"
+ios.release = "res://bin/libthumplings.ios.dylib"

@@ -1,0 +1,20 @@
+[package]
+name = "thumplings"
+version = "0.1.0"
+edition = "2021"
+description = "Game rules for Thumplings, loaded by Godot as a GDExtension"
+publish = false
+
+[lib]
+# cdylib is the library Godot loads; rlib lets `cargo test` run the rules without Godot.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+godot = "0.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
