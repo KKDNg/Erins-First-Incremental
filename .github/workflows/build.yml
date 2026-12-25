@@ -98,6 +98,7 @@ jobs:
           ~/godot/godot --headless --path . --export-debug "Android" ../export/thumplings.apk 2>&1 | tail -20
           ls -la ../export
           test -s ../export/thumplings.apk
+          unzip -l ../export/thumplings.apk | grep "lib/arm64-v8a/libthumplings"
       - uses: actions/upload-artifact@v4
         with:
           name: thumplings-android-apk
