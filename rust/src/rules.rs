@@ -4,8 +4,10 @@
 //! - Monster HP is the Clicker Heroes curve: zones 1 to 140 use 10 * (z - 1 + 1.55^(z - 1)),
 //!   later zones multiply by 1.145 per zone. The Big creature on every 10th zone has 10x HP.
 //! - Gold per kill is ceil(HP / 10).
-//! - Each of the 15 types costs 5 * 1.07^level, deals 1 damage per level per second,
-//!   and its damage doubles every 14 levels. A new type unlocks every 10 zones.
+//! - Levels: every type costs the same, 5 * 1.07^(total level of all types), so each level bought makes
+//!   the next level of every type dearer. Where to put them is the main decision of the game.
+//! - Damage: 1 per level per second, and all types double together every 14 total levels.
+//!   A new type unlocks every 10 zones.
 
 use serde::{Deserialize, Serialize};
 
@@ -17,8 +19,12 @@ pub const COST_GROWTH: f64 = 1.07;
 pub const BASE_DMG: f64 = 1.0;
 /// Damage per second you always have, before any types. There is no tapping in this game.
 pub const BASE_DPS: f64 = 1.0;
-/// A type's damage doubles every this many levels.
+/// Every type's damage doubles each time your total level (all types added up) grows by this much.
+/// It has to count the total: if each type doubled on its own levels, putting everything into one
+/// type would always win and spreading out would be a dead end.
 pub const DOUBLE: u32 = 14;
+/// Save version. 2 = level prices depend on the total level; older saves get their levels refunded.
+pub const SAVE_VERSION: u32 = 2;
 /// Type i opens once the player has passed zone UNLOCK * i.
 pub const UNLOCK: u32 = 10;
 /// HP divided by this gives the gold a monster drops.
@@ -183,9 +189,9 @@ pub fn hp_base(zone: u32) -> f64 {
     }
 }
 
-/// Damage multiplier from levels: doubles every DOUBLE levels.
-pub fn level_mult(level: u32) -> f64 {
-    2f64.powi((level / DOUBLE) as i32)
+/// Damage multiplier for all types from the total level: doubles every DOUBLE levels.
+pub fn level_mult(total: u32) -> f64 {
+    2f64.powi((total / DOUBLE) as i32)
 }
 
 /// Zone after which type `i` opens (Normal is open from the start).
@@ -228,7 +234,8 @@ pub enum Event {
     ZoneOpened(u32),
     TypeOpened(usize),
     BossFailed { auto_was_on: bool },
-    Doubled(usize),
+    /// The total level passed a multiple of DOUBLE: all types now do twice the damage.
+    Doubled,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -245,6 +252,9 @@ pub struct Game {
     #[serde(default)]
     pub upgrades: [u8; TYPES],
     pub auto_advance: bool,
+    /// Set when loading an old save refunded its levels, so the screen can say so. Not saved.
+    #[serde(skip)]
+    pub refunded: bool,
     pub monster: Option<Monster>,
     pub stats: Stats,
 }
@@ -252,7 +262,7 @@ pub struct Game {
 impl Default for Game {
     fn default() -> Self {
         Game {
-            version: 1,
+            version: SAVE_VERSION,
             zone: 1,
             highest: 1,
             kills: 0,
@@ -260,6 +270,7 @@ impl Default for Game {
             levels: [0; TYPES],
             upgrades: [0; TYPES],
             auto_advance: true,
+            refunded: false,
             monster: None,
             stats: Stats::default(),
         }
@@ -278,13 +289,19 @@ impl Game {
         i == 0 || self.highest > unlock_zone(i)
     }
 
-    pub fn cost(&self, i: usize) -> f64 {
-        BASE_COST * COST_GROWTH.powi(self.levels[i] as i32)
+    /// Levels of all types added up.
+    pub fn total_level(&self) -> u32 {
+        self.levels.iter().sum()
     }
 
-    /// Levels and total price for buying `q` levels of type `i` now.
-    pub fn bulk(&self, i: usize, q: Qty) -> (u32, f64) {
-        let c0 = self.cost(i);
+    /// Price of the next level, the same for every type: it depends on the total level.
+    pub fn cost(&self) -> f64 {
+        BASE_COST * COST_GROWTH.powi(self.total_level() as i32)
+    }
+
+    /// Levels and total price for buying `q` levels of any one type now.
+    pub fn bulk(&self, q: Qty) -> (u32, f64) {
+        let c0 = self.cost();
         let g = COST_GROWTH;
         let n = match q {
             Qty::N(n) => n.max(1),
@@ -304,15 +321,15 @@ impl Game {
         if i >= TYPES || !self.is_open(i) {
             return false;
         }
-        let (n, price) = self.bulk(i, q);
+        let (n, price) = self.bulk(q);
         if price > self.gold {
             return false;
         }
         self.gold -= price;
-        let was = self.levels[i];
+        let was = self.total_level();
         self.levels[i] += n;
-        if was / DOUBLE < self.levels[i] / DOUBLE {
-            ev.push(Event::Doubled(i));
+        if was / DOUBLE < self.total_level() / DOUBLE {
+            ev.push(Event::Doubled);
         }
         true
     }
@@ -351,10 +368,17 @@ impl Game {
         self.owned_upgrades().map(|u| 1.0 + u.gold).product()
     }
 
+    /// Damage type `i` would gain from one more level, before effectiveness.
+    pub fn next_level_gain(&self, i: usize) -> f64 {
+        let mut after = self.clone();
+        after.levels[i] += 1;
+        after.type_dps(i) - self.type_dps(i)
+    }
+
     /// Damage per second of type `i` before effectiveness, with upgrades.
     pub fn type_dps(&self, i: usize) -> f64 {
         let own: f64 = (0..7).filter(|&k| self.owns(i, k)).map(|k| upgrade(i, k).own).product();
-        BASE_DMG * self.levels[i] as f64 * level_mult(self.levels[i]) * own * self.all_mult()
+        BASE_DMG * self.levels[i] as f64 * level_mult(self.total_level()) * own * self.all_mult()
     }
 
     /// Total damage per second against the current monster: the flat base plus every type.
@@ -472,6 +496,11 @@ impl Game {
         }
     }
 
+    /// Whether your damage is enough to beat the next Big creature in time (used by the pacing bots).
+    pub fn can_beat_boss_at(&self, data: &Data, zone: u32) -> bool {
+        self.dps_against(data, data.dex_of(zone)) * (BOSS_TIME / HIT_EVERY) >= (hp_base(zone) * 10.0).ceil()
+    }
+
     pub fn go_zone(&mut self, data: &Data, z: u32, ev: &mut Vec<Event>) {
         let z = z.clamp(1, self.highest);
         if z != self.zone {
@@ -502,7 +531,24 @@ impl Game {
         whole_floats_to_ints(&mut v);
         let mut g: Game = serde_json::from_value(v).ok()?;
         g.zone = g.zone.clamp(1, g.highest.max(1));
+        g.refund_if_old();
         Some(g)
+    }
+
+    /// Before version 2 each type had its own price, so old saves have far more levels than the shared
+    /// price allows and could never afford another one. Give back what every level and upgrade cost and
+    /// let the player spend it again. Zones and gold are kept.
+    fn refund_if_old(&mut self) {
+        if self.version >= SAVE_VERSION {
+            return;
+        }
+        self.version = SAVE_VERSION;
+        let levels: f64 = self.levels.iter().map(|&l| BASE_COST * (COST_GROWTH.powi(l as i32) - 1.0) / (COST_GROWTH - 1.0)).sum();
+        let upgrades: f64 = (0..TYPES).flat_map(|i| (0..7).map(move |k| (i, k))).filter(|&(i, k)| self.owns(i, k)).map(|(_, k)| self.upgrade_price(k)).sum();
+        self.refunded = self.total_level() > 0;
+        self.gold += levels + upgrades;
+        self.levels = [0; TYPES];
+        self.upgrades = [0; TYPES];
     }
 }
 
@@ -591,8 +637,90 @@ mod tests {
         g.gold = 1e9;
         g.buy(0, Qty::N(13), &mut ev);
         assert_eq!(g.levels[0], 14);
-        assert!(ev.contains(&Event::Doubled(0)));
+        assert!(ev.contains(&Event::Doubled));
         assert_eq!(g.type_dps(0), 28.0);
+    }
+
+    #[test]
+    fn every_level_makes_all_types_dearer() {
+        let mut g = Game::default();
+        let mut ev = vec![];
+        g.highest = 50;
+        g.gold = 1e9;
+        g.buy(1, Qty::N(6), &mut ev);
+        g.buy(2, Qty::N(4), &mut ev);
+        assert_eq!(g.total_level(), 10);
+        assert!((g.cost() - 5.0 * 1.07f64.powi(10)).abs() < 1e-9);
+        // The order and the split make no difference to what 10 levels cost
+        let mut h = Game::default();
+        h.gold = 1e9;
+        h.buy(0, Qty::N(10), &mut ev);
+        assert!((h.gold - g.gold).abs() < 1e-6);
+        // Passing 14 in total doubles every type
+        let water = g.type_dps(2);
+        g.buy(1, Qty::N(4), &mut ev);
+        assert_eq!(g.type_dps(2), water * 2.0);
+    }
+
+    #[test]
+    fn old_saves_get_their_levels_refunded_once() {
+        let mut g = Game::default();
+        g.highest = 49;
+        g.zone = 48;
+        g.gold = 100.0;
+        g.levels[0] = 300;
+        g.levels[1] = 280;
+        g.upgrades[0] = 0b11;
+        g.version = 1;
+        let mut new = Game::from_json(&g.to_json()).unwrap();
+        assert!(new.refunded);
+        assert_eq!((new.zone, new.highest, new.total_level(), new.upgrades[0]), (48, 49, 0, 0));
+        let (n, _) = new.bulk(Qty::Max);
+        assert!((300..320).contains(&n), "refund buys {n} levels");
+        // Saving and loading again changes nothing more
+        new.levels[3] = 5;
+        let again = Game::from_json(&new.to_json()).unwrap();
+        assert!(!again.refunded);
+        assert_eq!(again.levels[3], 5);
+        assert!(Game::from_json(&Game::default().to_json()).is_some_and(|g| !g.refunded));
+    }
+
+    /// Highest zone after `minutes` when levels are always shared evenly over the open types in `set`.
+    fn zone_after(d: &Data, set: &[usize], minutes: f64) -> u32 {
+        let mut g = Game::default();
+        let mut ev = vec![];
+        let mut t = 0.0;
+        while t < minutes * 60.0 {
+            g.step(d, 0.1, &mut ev);
+            // Farm the zone before a Big creature until it can be beaten, like a person would.
+            g.auto_advance = !is_boss(g.zone + 1) || g.can_beat_boss_at(d, g.zone + 1);
+            for i in 0..TYPES {
+                for k in 0..7 {
+                    g.buy_upgrade(i, k);
+                }
+            }
+            loop {
+                let i = set.iter().copied().filter(|&i| g.is_open(i)).min_by_key(|&i| g.levels[i]).unwrap_or(0);
+                if !g.buy(i, Qty::N(1), &mut ev) {
+                    break;
+                }
+            }
+            ev.clear();
+            t += 0.1;
+        }
+        g.highest
+    }
+
+    /// The point of the shared price: neither "everything" nor "one type" may be the best answer.
+    #[test]
+    fn choosing_a_few_types_beats_one_type_and_all_types() {
+        let d = data();
+        let all: Vec<usize> = (0..TYPES).collect();
+        let one = zone_after(&d, &[1], 90.0);
+        let few = zone_after(&d, &[1, 3, 5, 8], 90.0);
+        let every = zone_after(&d, &all, 90.0);
+        println!("one {one}, few {few}, every {every}");
+        assert!(few > one && few > every, "one {one}, few {few}, every {every}");
     }
 
     #[test]
@@ -613,9 +741,9 @@ mod tests {
     fn max_buy_never_overspends() {
         let mut g = Game::default();
         g.gold = 12345.0;
-        let (n, price) = g.bulk(0, Qty::Max);
+        let (n, price) = g.bulk(Qty::Max);
         assert!(price <= g.gold && n > 1);
-        let (_, next) = g.bulk(0, Qty::N(n + 1));
+        let (_, next) = g.bulk(Qty::N(n + 1));
         assert!(next > g.gold);
     }
 
@@ -717,7 +845,7 @@ mod tests {
         assert_eq!(Game::from_json(&godot_style).unwrap().highest, 33);
     }
 
-    /// A rough pacing bot: always buys the best-value type, like the web version's bot.
+    /// A rough pacing bot: always buys the type that hits the current creature hardest.
     #[test]
     fn bot_reaches_zone_50_in_reasonable_time() {
         let d = data();
@@ -740,9 +868,7 @@ mod tests {
                 let best = (0..TYPES)
                     .filter(|&i| g.is_open(i))
                     .max_by(|&a, &b| {
-                        let va = d.effectiveness(a, sp) / g.cost(a);
-                        let vb = d.effectiveness(b, sp) / g.cost(b);
-                        va.partial_cmp(&vb).unwrap()
+                        d.effectiveness(a, sp).partial_cmp(&d.effectiveness(b, sp)).unwrap()
                     })
                     .unwrap();
                 if !g.buy(best, Qty::N(1), &mut ev) {

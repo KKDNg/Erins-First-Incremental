@@ -89,7 +89,7 @@ impl IncrementalGame {
     }
 
     /// Events since the last call, oldest first. Each is a dictionary with a "kind" key:
-    /// spawned, hit (damage), killed (gold, boss), zone_opened (zone), type_opened (type), boss_failed (auto_was_on), doubled (type).
+    /// spawned, hit (damage), killed (gold, boss), zone_opened (zone), type_opened (type), boss_failed (auto_was_on), doubled.
     #[func]
     fn take_events(&mut self) -> Array<VarDictionary> {
         let mut out = Array::new();
@@ -120,9 +120,8 @@ impl IncrementalGame {
                     d.set("kind", "boss_failed");
                     d.set("auto_was_on", auto_was_on);
                 }
-                Event::Doubled(i) => {
+                Event::Doubled => {
                     d.set("kind", "doubled");
-                    d.set("type", i as i64);
                 }
             }
             out.push(&d);
@@ -259,25 +258,32 @@ impl IncrementalGame {
     /// Damage a level adds, before effectiveness (for "+N per second" labels).
     #[func]
     fn type_next_level_gain(&self, i: i64) -> f64 {
-        ok_type(i).map_or(0.0, |i| {
-            let l = self.game.levels[i] + 1;
-            rules::BASE_DMG * l as f64 * rules::level_mult(l) - self.game.type_dps(i)
-        })
+        ok_type(i).map_or(0.0, |i| self.game.next_level_gain(i))
     }
     /// How well the type hits the current monster: 2, 4, 1, 0.5, 0.25...
     #[func]
     fn type_effectiveness(&self, i: i64) -> f64 {
         ok_type(i).map_or(1.0, |i| self.data.effectiveness(i, self.sp()))
     }
-    /// Price of buying `q` levels (0 or less: as many as affordable).
+    /// Levels of all types added up. Prices and damage doubling both follow this.
     #[func]
-    fn type_price(&self, i: i64, q: i64) -> f64 {
-        ok_type(i).map_or(0.0, |i| self.game.bulk(i, qty(q)).1)
+    fn total_level(&self) -> i64 {
+        self.game.total_level() as i64
+    }
+    /// Price of buying `q` levels of any one type (0 or less: as many as affordable).
+    #[func]
+    fn level_price(&self, q: i64) -> f64 {
+        self.game.bulk(qty(q)).1
     }
     /// Number of levels `q` would buy (useful for Max).
     #[func]
-    fn type_levels_for(&self, i: i64, q: i64) -> i64 {
-        ok_type(i).map_or(0, |i| self.game.bulk(i, qty(q)).0 as i64)
+    fn levels_for(&self, q: i64) -> i64 {
+        self.game.bulk(qty(q)).0 as i64
+    }
+    /// True once after loading a save from before the shared price, whose levels were refunded.
+    #[func]
+    fn take_refunded(&mut self) -> bool {
+        std::mem::take(&mut self.game.refunded)
     }
 
     // ----- upgrades: 7 per type -----
