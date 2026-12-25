@@ -1,6 +1,6 @@
 # Erin's First Incremental TODO
 
-Last updated: 2026-12-25. Claude shows this list at the end of each finished task.
+Last updated: 2026-12-26. Claude shows this list at the end of each finished task.
 
 ## Done
 - [x] Owner's creature images: all 1,025 in the game and on the website (2026-12-25)
@@ -16,12 +16,20 @@ Last updated: 2026-12-25. Claude shows this list at the end of each finished tas
 - [x] One hit a second: HP drops by exactly your DPS (2026-12-25)
 - [x] Creatures as heroes: Big creatures join, evolutions replace (2026-12-25)
 - [x] 15 type skills in the middle column (2026-12-25)
+- [x] A bot that plays the game well and tests every change before the website updates (2026-12-26)
+
+## Next: the Gen 1 journey (design in ROADMAP.md, being discussed)
+- [ ] Damage from base stats
+- [ ] Real moves as upgrades, at their real level x10
+- [ ] Slower HP growth, so a run can reach Mew at zone 1,510
+- [ ] Gym Battles button, 8 gyms, badges that boost damage
+- [ ] Elite Four and Champion: whole teams on one timer, gold for each defeat
 
 ## Later (owner's ideas)
 - [ ] Dark, Steel, Fairy (and Stellar) as extra types unlocked through prestige or transcendence (icons already in images/types)
 
 ## Later (owner asked to be reminded)
-- [ ] Ascension: souls, +10% damage per soul, and a reset. Progress slows a lot from zone 110
+- [ ] Ascension: souls, +10% damage per soul, and a reset. Progress slows a lot from zone 120
 - [ ] Ancients, including Affinity (boost one chosen type)
 - [ ] Critical hits (needs a new design now there is no tapping)
 - [ ] Treasure chests
