@@ -602,7 +602,7 @@ func _refresh_strip() -> void:
 	var hz := game.highest_zone()
 	var first := maxi(1, z - 2)
 	var prev := Button.new()
-	prev.text = "◀"
+	prev.text = "<"
 	prev.custom_minimum_size = Vector2(48, 58)
 	prev.disabled = z <= 1
 	_style_button(prev, Color("#e8a317"), Color("#7a4d0a"))
@@ -610,22 +610,27 @@ func _refresh_strip() -> void:
 	strip.add_child(prev)
 	for n in range(first, first + 5):
 		var b := Button.new()
-		b.text = ("★" if game.is_boss_zone(n) else "") + str(n)
+		b.text = str(n)
+		var boss := game.is_boss_zone(n)
+		if boss:
+			b.tooltip_text = "Big creature: beat it within the time limit"
 		b.custom_minimum_size = Vector2(70, 58)
 		b.add_theme_font_size_override("font_size", 20)
 		var col := game.type_colour(game.zone_main_type(n)).darkened(0.25)
+		# Big-creature zones get a red edge; the current zone a gold one.
+		var edge := GOLD if n == z else (Color("#e53935") if boss else col.darkened(0.45))
 		if n == z:
-			_style_button(b, col.lightened(0.25), GOLD)
-			b.add_theme_stylebox_override("normal", _box(col.lightened(0.25), 10, GOLD, 4))
+			_style_button(b, col.lightened(0.25), edge)
+			b.add_theme_stylebox_override("normal", _box(col.lightened(0.25), 10, edge, 4))
 		elif n > hz:
 			b.disabled = true
-			b.add_theme_stylebox_override("disabled", _box(Color(col.darkened(0.5), 0.8), 10, Color("#3a2a1a"), 2))
+			b.add_theme_stylebox_override("disabled", _box(Color(col.darkened(0.5), 0.8), 10, Color("#e53935", 0.6) if boss else Color("#3a2a1a"), 3 if boss else 2))
 		else:
-			_style_button(b, col, col.darkened(0.45))
+			_style_button(b, col, edge)
 		b.pressed.connect(func() -> void: _on_zone(n))
 		strip.add_child(b)
 	var next := Button.new()
-	next.text = "▶"
+	next.text = ">"
 	next.custom_minimum_size = Vector2(48, 58)
 	next.disabled = z >= hz
 	_style_button(next, Color("#e8a317"), Color("#7a4d0a"))
@@ -682,7 +687,7 @@ func _refresh_rows() -> void:
 			var owned := game.upgrade_owned(i, k)
 			var reached := lvl >= game.upgrade_level(k)
 			if owned:
-				u.text = "✓"
+				u.text = "OK"
 				u.disabled = false
 				_style_button(u, GREEN, GREEN.darkened(0.45))
 			elif reached:

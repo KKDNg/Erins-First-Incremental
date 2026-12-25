@@ -1,6 +1,8 @@
 # Thumplings
 
-A Clicker Heroes style incremental game for phones, built with **Godot 4.7** and **Rust**.
+A Clicker Heroes style incremental game built with **Godot 4.7** and **Rust**.
+
+**Play it: https://kkdng.github.io/thumplings/** (works on computers and phones)
 
 1,025 creatures arrive in Pokédex order, one per 10 zones, with a Big timed version on every 10th zone. The 15 types are your "heroes": level the ones that are super effective against the creature in front of you.
 
@@ -15,6 +17,6 @@ Personal project, not for public release.
 - `docs/`: building, handover and roadmap
 - `web/`: the earlier single-file web version, kept as a reference for features still to port
 
-## Get it on a phone
+## How it gets to the website
 
-See [docs/BUILDING.md](docs/BUILDING.md). Short version: every push builds an Android APK in GitHub Actions (Actions tab → Artifacts). iPhone builds need a Mac with Xcode.
+Every push to `main` runs the **Website** workflow: it builds the Rust rules for the web, exports the Godot project, and publishes it to GitHub Pages. Phone apps can still be built by hand (Actions → Build → Run workflow). See [docs/BUILDING.md](docs/BUILDING.md).

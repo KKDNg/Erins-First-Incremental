@@ -7,13 +7,25 @@ The game has two parts:
 
 Godot finds the Rust library through `godot/thumplings.gdextension`, which lists one file per platform in `godot/bin/`. Those files are build output and are not in git.
 
-## The easy way: GitHub Actions
+## The website (GitHub Pages)
 
-Every push to `main` runs `.github/workflows/build.yml`:
+Every push to `main` runs `.github/workflows/pages.yml`, which publishes https://kkdng.github.io/thumplings/:
 
-1. **Rust rules and tests**: `cargo test` plus the pacing bot.
-2. **Android APK (debug)**: builds the Rust library for Android, checks the game starts without script errors, and exports `thumplings.apk`.
-3. **iOS Rust library**: builds `libthumplings.ios.dylib` on a Mac runner.
+1. Builds the Rust rules for the web (`wasm32-unknown-emscripten`, Rust nightly, Emscripten 4.0.11 to match Godot 4.7.1).
+2. Checks the game starts without script errors.
+3. Exports the Godot **Web** preset (no threads, so it works on GitHub Pages) and deploys it.
+
+Web build gotchas, already handled in `rust/.cargo/config.toml` and `rust/Cargo.toml`:
+- godot-rust is pinned to 0.5.0. Versions 0.5.1 to 0.5.6 fail to compile for 32-bit web (Variant alignment check).
+- The web build uses `panic = abort` and no WebAssembly exceptions, because Godot's web player is built without them. If the page sticks on the Godot loading bar, open the browser console: a `__cpp_exception` error means this broke.
+- Browsers cache the old `.wasm` for a few minutes after a deploy. Reload twice if a change doesn't show.
+
+## Phone apps (on request)
+
+`.github/workflows/build.yml` runs the Rust tests on every push. Its phone jobs run only when started by hand (Actions → Build → Run workflow):
+
+1. **Android APK (debug)**: builds the Rust library for Android, checks the game starts, and exports `thumplings.apk`.
+2. **iOS Rust library**: builds `libthumplings.ios.dylib` on a Mac runner.
 
 Download results from the repo's **Actions** tab → latest run → **Artifacts**. Install the APK on an Android phone by opening it there (allow installs from that source when asked). The debug APK is signed with a throwaway debug key, which is fine for your own phone.
 
