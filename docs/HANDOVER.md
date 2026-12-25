@@ -1,0 +1,76 @@
+# Handover
+
+Read this first when picking the project up.
+
+Last updated: 2026-12-25.
+
+## Where things stand
+
+- **There is a playable game:** [Thumplings](https://claude.ai/artifact/7LCcv8dgCVkLmtMUUynFKg). The name is a placeholder.
+- **How we work now:** the owner plays it and says what to change. The owner asked for a full Clicker Heroes-style clone as the base, replacing the earlier simplified version.
+- **Next step:** the owner's first list of changes.
+
+## The game
+
+It plays like Clicker Heroes: the owner asked for a full clone of its gameplay, with animation. Mechanics follow that game; names, characters, art and text are original.
+
+- **Zones and creatures:** each creature owns 10 zones; zones 1 to 9 are 10 of it each, zone 10 is its Big version on a 30-second timer. There are 1,025 creatures in Pokédex order with the matching Pokédex types (so zones run to 10,250), then they repeat as "Elder" versions. Names and drawings are original and generated (the owner chose original names, since official art isn't used): families share a look, later stages are bigger. Steel, Dark and Fairy are not in the game, so those types became Rock, Ghost and Psychic (198 type slots). Scenery follows the creature's main type.
+- **Monster health:** zones 1 to 140: 10 x (zone - 1 + 1.55^(zone - 1)); after 140: x1.145 per zone. Bosses x10. Plain JavaScript numbers overflow around zone 4,900; a big-number library is needed before players get that far.
+- **Gold:** health / 10, at least 1. Coins drop, bounce, and fly to the counter by themselves or when touched. Treasure chests (1%) pay 10x.
+- **Auto advance:** on by default. Failing a boss with it on sends you back one zone and turns it off.
+- **Types (the "heroes"):** 15, in this unlock order: Normal, Fire, Water, Electric, Grass, Ice, Fighting, Poison, Ground, Flying, Psychic, Bug, Rock, Ghost, Dragon. Normal is open from the start; each next one unlocks after another 10 zones (Fire after zone 10, Dragon after 140). Every type costs and hits the same: 5 gold base, x1.07 per level, 1 damage per level, damage doubles every 14 levels.
+- **Type effectiveness:** each creature has one or two of the 15 types. A type's passive damage is multiplied by the real type chart against them (2, 0.5, or 0 which counts as 0.25; dual types multiply). The panel tags each type "super effective", "not very effective" or "barely works" against the current monster.
+- **Clicks:** 1 + total type levels, x click upgrades, plus a share of DPS from Normal's level-100 upgrade. Clicks are not typed.
+- **Upgrades:** 7 per type at levels 10 to 150, priced at 10 to 30 times that level's price: mostly x2 or x4 to that type, plus all-types damage, gold, critical chance and click damage. The first 9 types each unlock one skill at level 50.
+- **Skills (9):** Frenzy, Surge, Sure Strike, Prospector, Golden Taps, Oath, Overcharge, Amplify, Rewind. Keys 1 to 9.
+- **Gifts:** a mystery gift appears every 3 to 6 minutes: gold, double damage for 60 seconds, or a skill reset.
+- **Gilds:** first clears of zone 100, 110, 120 and so on give a random levelled type +50% damage, kept for good.
+- **Ascension:** souls come from primal bosses (zone 100 and up: 25%, always on 100, 200...) and 1 per 2,000 type levels. Each unspent soul is +10% damage. 12 ancients to spend souls on, including Affinity: +50% damage per level for one type the player picks.
+- **Away:** gold for up to 24 hours. Saves every 10 seconds in the browser; save codes in Options.
+- **Testing:** Options has a game speed slider and cheats.
+
+A test bot (10 clicks a second, always levelling the best type for the current monster, all skills) reached zone 50 in 4 minutes, 100 in 15 (with bosses every 10 zones; 14 with every 5), then hit a wall: zone 125 took 2.2 hours. Doubling every 12 levels removed all walls; every 15 stalled at zone 100. No person has playtested it yet.
+
+**Keep it simple** stays the rule for anything the owner has not asked for.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| [Thumplings](https://claude.ai/artifact/7LCcv8dgCVkLmtMUUynFKg) | The game: one HTML page, no libraries. Read the artifact for the source |
+| [Brainstorm doc](https://claude.ai/artifact/SQW2rKVnepgD5PdKvKtHgD) | Earlier ideas, mostly replaced by the clone |
+| [Thumplings game data](https://claude.ai/artifact/Akvsm3kgqujyBGkieRDoUS) | Sheet of every game number and list: Rules, Creatures (1,025: zones, name, types, stage), Types, Type chart, Upgrades, Skills, Ancients, Zone preview. Appearance columns and biomes were removed because they confused the owner. Yellow cells are for the owner to edit; when asked to "update the game from the sheet", read it and copy the values into the game's lists |
+| `ROADMAP.md` | What is done and what comes next |
+| `encounter-order.csv` | Study data: all 1,025 Pokémon in Pokédex order with their rounds |
+
+## What the owner wants
+
+- A Clicker Heroes clone, complete with animation, as the base to modify step by step
+- Easy to play, good user experience, a bit of RNG, playable on mobile, simple mechanics with tons of depth, a social flex element
+- Bosses every 10 zones; each block of 10 zones is the next Pokédex entry, through all 1,025 (kept as original creatures in the same slots and types)
+- The heroes to be the 15 Pokémon-style types, unlocking every 10 zones, all with the same cost and damage; the player levels whichever type is effective. Later, an ancient to amplify a chosen type (added as Affinity)
+- A handover file and a roadmap file, kept up to date
+
+## Image pack (player's own pictures)
+
+Options has "Your own pictures": the player picks a folder or files from their device. The first number in each file name (1 to 1025) is the Pokédex slot, so 1.png, 001.png and 25-name.png all work. If two files share a number, a plain-number name wins. Pictures are stored in the browser's IndexedDB (database thumplings-pics, store pics, key = number) and are not in the save code. Missing numbers fall back to the drawn creature. Small images (160px wide or less) are scaled up with pixelated rendering. Claude does not supply or download official art; the player brings their own.
+
+## It is an original game
+
+Names and art are original. Do not add official Pokémon names, sprites or designs.
+
+Thumplings copies how Clicker Heroes plays, not its content. Its name, creatures, skills, ancients, art and text are original; type names and the type chart are generic game mechanics, and changes should keep it that way. 
+
+## For whoever edits the game
+
+- Types (TY), the type chart (CHART), creature types (MT), upgrades, skills, ancients and biomes are lists near the top of the script. BASE_COST, BASE_DMG, DOUBLE and UNLOCK set the type numbers; GD sets gold.
+- Saves are under `thumplings.save.3`. Keep that key and the type order, or old saves break.
+- `window.__t` exposes the game for automated tests; `__t.fast(true)` turns visuals off for simulation.
+- Numbers are plain JavaScript numbers and overflow past about zone 4,900.
+
+## Open decisions
+
+1. The game's name, and a name for the tokens
+2. Whether the type unlock order, costs and doubling speed feel right
+3. Whether to bring back types or Pokédex-style creature order on top of the clone
+4. Whether the wall around zone 30 feels right

@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thumplings</title>
+<meta name="claude:search" content="Thumplings is an idle clicker game in the style of Clicker Heroes. Click through 1,025 creatures, 10 zones each with a Big one on a timer, collect falling coins, level 15 elemental types that are strong or weak against each monster, use skills, beat a boss every five zones before the timer runs out, then ascend for souls and ancients. Cartoon creatures in colourful biomes with animated hits, coins and particles.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1230);--row:light-dark(#f3eefb,#291c44);--ink:light-dark(#22133c,#f5efff);--soft:light-dark(#64557e,#b8a8d6);--line:light-dark(#ddd2ee,#42306a);--hot:#d81e4f;--gold:#f5b81c;--dis:light-dark(#e3dbef,#392a58);--go:light-dark(#0b7a4b,#5fe0a4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:600 16px/1.35 Nunito,system-ui,sans-serif;overflow:hidden}
+h1,h2,h3,.lil{font-family:"Lilita One",Nunito,sans-serif;font-weight:400;margin:0;line-height:1.05}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;border-radius:12px;min-height:44px;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}p{margin:0}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{height:100%;display:grid;grid-template-rows:minmax(330px,54%) minmax(0,1fr)}
+#stage{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation;cursor:crosshair;color:#22133c;background:#cfe9ff}
+#stage.shake{animation:shake .22s}@keyframes shake{25%{transform:translate(-5px,3px)}50%{transform:translate(4px,-3px)}75%{transform:translate(-2px,2px)}}
+#bg,#bg svg,#fx{position:absolute;inset:0;width:100%;height:100%;display:block}#fx{pointer-events:none;z-index:6}
+#bg .l2,#bg .l3,#bg .l4{transform-box:view-box}
+#bg.go .l2{animation:t2 .55s ease-out}#bg.go .l3{animation:t3 .55s ease-out}#bg.go .l4{animation:t4 .55s ease-out}
+@keyframes t2{from{transform:translateX(60px)}}@keyframes t3{from{transform:translateX(150px)}}@keyframes t4{from{transform:translateX(300px)}}
+#bg.fade{animation:fade .6s}@keyframes fade{from{opacity:.2}}
+</style>
+<main id="app">
+<section id="stage" aria-label="Battle. Click or tap to attack" tabindex="0">
+  <div id="bg"></div>
+<style>
+#zones{position:absolute;top:8px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:5px;z-index:4}
+#zones button{min-height:0;padding:0}
+.arr{width:34px;height:44px;background:#ffffffcc;font-size:20px;font-weight:800}.arr:disabled{opacity:.35}
+.zt{width:46px;height:46px;background:#ffffffb8;border:3px solid transparent;position:relative;overflow:hidden;font-family:"Lilita One",sans-serif;font-size:18px;line-height:1}
+.zt.cur{background:#fff;border-color:#22133c;transform:scale(1.12)}.zt.lock{opacity:.4;cursor:default}
+.zt svg{position:absolute;top:2px;left:50%;width:18px;transform:translateX(-50%)}.zt.bz span{display:block;margin-top:12px}
+.zt i{position:absolute;left:0;bottom:0;height:5px;background:var(--hot)}
+.zt.done::after{content:"";position:absolute;right:3px;bottom:7px;width:7px;height:12px;border:solid #0b7a4b;border-width:0 3px 3px 0;transform:rotate(45deg)}
+#auto{position:absolute;top:62px;right:10px;z-index:4;min-height:36px;padding:4px 10px;font-weight:800;font-size:14px;background:#ffffffb8;display:flex;align-items:center;gap:6px}
+#auto b{width:30px;height:18px;border-radius:9px;background:#9b8fb0;position:relative;transition:background .2s}#auto b::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .2s}
+#auto.on b{background:#0b7a4b}#auto.on b::after{transform:translateX(12px)}
+#goldbox{position:absolute;top:62px;left:12px;z-index:4;pointer-events:none}
+#goldbox div{display:flex;align-items:center;gap:6px}#goldbox svg{width:30px;height:30px;flex:none}
+#gold{font-size:clamp(26px,6.4vw,40px);transform-origin:0 50%}#gold.pulse{animation:gp .25s}@keyframes gp{50%{transform:scale(1.1)}}
+#goldbox span{font-size:14px;font-weight:800;display:block;margin-top:2px}
+#mlab{position:absolute;left:50%;top:114px;transform:translateX(-50%);text-align:center;z-index:3;pointer-events:none;width:70%}
+#mname{font-size:clamp(20px,4.8vw,30px)}#mtypes{display:flex;gap:4px;justify-content:center;margin:3px 0}.tc{display:inline-flex;align-items:center;gap:3px;color:#fff;border-radius:999px;padding:1px 8px 1px 4px;font:800 12px/16px Nunito,sans-serif;border:2px solid #22133c}.tc svg{width:14px;height:14px}#msub{font-size:14px;font-weight:800}
+.foe{position:absolute;left:50%;bottom:13%;width:min(36%,24vh,230px);aspect-ratio:1;transform:translateX(-50%);z-index:2;pointer-events:none}
+.foe.boss{width:min(52%,33vh,330px)}
+.foe .body{width:100%;height:100%;transform-origin:50% 92%}
+.foe .body img.pic{width:100%;height:100%;object-fit:contain;object-position:50% 92%;display:block;transform-origin:50% 92%;animation:bob 1.7s ease-in-out infinite;-webkit-user-drag:none;user-select:none;pointer-events:none}
+.foe .body svg{width:100%;height:100%;overflow:visible;display:block;transform-origin:50% 92%;animation:bob 1.7s ease-in-out infinite}
+@keyframes bob{50%{transform:scale(1.035,.955)}}
+.foe .body.hit{animation:hit .15s}@keyframes hit{40%{transform:translateX(3%) scale(1.1,.86)}}
+.foe.spawn{animation:spawn .5s cubic-bezier(.3,1.5,.5,1)}@keyframes spawn{from{transform:translate(-50%,-55%) scale(.5);opacity:0}}
+.foe.die .body{animation:die .32s forwards}@keyframes die{to{transform:scale(1.35,.04);opacity:0}}
+.aura{position:absolute;inset:-14%;border-radius:50%;background:radial-gradient(circle,#b35cffaa,#b35cff00 66%);display:none;animation:pulse 1.1s ease-in-out infinite alternate}.primal .aura{display:block}@keyframes pulse{to{opacity:.35}}
+.crown{position:absolute;left:50%;width:30%;transform:translateX(-50%);z-index:2}
+#bars{position:absolute;left:50%;bottom:9px;transform:translateX(-50%);width:min(68%,460px);z-index:4;pointer-events:none}
+.bar{height:20px;border-radius:10px;background:#22133c;overflow:hidden;position:relative;border:2px solid #22133c}
+.bar i{position:absolute;inset:0;background:linear-gradient(#ff7d97,#e3264f);transform-origin:0 50%;transition:transform .08s linear}
+.bar b{position:absolute;inset:0;text-align:center;font-size:13px;line-height:16px;color:#fff;font-weight:800}
+#tbar{height:14px;margin-bottom:4px}#tbar i{background:linear-gradient(#fff,#d9d1e6);transition:none}#tbar b{color:#22133c;line-height:10px;font-size:11px}
+#stage.low::before{content:"";position:absolute;inset:0;z-index:5;pointer-events:none;box-shadow:inset 0 0 70px #e3264f;animation:pulse .5s infinite alternate}
+#skills{position:absolute;right:8px;bottom:48px;z-index:4;display:grid;grid-template-rows:repeat(5,44px);grid-auto-flow:column;grid-auto-columns:44px;gap:6px;direction:rtl}
+.sk{width:44px;height:44px;min-height:0;padding:0;border-radius:50%;position:relative;background:#fff;box-shadow:0 0 0 3px #22133c;overflow:hidden;direction:ltr}
+.sk svg{width:26px;height:26px;display:block;margin:auto;position:relative}
+.sk .cd{position:absolute;inset:0;background:conic-gradient(#22133cb8 var(--p,0%),transparent 0)}
+.sk.on{background:#ffd447;box-shadow:0 0 0 3px #22133c,0 0 0 7px #fff;animation:glow .6s infinite alternate}@keyframes glow{to{box-shadow:0 0 0 3px #22133c,0 0 0 9px #ffd447}}
+.sk kbd{position:absolute;left:2px;top:1px;font:800 10px Nunito,sans-serif;color:#22133c}
+#coins{position:absolute;inset:0;z-index:5;pointer-events:none}
+.coin{position:absolute;left:0;top:0;width:24px;height:24px;margin:-12px;pointer-events:auto;cursor:pointer}.coin svg{width:100%;height:100%;display:block;animation:spin .6s linear infinite}
+@keyframes spin{50%{transform:scaleX(.25)}}
+.dn{position:absolute;z-index:6;pointer-events:none;font-family:"Lilita One",sans-serif;font-size:22px;color:#fff;-webkit-text-stroke:5px #22133c;paint-order:stroke;animation:dn .8s forwards}
+.dn.c{font-size:34px;color:#ffd447}.dn.h{font-size:15px;color:#e8e0f5;-webkit-text-stroke:4px #22133c;animation-duration:.6s}.dn.g{color:var(--gold);font-size:18px}
+@keyframes dn{to{transform:translate(var(--x),-70px);opacity:0}}
+#banner{position:absolute;left:0;right:0;top:40%;z-index:7;text-align:center;pointer-events:none;font-family:"Lilita One",sans-serif;font-size:clamp(34px,9vw,64px);color:#fff;-webkit-text-stroke:8px #22133c;paint-order:stroke}
+#banner.show{animation:ban 1.6s forwards}@keyframes ban{0%{transform:translateX(-100%)}18%,75%{transform:none}100%{transform:translateX(100%);opacity:0}}
+#pick{position:absolute;z-index:5;width:56px;height:56px;padding:0;min-height:0;background:none;animation:float 1.6s ease-in-out infinite}#pick svg{width:100%;height:100%}
+@keyframes float{50%{transform:translateY(-10px) rotate(6deg)}}
+#toast{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);z-index:8;background:#22133cee;color:#fff;border-radius:14px;padding:9px 16px;font-weight:800;text-align:center;width:max-content;max-width:86%;pointer-events:none}
+#hint{position:absolute;left:50%;bottom:46%;transform:translateX(-50%);z-index:4;pointer-events:none;background:#fff;border-radius:12px;padding:6px 12px;font-weight:800;animation:float 1.2s infinite}
+#flash{position:fixed;inset:0;background:#fff;z-index:50;pointer-events:none;opacity:0}#flash.on{animation:fl 1.2s}@keyframes fl{20%,50%{opacity:1}}
+@media(min-width:900px){#app{grid-template-rows:100%;grid-template-columns:minmax(0,1fr) minmax(400px,36%)}#panel{border-left:2px solid var(--line)}
+ #skills{grid-template-rows:repeat(9,52px);grid-auto-columns:52px;bottom:auto;top:112px;gap:8px}.sk{width:52px;height:52px}.sk svg{width:30px;height:30px}
+ .foe{width:min(30%,36vh,280px)}.foe.boss{width:min(44%,52vh,420px)}#mlab{top:120px}#mname{font-size:34px}.zt{width:52px;height:52px}}
+@media(max-height:720px) and (max-width:899px){#mlab{top:106px}#goldbox span{display:none}}
+</style>
+  <div id="zones"></div>
+  <button id="auto" title="Auto advance (A)"><b></b>Auto</button>
+  <div id="goldbox"><div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#f5b81c" stroke="#22133c" stroke-width="2"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#b57a00" stroke-width="2"/></svg><b class="lil" id="gold">0</b></div><span id="rate"></span></div>
+  <div id="mlab"><div class="lil" id="mname"></div><div id="mtypes"></div><div id="msub"></div></div>
+  <div class="foe" id="foe"></div>
+  <div id="bars"><div class="bar" id="tbar" hidden><i></i><b></b></div><div class="bar" id="hpbar"><i></i><b></b></div></div>
+  <div id="skills"></div>
+  <div id="coins"></div>
+  <canvas id="fx"></canvas>
+  <div id="banner"></div>
+  <div id="hint">Click to attack!</div>
+  <div id="toast" role="status" hidden></div>
+</section>
+<style>
+#panel{display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--bg)}
+nav{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:2px solid var(--line)}
+nav button{border-radius:0;background:none;min-height:48px;font-weight:800;color:var(--soft)}nav button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -4px 0 var(--hot)}
+#views{overflow-y:auto;overscroll-behavior:contain;padding:10px 12px 24px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.sum{font-size:14px;color:var(--soft);font-weight:800}.sum b{color:var(--ink)}
+.seg{display:flex;background:var(--row);border-radius:12px}.seg button{background:none;padding:0 10px;font-weight:800;color:var(--soft);min-height:38px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.hero{display:grid;grid-template-columns:58px minmax(0,1fr) 104px;gap:4px 10px;align-items:center;background:var(--row);border-radius:16px;padding:8px;margin-bottom:8px}
+.hero.flash{animation:hf .4s}@keyframes hf{30%{background:#ffd44788}}
+.pt{position:relative;width:58px;height:58px}.pt>svg{width:58px;height:58px;border-radius:14px;display:block}
+.gs{position:absolute;right:-5px;top:-5px;background:var(--gold);color:#22133c;border-radius:10px;font:800 12px/1 Nunito,sans-serif;padding:3px 5px;border:2px solid #22133c}
+.gilded>svg{box-shadow:0 0 0 3px var(--gold)}
+.hero h3{font-size:18px}.ef{font:800 13px Nunito,sans-serif;color:var(--soft)}.ef.good{color:var(--go)}.ef.bad{color:var(--hot)}.hero.locked{opacity:.6}.hero h3 small{font:800 13px Nunito,sans-serif;color:var(--soft)}.st{font-size:14px;color:var(--soft)}.st b{color:var(--ink)}
+.buy{background:var(--hot);color:#fff;padding:4px 8px;font-weight:800;line-height:1.1;font-size:15px}.buy span{display:block;font-size:12px}.buy:disabled{background:var(--dis);color:var(--soft);cursor:default}
+.ups{grid-column:1/-1;display:flex;gap:5px}
+.up{flex:1 1 0;max-width:48px;height:40px;min-height:0;padding:0;border-radius:10px;background:var(--dis);color:var(--soft);display:grid;place-items:center}.up svg{width:22px;height:22px}
+.up.can{background:#ffd447;color:#22133c;box-shadow:0 0 0 2px #22133c;animation:glow2 .8s infinite alternate}@keyframes glow2{to{box-shadow:0 0 0 2px #22133c,0 0 10px #ffd447}}
+.up.no{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}.up.own{background:var(--ink);color:var(--gold)}.up.lock{opacity:.45}
+.note{color:var(--soft);font-size:15px;margin-bottom:10px}
+.big{font-size:30px}.wide{width:100%;background:var(--ink);color:var(--bg);font-weight:800;margin-bottom:12px;padding:8px}.wide:disabled{background:var(--dis);color:var(--soft)}
+.card{background:var(--row);border-radius:16px;padding:10px 12px;margin-bottom:8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.card h3{font-size:18px}.affl{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:14px;font-weight:800}.affl select{font:inherit;min-height:40px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px}.card small{display:block;color:var(--soft);font-size:14px}
+dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:0}dt{color:var(--soft)}dd{margin:0;font-weight:800;text-align:right}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px}.opt input[type=checkbox]{width:26px;height:26px;accent-color:var(--hot)}.opt input[type=range]{width:50%;accent-color:var(--hot)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}.btns button{background:var(--row);padding:0 14px;font-weight:800}
+textarea{width:100%;min-height:70px;background:var(--row);border:2px solid var(--line);border-radius:12px;padding:10px;font-size:16px}
+h2{font-size:22px;margin:14px 0 6px}
+dialog{border:0;border-radius:22px;padding:22px;background:var(--bg);color:var(--ink);max-width:min(380px,90vw);text-align:center}dialog::backdrop{background:#22133cb0}dialog h2{font-size:28px;margin:0 0 8px}dialog p{margin-bottom:14px}dialog .alt{background:var(--row);color:var(--ink)}
+</style>
+<section id="panel">
+  <nav role="tablist"><button data-t="heroes" role="tab">Types</button><button data-t="anc" role="tab">Ancients</button><button data-t="stats" role="tab">Stats</button><button data-t="opts" role="tab">Options</button></nav>
+  <div id="views">
+    <div id="t-heroes"><div class="top"><div class="sum" id="sum"></div><div class="seg" id="qty"><button data-q="1">x1</button><button data-q="10">x10</button><button data-q="25">x25</button><button data-q="100">x100</button><button data-q="max">Max</button></div></div><div id="heroes"></div><p class="note">Every 10 zones brings the next creature, and its 10th zone is the Big one with a timer. Every type costs and hits the same. Level the types that are super effective against the monster in front of you. A new type unlocks every 10 zones. Upgrades unlock at levels 10, 25, 50, 75, 100, 125 and 150; damage doubles every 14 levels. Keys: Shift buys 10, Z buys 25, Ctrl buys 100, Q buys the most you can afford.</p></div>
+    <div id="t-anc" hidden><div class="card" style="grid-template-columns:1fr"><div><div class="lil big" id="souls"></div><small id="soulnote"></small></div></div><button class="wide" id="asc"></button><p class="note">Ascending starts you again from zone 1 with your souls. Gold, type levels and upgrades reset; souls, ancients and gilds stay. Souls come from primal bosses (zone 100 and up) and 1 for every 2,000 type levels.</p><div id="ancs"></div></div>
+    <div id="t-stats" hidden><dl id="statl"></dl></div>
+    <div id="t-opts" hidden>
+      <label class="opt" for="o-nums">Damage numbers<input type="checkbox" id="o-nums"></label>
+      <label class="opt" for="o-hits">Hero hit numbers<input type="checkbox" id="o-hits"></label>
+      <label class="opt" for="o-shake">Screen shake on critical hits<input type="checkbox" id="o-shake"></label>
+      <h2>Your own pictures</h2><p class="note">Pick pictures from your device to show in place of the drawn creatures. Name each file by Pokédex number, like 1.png, 001.png or 25-name.png. Numbers with no picture keep the drawing. Pictures stay on this device and are not in your save code.</p>
+      <input type="file" id="pic-dir" accept="image/*" multiple webkitdirectory hidden><input type="file" id="pic-files" accept="image/*" multiple hidden>
+      <div class="btns"><button id="pic-pick-dir">Choose a folder</button><button id="pic-pick">Choose pictures</button><button id="pic-clear">Remove pictures</button></div>
+      <p class="note" id="pic-status" aria-live="polite"></p>
+      <h2>Your save</h2><p class="note">The game saves in this browser. To move it, copy the code and load it on the other device.</p>
+      <textarea id="code" aria-label="Save code" placeholder="Paste a save code here"></textarea>
+      <div class="btns"><button id="copy">Copy save code</button><button id="load">Load code</button><button id="wipe">Delete save</button></div>
+      <h2>Testing</h2><p class="note">For trying things out. These make your save unfair.</p>
+      <label class="opt" for="o-speed">Game speed <output id="o-sp">1x</output><input type="range" id="o-speed" min="1" max="20" step="1"></label>
+      <div class="btns"><button id="c-gold">Add an hour of gold</button><button id="c-zone">Skip 10 zones</button><button id="c-souls">Add 50 souls</button><button id="c-cd">Refresh skills</button></div>
+    </div>
+  </div>
+</section>
+</main>
+<div id="flash"></div>
+<dialog id="dlg"><h2></h2><p></p><button class="wide" id="yes"></button><button class="wide alt" id="no">Cancel</button></dialog>
+<script>
+{
+const TYPES={ // beats = the two types this one is strong against
+  moss:{n:'Moss',beats:['tide','stone'],c:'#3fa34d',sky:'#c8ec8b',h:['#9bd46a','#6cb84f','#4b9a43']},
+  ember:{n:'Ember',beats:['moss','gloom'],c:'#e8512f',sky:'#ffbd8a',h:['#ff9363','#ee6a48','#cf4a38']},
+  tide:{n:'Tide',beats:['ember','stone'],c:'#1685b8',sky:'#a5e6ee',h:['#6fcfe0','#3fb0cf','#2790b5']},
+  spark:{n:'Spark',beats:['tide','gloom'],c:'#e0a400',sky:'#ffe680',h:['#ffd147','#f5b52b','#dd9518']},
+  stone:{n:'Stone',beats:['ember','spark'],c:'#8a7f95',sky:'#e3d9f2',h:['#c4b5da','#a493c0','#8573a3']},
+  gloom:{n:'Gloom',beats:['moss','spark'],c:'#5c43a8',sky:'#c3b2f0',h:['#9f88dd','#7c64c2','#5f49a3']}};
+// name, type, body, main colour, accent colour, size, eyes, mouth, extras
+const BEASTS=[
+['Dobble','stone','pebble','#b9aebf','#6d5f7d',.7,'dot','smile','feet spots'],
+['Dobbler','stone','pebble','#a398b0','#ffb45e',.85,'dot','flat','feet cracks tuft'],
+['Dobbolith','stone','boulder','#8d819c','#ffb45e',1,'cross','teeth','feet cracks arms'],
+['Fizzwick','spark','tall','#ffd447','#e2552b',.7,'wide','o','feet wick'],
+['Fizzbang','spark','tall','#ffc02e','#d62f6d',.95,'wide','grin','feet wick stripes arms'],
+['Puddlum','tide','drop','#6fd0ea','#ffffff',.65,'dot','smile','puddle'],
+['Puddlump','tide','cloud','#4fb9e0','#ffffff',.85,'sleepy','smile','puddle bubbles'],
+['Puddlemont','tide','cloud','#2f9ccc','#c9f4ff',1,'cross','flat','puddle bubbles fins'],
+['Sootsy','ember','drop','#57414f','#ff7a3c',.7,'wide','o','feet glow'],
+['Cindersnoot','ember','pear','#6b4350','#ff6a2e',.95,'cross','snoot','feet glow tail'],
+['Tuffet','moss','cloud','#7cc95a','#f7e36a',.7,'dot','smile','feet flower'],
+['Tufftuff','moss','cloud','#5eb34d','#ff8fb0',.88,'sleepy','grin','feet flower spots'],
+['Thicketuff','moss','cloud','#3f9548','#ffd447',1,'cross','teeth','feet flower antlers'],
+['Dimble','gloom','pebble','#8b74d1','#ffe680',.72,'one','smile','feet'],
+['Dimbleshade','gloom','pear','#6b52b8','#ffe680',.95,'one','teeth','feet horns'],
+['Snorkle','tide','tall','#5fc7c0','#ff8a5e',.78,'dot','snoot','feet fins'],
+['Snorkelope','tide','pear','#3aa9ab','#ff8a5e',1,'sleepy','snoot','feet fins antlers'],
+['Zizz','spark','drop','#ffe05c','#4a3b8f',.66,'dot','o','wings stripes'],
+['Zizzazz','spark','pebble','#ffcf2e','#4a3b8f',.9,'cross','grin','wings stripes antennae'],
+['Gravelda','stone','boulder','#b59bb0','#4fc3b0',1,'sleepy','smile','feet crystals arms'],
+['Lanternook','gloom','slab','#5a4a94','#ffcf4a',.85,'dot','smile','feet lantern'],
+['Toastle','ember','slab','#e9a15c','#a4542a',.76,'dot','smile','feet crust'],
+['Toastlebrute','ember','slab','#d9823f','#7d3420',1,'cross','teeth','feet crust arms glow'],
+['Fernanda','moss','pear','#8fcf6a','#2f7d46',.85,'sleepy','smile','feet fronds'],
+['Brambleton','moss','boulder','#5a9a58','#d13f7a',1,'cross','grin','feet spikes flower'],
+['Voltato','spark','pear','#d9a95c','#ffe24a',.8,'dot','flat','feet spots bolt'],
+['Voltatogre','spark','boulder','#c08a3e','#ffe24a',1,'cross','teeth','feet bolt arms spots'],
+['Hushling','gloom','drop','#a99be0','#ffffff',.7,'sleepy','o','puddle antennae'],
+['Hushowler','gloom','tall','#7463bd','#ffffff',.98,'wide','o','feet wings horns'],
+['Mount Grumble','stone','boulder','#7b7088','#ffffff',1.08,'cross','flat','feet snow arms cracks']];
+
+let uid=0;
+const BODY={pebble:['M26 132C26 82 58 56 100 56S174 82 174 132 150 178 100 178 26 172 26 132Z',110,26],pear:['M60 82C60 46 78 32 100 32S140 46 140 82C152 102 166 120 166 144 166 168 140 178 100 178S34 168 34 144C34 120 48 102 60 82Z',82,20],tall:['M56 92C56 42 74 22 100 22S144 42 144 92V150C144 170 128 178 100 178S56 170 56 150Z',80,20],boulder:['M30 156Q26 148 32 134L46 92Q48 84 56 80L82 60Q90 56 98 56L128 58Q136 60 140 66L164 96Q168 102 169 110L175 148Q176 178 156 178H48Q34 178 30 156Z',110,27],drop:['M100 18C110 52 162 88 162 134 162 164 134 178 100 178S38 164 38 134C38 88 90 52 100 18Z',116,22],cloud:['M52 178C22 178 14 146 36 134 20 108 48 84 68 94 74 60 118 54 130 86 160 78 180 106 162 130 188 144 178 178 148 178Z',124,24],slab:['M44 62Q44 42 64 42H136Q156 42 156 62V158Q156 178 136 178H64Q44 178 44 158Z',98,24]};
+const TOP={pebble:56,pear:32,tall:22,boulder:57,drop:22,cloud:66,slab:42};
+function beast(i,shiny){
+  const [,,body,m0,a0,size,eyes,mouth,ex]=BEASTS[i],m=shiny?a0:m0,a=shiny?m0:a0,x=ex.split(' '),h=k=>x.includes(k),[d,ey,gap]=BODY[body],id='c'+(++uid),t=TOP[body],k='#22133c';
+  let back='',on='',front='';
+  if(h('feet'))back+=`<ellipse cx="70" cy="180" rx="20" ry="11" fill="${k}"/><ellipse cx="130" cy="180" rx="20" ry="11" fill="${k}"/>`;
+  if(h('puddle'))back+=`<ellipse cx="100" cy="180" rx="88" ry="12" fill="${m}" opacity=".55"/>`;
+  if(h('tail'))back+=`<path d="M150 150C196 150 196 104 176 90" fill="none" stroke="${m}" stroke-width="16" stroke-linecap="round"/><circle cx="176" cy="88" r="13" fill="${a}"/>`;
+  if(h('wings'))back+=`<ellipse cx="30" cy="92" rx="34" ry="19" transform="rotate(28 30 92)" fill="#fff" opacity=".85"/><ellipse cx="170" cy="92" rx="34" ry="19" transform="rotate(-28 170 92)" fill="#fff" opacity=".85"/>`;
+  if(h('fins'))back+=`<path d="M48 110L8 92 20 132 8 156 48 146ZM152 110L192 92 180 132 192 156 152 146Z" fill="${a}"/>`;
+  if(h('arms'))back+=`<path d="M40 118Q8 122 14 152M160 118Q192 122 186 152" fill="none" stroke="${m}" stroke-width="20" stroke-linecap="round"/>`;
+  if(h('antlers'))back+=`<path d="M72 ${t+14}C56 ${t-14} 50 ${t-20} 44 ${t-34}M58 ${t-10}L34 ${t-8}M128 ${t+14}C144 ${t-14} 150 ${t-20} 156 ${t-34}M142 ${t-10}L166 ${t-8}" fill="none" stroke="${a==='#ffffff'?k:a}" stroke-width="9" stroke-linecap="round"/>`;
+  if(h('horns'))back+=`<path d="M68 ${t+22}Q44 ${t} 50 ${t-26}Q72 ${t-14} 90 ${t+10}ZM132 ${t+22}Q156 ${t} 150 ${t-26}Q128 ${t-14} 110 ${t+10}Z" fill="${a}"/>`;
+  if(h('antennae'))back+=`<path d="M84 ${t+10}Q74 ${t-20} 56 ${t-26}M116 ${t+10}Q126 ${t-20} 144 ${t-26}" fill="none" stroke="${k}" stroke-width="5"/><circle cx="54" cy="${t-27}" r="9" fill="${a}"/><circle cx="146" cy="${t-27}" r="9" fill="${a}"/>`;
+  if(h('spikes'))back+=`<path d="M40 110L10 96 34 84 22 56 54 70 58 36 82 60 100 26 118 60 146 38 146 70 178 60 166 88 190 104 160 112Z" fill="${a}"/>`;
+  if(h('crystals'))back+=`<path d="M58 84L46 40 70 24 84 66ZM88 64L92 14 114 14 116 64ZM122 66L142 30 160 48 146 86Z" fill="${a}"/><path d="M58 84L70 24 84 66ZM100 64L114 14 116 64Z" fill="#fff" opacity=".35"/>`;
+  if(h('fronds'))back+=`<path d="M100 ${t+12}C80 ${t-30} 44 ${t-26} 30 ${t+2} 62 ${t-8} 82 ${t} 100 ${t+12}ZM100 ${t+12}C120 ${t-30} 156 ${t-26} 170 ${t+2} 138 ${t-8} 118 ${t} 100 ${t+12}ZM100 ${t+14}C84 ${t-20} 92 ${t-42} 106 ${t-46} 116 ${t-20} 112 ${t} 100 ${t+14}Z" fill="${a}"/>`;
+  if(h('glow'))front+=`<path d="M100 ${t+14}C72 ${t+2} 78 ${t-22} 92 ${t-40} 92 ${t-22} 104 ${t-26} 106 ${t-44} 128 ${t-22} 130 ${t+2} 100 ${t+14}Z" fill="${a}"/><path d="M101 ${t+12}C88 ${t+2} 92 ${t-10} 101 ${t-20} 112 ${t-8} 112 ${t+2} 101 ${t+12}Z" fill="#ffe680"/>`;
+  if(h('wick'))front+=`<path d="M100 ${t+4}Q98 ${t-16} 114 ${t-22}" fill="none" stroke="${k}" stroke-width="6" stroke-linecap="round"/><path d="M118 ${t-42}l4 12 12-2-8 9 8 9-12-1-4 12-5-11-12 2 8-10-8-8 12 1Z" fill="${a}"/>`;
+  if(h('tuft'))front+=`<path d="M82 ${t+6}Q76 ${t-16} 66 ${t-20} 86 ${t-24} 94 ${t-10} 96 ${t-32} 112 ${t-34} 106 ${t-18} 112 ${t-8} 124 ${t-18} 134 ${t-12} 120 ${t-4} 118 ${t+6}Z" fill="${a}"/>`;
+  if(h('flower'))front+=[0,72,144,216,288].map(r=>`<ellipse cx="128" cy="${t+4}" rx="9" ry="14" transform="rotate(${r} 128 ${t+16})" fill="${a}"/>`).join('')+`<circle cx="128" cy="${t+16}" r="8" fill="#fff"/>`;
+  if(h('bolt'))front+=`<path d="M108 ${t-38}L80 ${t} 98 ${t} 90 ${t+24} 122 ${t-12} 102 ${t-12}Z" fill="${a}" stroke="${k}" stroke-width="3" stroke-linejoin="round"/>`;
+  if(h('spots'))on+=`<circle cx="52" cy="146" r="12" fill="${a}" opacity=".45"/><circle cx="148" cy="136" r="9" fill="${a}" opacity=".45"/><circle cx="134" cy="160" r="13" fill="${a}" opacity=".45"/><circle cx="76" cy="${t+16}" r="8" fill="${a}" opacity=".45"/>`;
+  if(h('stripes'))on+=`<path d="M20 144H180M20 168H180" stroke="${a}" stroke-width="12" opacity=".75"/>`;
+  if(h('cracks'))on+=`<path d="M46 96L64 112 56 128 70 144M150 118L138 134 148 148 138 168" fill="none" stroke="${k}" stroke-width="4" opacity=".5"/>`;
+  if(h('crust'))on+=`<path d="${d}" fill="none" stroke="${a}" stroke-width="22"/>`;
+  if(h('snow'))on+=`<path d="M20 40H180V92L158 104 140 90 120 108 100 92 80 108 62 92 44 106 20 96Z" fill="${a}"/>`;
+  if(h('bubbles'))front+=`<circle cx="30" cy="70" r="9" fill="${a}" opacity=".7"/><circle cx="172" cy="56" r="13" fill="${a}" opacity=".6"/><circle cx="154" cy="28" r="7" fill="${a}" opacity=".7"/>`;
+  if(h('lantern'))front+=`<path d="M100 42V18H152V34" fill="none" stroke="${k}" stroke-width="6" stroke-linejoin="round"/><rect x="138" y="34" width="28" height="34" rx="8" fill="${a}" stroke="${k}" stroke-width="5"/>`;
+  const L=100-gap,R=100+gap;let f='';
+  const eye=(cx,r)=>`<circle cx="${cx}" cy="${ey}" r="${r}" fill="#fff"/><circle cx="${cx+(cx<100?2:-2)}" cy="${ey+2}" r="${r*.55}" fill="${k}"/><circle cx="${cx-2}" cy="${ey-2}" r="${r*.2}" fill="#fff"/>`;
+  if(eyes==='dot')f=`<circle cx="${L}" cy="${ey}" r="8" fill="${k}"/><circle cx="${R}" cy="${ey}" r="8" fill="${k}"/><circle cx="${L-2}" cy="${ey-3}" r="2.6" fill="#fff"/><circle cx="${R-2}" cy="${ey-3}" r="2.6" fill="#fff"/>`;
+  if(eyes==='wide')f=eye(L,15)+eye(R,15);
+  if(eyes==='one')f=eye(100,24);
+  if(eyes==='sleepy')f=eye(L,13)+eye(R,13)+`<path d="M${L-14} ${ey-1}a14 14 0 0 1 28 0ZM${R-14} ${ey-1}a14 14 0 0 1 28 0Z" fill="${m}" stroke="${k}" stroke-width="3"/>`;
+  if(eyes==='cross')f=eye(L,13)+eye(R,13)+`<path d="M${L-16} ${ey-20}L${L+14} ${ey-9}M${R+16} ${ey-20}L${R-14} ${ey-9}" stroke="${k}" stroke-width="7" stroke-linecap="round"/>`;
+  const my=ey+(eyes==='one'?36:24);
+  f+={smile:`<path d="M88 ${my}Q100 ${my+12} 112 ${my}" fill="none" stroke="${k}" stroke-width="5" stroke-linecap="round"/>`,flat:`<path d="M86 ${my+4}H114" stroke="${k}" stroke-width="5" stroke-linecap="round"/>`,o:`<ellipse cx="100" cy="${my+5}" rx="7" ry="9" fill="${k}"/>`,grin:`<path d="M80 ${my-2}H120Q118 ${my+20} 100 ${my+20}T80 ${my-2}Z" fill="${k}"/><path d="M88 ${my+13}Q100 ${my+6} 112 ${my+13} 108 ${my+19} 100 ${my+19}T88 ${my+13}Z" fill="#ff6d8c"/>`,teeth:`<path d="M76 ${my}H124V${my+16}H76Z" fill="${k}" stroke="${k}" stroke-width="5" stroke-linejoin="round"/><path d="M80 ${my}l6 11 6-11ZM96 ${my}l6 11 6-11ZM112 ${my}l5 11 6-11Z" fill="#fff"/>`,snoot:`<ellipse cx="100" cy="${my+4}" rx="22" ry="15" fill="${a}"/><circle cx="92" cy="${my+3}" r="4" fill="${k}"/><circle cx="108" cy="${my+3}" r="4" fill="${k}"/>`}[mouth];
+  if(shiny)front+=[[24,60,1],[176,96,.8],[150,22,1.1],[40,24,.7]].map(([X,Y,s])=>`<path transform="translate(${X} ${Y}) scale(${s})" d="M0-16Q2-2 16 0 2 2 0 16-2 2-16 0-2-2 0-16Z" fill="#fff" stroke="${k}" stroke-width="2"/>`).join('');
+  return `<svg class="b" viewBox="0 0 200 200" aria-hidden="true"><clipPath id="${id}"><path d="${d}"/></clipPath><ellipse cx="100" cy="184" rx="${74*size}" ry="9" fill="${k}" opacity=".22"/><g transform="translate(100 186) scale(${size}) translate(-100 -186)">${back}<path d="${d}" fill="${m}"/><g clip-path="url(#${id})">${on}<path d="M200 0V200H0C120 196 172 150 168 60Z" fill="${k}" opacity=".13"/><ellipse cx="66" cy="${t+20}" rx="26" ry="13" transform="rotate(-32 66 ${t+20})" fill="#fff" opacity=".35"/></g>${f}${front}</g></svg>`}
+const ICON={moss:'M12 21C3 15 4 6 19 4 21 16 14 19 9 17M8 19L15 9',ember:'M12 3C14 8 19 10 18 16A6 6 0 0 1 6 16C6 12 9 12 9 8 11 9 12 6 12 3Z',tide:'M12 3C15 8 19 11 19 15A7 7 0 0 1 5 15C5 11 9 8 12 3Z',spark:'M14 2L5 14H11L9 22 19 9H13Z',stone:'M4 17L7 8 13 5 19 9 21 17 17 20H7Z',gloom:'M15 3A9.500 9.500 0 1 0 21 16 8 8 0 0 1 15 3Z'};
+const ty=t=>`<svg class="ty" viewBox="-2 -2 28 28" role="img" aria-label="${TYPES[t].n}"><circle cx="12" cy="12" r="13.500" fill="${TYPES[t].c}" stroke="#fff" stroke-width="1.500"/><g transform="translate(3.500 3.500) scale(.7)"><path d="${ICON[t]}" fill="#fff"/></g></svg>`;
+const SK=['#f3c19b','#8a5a3c','#d99a6c','#6b4330','#f0c9a4','#b57a50','#c98a5e','#f5d0b5','#9c6644','#e2ad84','#f0c6a8','#7a4b34'];
+const LOOK=[ // things drawn over a plain face, 64 x 64
+'<path d="M12 28C10 10 54 6 52 28L44 20 36 26 28 18 20 26Z" fill="#7a3b1d"/><path d="M27 47h10" stroke="#fff" stroke-width="4"/>',
+'<circle cx="32" cy="10" r="9" fill="#d9d4e0"/><path d="M11 32C9 10 55 10 53 32 46 18 18 18 11 32Z" fill="#d9d4e0"/><circle cx="24" cy="32" r="6" fill="none" stroke="#22133c" stroke-width="2"/><circle cx="40" cy="32" r="6" fill="none" stroke="#22133c" stroke-width="2"/>',
+'<path d="M4 24Q32 12 60 24 54 28 48 26 46 6 32 6S18 6 16 26Q8 28 4 24Z" fill="#2f7d8c"/><path d="M18 40Q32 60 46 40 40 46 32 44 24 46 18 40Z" fill="#6b6375"/>',
+'<path d="M12 30C8 8 56 8 52 30 50 20 14 20 12 30Z" fill="#22133c"/><path d="M50 14Q64 18 60 34 54 28 48 22Z" fill="#22133c"/><path d="M12 23Q32 16 52 23" stroke="#ffd447" stroke-width="5" fill="none"/>',
+'<path d="M16 22C4 18 10 2 22 6 28-2 40-2 44 6 56 2 60 18 48 22V26H16Z" fill="#fff"/><path d="M24 41Q32 37 40 41" stroke="#22133c" stroke-width="3" fill="none"/>',
+'<path d="M14 24Q32 2 50 24Z" fill="#d81e4f"/><path d="M20 30L28 33M44 30L36 33" stroke="#22133c" stroke-width="3"/><path d="M20 44Q32 54 44 44L42 52H22Z" fill="#22133c"/>',
+'<path d="M11 32C8 8 32 10 32 22Z" fill="#e8512f"/><path d="M53 32C56 8 32 10 32 22Z" fill="#1685b8"/><circle cx="10" cy="24" r="8" fill="#e8512f"/><circle cx="54" cy="24" r="8" fill="#1685b8"/>',
+'<path d="M10 40C4 6 60 6 54 40 54 24 46 18 32 18S10 24 10 40Z" fill="#a33b2a"/><path d="M12 22H52L48 14H16Z" fill="#3fa34d"/>',
+'<path d="M12 28C10 6 54 6 52 28Z" fill="#e8512f"/><path d="M14 27H50V35Q41 40 32 34 23 40 14 35Z" fill="#22133c"/><path d="M19 30h7M38 30h7" stroke="#8fe3ff" stroke-width="3"/>',
+'<path d="M8 22H56L48 16Q46 4 32 4T16 16Z" fill="#3b2c78"/><circle cx="32" cy="13" r="4" fill="#ffd447"/><path d="M20 30h8M36 30h8" stroke="#22133c" stroke-width="3"/>',
+'<path d="M18 20Q32 0 46 20Z" fill="#7a5a34"/><path d="M6 22Q32 16 58 22 32 28 6 22Z" fill="#93703f"/><circle cx="40" cy="32" r="8" fill="#ffffff66" stroke="#22133c" stroke-width="3"/>',
+'<path d="M10 44C6 12 58 12 54 44 58 56 48 58 47 40V26H17V40C16 58 6 56 10 44Z" fill="#22133c"/><path d="M16 20L18 6 26 14 32 3 38 14 46 6 48 20Z" fill="#ffd447"/>'];
+
+/* ---------- game data ---------- */
+const BIOMES=[['ember','Cinder Flats'],['moss','Greenmeadow'],['stone','Grumble Caves'],['tide','Brine Shore'],['gloom','Hushwood'],['spark','Thunder Ridge']];
+const POOL={};BEASTS.forEach((b,i)=>(POOL[b[1]]=POOL[b[1]]||[]).push(i));
+const TY=[ // name, colour, icon, drawn filled (f) or as lines (s)
+['Normal','#9c958a','M12 3A9 9 0 1 0 12 21 9 9 0 1 0 12 3ZM12 8A4 4 0 1 0 12 16 4 4 0 1 0 12 8Z','f'],
+['Fire','#ef6a2c','M12 2C14 7 19 9 18 15A6 6 0 0 1 6 15C6 11 9 11 9 7 11 8 12 5 12 2Z','f'],
+['Water','#2f8fe0','M12 2C15 7 19 10 19 15A7 7 0 0 1 5 15C5 10 9 7 12 2Z','f'],
+['Electric','#e9b710','M14 2L5 14H11L9 22 19 9H13Z','f'],
+['Grass','#43a047','M12 21C3 15 4 6 19 3 21 16 14 19 9 17M8 19L15 9','f'],
+['Ice','#3fb8cc','M12 2V22M3.3 7L20.7 17M20.7 7L3.3 17M9 3.5L12 6 15 3.5M9 20.5L12 18 15 20.5','s'],
+['Fighting','#c0392b','M5 10H17V19H5ZM7 10V6M10.5 10V5M14 10V6M17 13H20V17H17','s'],
+['Poison','#9b4fc4','M8 17A4.5 4.5 0 1 0 8 8 4.5 4.5 0 1 0 8 17ZM17 11A3 3 0 1 0 17 5 3 3 0 1 0 17 11ZM17 21A2.5 2.5 0 1 0 17 16 2.5 2.5 0 1 0 17 21Z','f'],
+['Ground','#b8913b','M2 19L8 9 12 14 16 7 22 19Z','f'],
+['Flying','#6f8ef0','M3 15C8 4 16 4 21 6 17 9 13 10 9 12 13 12 15 13 12 15 8 16 5 16 3 15Z','f'],
+['Psychic','#e64883','M2 12C6 5 18 5 22 12 18 19 6 19 2 12ZM12 8.500A3.500 3.500 0 1 0 12 15.500 3.500 3.500 0 1 0 12 8.500Z','f'],
+['Bug','#7fa61a','M12 7A5 6.500 0 1 0 12 20 5 6.500 0 1 0 12 7ZM12 8V20M9 5L7 2M15 5L17 2M7 11L3 9M17 11L21 9M7 16L3 18M17 16L21 18','s'],
+['Rock','#9a8248','M4 17L7 8 13 5 19 9 21 17 17 20H7Z','f'],
+['Ghost','#6c5b9e','M5 21V11A7 7 0 0 1 19 11V21L16.500 19 14 21 12 19 10 21 7.500 19ZM9.500 10.500H9.600M14.500 10.500H14.600','f'],
+['Dragon','#5b48d6','M4 21C6 12 10 8 19 3 16 9 18 12 14 13 16 16 11 16 9 21Z','f']];
+const CHART=[[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.5, 0.0, 1.0], [1.0, 0.5, 0.5, 1.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 0.5, 1.0, 0.5], [1.0, 2.0, 0.5, 1.0, 0.5, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 2.0, 1.0, 0.5], [1.0, 1.0, 2.0, 0.5, 0.5, 1.0, 1.0, 1.0, 0.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.5], [1.0, 0.5, 2.0, 1.0, 0.5, 1.0, 1.0, 0.5, 2.0, 0.5, 1.0, 0.5, 2.0, 1.0, 0.5], [1.0, 0.5, 0.5, 1.0, 2.0, 0.5, 1.0, 1.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0, 2.0], [2.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 0.5, 1.0, 0.5, 0.5, 0.5, 2.0, 0.0, 1.0], [1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 0.5, 0.5, 1.0, 1.0, 1.0, 0.5, 0.5, 1.0], [1.0, 2.0, 1.0, 2.0, 0.5, 1.0, 1.0, 2.0, 1.0, 0.0, 1.0, 0.5, 2.0, 1.0, 1.0], [1.0, 1.0, 1.0, 0.5, 2.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 2.0, 0.5, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 1.0], [1.0, 0.5, 1.0, 1.0, 2.0, 1.0, 0.5, 0.5, 1.0, 0.5, 2.0, 1.0, 1.0, 0.5, 1.0], [1.0, 2.0, 1.0, 1.0, 1.0, 2.0, 0.5, 1.0, 0.5, 2.0, 1.0, 2.0, 1.0, 1.0, 1.0], [0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 2.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0]];
+// types of each creature, in the same order as the creatures list (numbers are places in the type list above)
+// the 1,025 Pokémon, in Pokédex order: name, type, second type (-1 = none), evolution stage, legendary, family
+const DEX=[["Snizkin",4,7,0,0,1],["Snizdor",4,7,1,0,1],["Snizard",4,7,2,0,1],["Drouneeo",1,-1,0,0,2],["Drouneedor",1,-1,1,0,2],["Drouneeaurus",1,9,2,0,2],["Floundykin",2,-1,0,0,3],["Floundyry",2,-1,1,0,3],["Floundymox",2,-1,2,0,3],["Wapipip",11,-1,0,0,4],["Wapiack",11,-1,1,0,4],["Wapithorn",11,9,2,0,4],["Gryslet",11,7,0,0,5],["Grysdor",11,7,1,0,5],["Grysaurus",11,7,2,0,5],["Trestling",0,9,0,0,6],["Trestry",0,9,1,0,6],["Trestumbra",0,9,2,0,6],["Shoombip",0,-1,0,0,7],["Shoombow",0,-1,1,0,7],["Skomby",0,9,0,0,8],["Skomdor",0,9,1,0,8],["Skourkip",7,-1,0,0,9],["Skourkbert",7,-1,1,0,9],["Feskooster",3,-1,1,0,10],["Feskooumbra",3,-1,2,0,10],["Zagette",8,-1,0,0,11],["Zagow",8,-1,1,0,11],["Tyrkip",7,-1,0,0,12],["Tyrkdor",7,-1,1,0,12],["Tyrkgon",7,8,2,0,12],["Raiguip",7,-1,0,0,13],["Raigubert",7,-1,1,0,13],["Raiguax",7,8,2,0,13],["Tambydor",10,-1,1,0,14],["Tambyumbra",10,-1,2,0,14],["Drosoo",1,-1,0,0,15],["Drosoack",1,-1,1,0,15],["Clemoubert",0,10,1,0,16],["Clemouthorn",0,10,2,0,16],["Shourette",7,9,0,0,17],["Shourack",7,9,1,0,17],["Pigoby",4,7,0,0,18],["Pigolo",4,7,1,0,18],["Pigoumbra",4,7,2,0,18],["Luseeette",11,4,0,0,19],["Luseeow",11,4,1,0,19],["Houngling",11,7,0,0,20],["Houngix",11,7,1,0,20],["Weezaio",8,-1,0,0,21],["Weezailo",8,-1,1,0,21],["Meneette",0,-1,0,0,22],["Menelo",0,-1,1,0,22],["Galteette",2,-1,0,0,23],["Galtelo",2,-1,1,0,23],["Fonguette",6,-1,0,0,24],["Fonguow",6,-1,1,0,24],["Blekip",1,-1,0,0,25],["Blekix",1,-1,1,0,25],["Blugoopip",2,-1,0,0,26],["Blugooix",2,-1,1,0,26],["Blugoothorn",2,6,2,0,26],["Spanette",10,-1,0,0,27],["Spanster",10,-1,1,0,27],["Spanmox",10,-1,2,0,27],["Spugpip",6,-1,0,0,28],["Spugow",6,-1,1,0,28],["Spugthorn",6,-1,2,0,28],["Tostette",4,7,0,0,29],["Tostry",4,7,1,0,29],["Tostaurus",4,7,2,0,29],["Pleepaiette",2,7,0,0,30],["Pleepailo",2,7,1,0,30],["Brurkyette",12,8,0,0,31],["Brurkyix",12,8,1,0,31],["Brurkyard",12,8,2,0,31],["Trepaiby",1,-1,0,0,32],["Trepaiow",1,-1,1,0,32],["Naingling",2,10,0,0,33],["Naingix",2,10,1,0,33],["Tekby",3,12,0,0,34],["Tekix",3,12,1,0,34],["Leeteeip",0,9,0,0,35],["Wemiling",0,9,0,0,36],["Wemister",0,9,1,0,36],["Thingip",2,-1,0,0,37],["Thingow",2,5,1,0,37],["Koustakin",7,-1,0,0,38],["Koustaster",7,-1,1,0,38],["Shonopip",2,-1,0,0,39],["Shonory",2,5,1,0,39],["Snustiling",13,7,0,0,40],["Snustiow",13,7,1,0,40],["Snustiumbra",13,7,2,0,40],["Speeskiling",12,8,0,0,41],["Chingilet",10,-1,0,0,42],["Chingister",10,-1,1,0,42],["Blykette",2,-1,0,0,43],["Blykix",2,-1,1,0,43],["Gouduling",3,-1,0,0,44],["Goududor",3,-1,1,0,44],["Glaisteip",4,10,0,0,45],["Glaisteow",4,10,1,0,45],["Glyskuip",8,-1,0,0,46],["Glyskuix",8,-1,1,0,46],["Gloskbert",6,-1,1,0,47],["Gloskry",6,-1,1,0,47],["Chindaiette",0,-1,0,0,48],["Fondukin",7,-1,0,0,49],["Fonduster",7,-1,1,0,49],["Tririp",8,12,0,0,50],["Trirry",8,12,1,0,50],["Geerkoster",0,-1,1,0,51],["Shouzoette",4,-1,0,0,52],["Snevouip",0,-1,0,0,53],["Chazypip",2,-1,0,0,54],["Chazydor",2,-1,1,0,54],["Grokuling",2,-1,0,0,55],["Grokuster",2,-1,1,0,55],["Rindpip",2,-1,0,0,56],["Rindack",2,10,1,0,56],["Kouskow",10,-1,1,0,57],["Fludlet",11,9,0,0,58],["Sherdor",5,10,1,0,59],["Quengdor",3,-1,1,0,60],["Quembouack",1,-1,1,0,61],["Rylokin",11,-1,0,0,62],["Krudupip",0,-1,0,0,63],["Sposipip",2,-1,0,0,64],["Sposiow",2,9,1,0,64],["Brudouby",2,5,0,0,65],["Glaipkin",0,-1,0,0,66],["Shaisto",0,-1,0,0,67],["Shaistbert",2,-1,1,0,67],["Shaistry",3,-1,1,0,67],["Shaistow",1,-1,1,0,67],["Mizling",0,-1,0,0,68],["Hagpip",12,2,0,0,69],["Hagack",12,2,1,0,69],["Krago",12,2,0,0,70],["Kragbert",12,2,1,0,70],["Pludipip",12,9,0,0,71],["Charooow",0,-1,1,0,72],["Plasiion",5,9,0,1,73],["Steegouax",3,9,0,1,74],["Moskion",1,9,0,1,75],["Quelao",14,-1,0,0,76],["Quelalo",14,-1,1,0,76],["Quelaolith",14,9,2,0,76],["Skogira",10,-1,0,1,77],["Kyzax",10,-1,0,1,78],["Clislet",4,-1,0,0,79],["Clislo",4,-1,1,0,79],["Clisax",4,-1,2,0,79],["Gliskling",1,-1,0,0,80],["Gliskry",1,-1,1,0,80],["Gliskgon",1,-1,2,0,80],["Bralkin",2,-1,0,0,81],["Bralack",2,-1,1,0,81],["Bralumbra",2,-1,2,0,81],["Drastip",0,-1,0,0,82],["Drastbert",0,-1,1,0,82],["Baigkin",0,9,0,0,83],["Baigdor",0,9,1,0,83],["Blugby",11,9,0,0,84],["Blugry",11,9,1,0,84],["Pairkkin",11,7,0,0,85],["Pairkix",11,7,1,0,85],["Shourolith",7,9,2,0,17],["Dyniette",2,3,0,0,86],["Dynibert",2,3,1,0,86],["Feskoopip",3,-1,0,0,10],["Tambylet",10,-1,0,0,14],["Clemouling",0,10,0,0,16],["Blarkeby",10,-1,0,0,87],["Blarkeix",10,9,1,0,87],["Sousaikin",10,9,0,0,88],["Sousairy",10,9,1,0,88],["Skerkaikin",3,-1,0,0,89],["Skerkaiix",3,-1,1,0,89],["Skerkaiolith",3,-1,2,0,89],["Pigoax",4,-1,2,0,18],["Nogster",2,10,1,0,90],["Nogolith",2,10,2,0,90],["Tringbert",12,-1,1,0,91],["Blugoogon",2,-1,2,0,26],["Trorkip",4,9,0,0,92],["Trorkack",4,9,1,0,92],["Trorkmox",4,9,2,0,92],["Krarko",0,-1,0,0,93],["Skindookin",4,-1,0,0,94],["Skindooow",4,-1,1,0,94],["Bootkin",11,9,0,0,95],["Maseo",2,8,0,0,96],["Maseack",2,8,1,0,96],["Shaistdor",10,-1,1,0,67],["Shaistack",13,-1,1,0,67],["Rarulet",13,9,0,0,97],["Naingry",2,10,1,0,33],["Reeskooo",13,-1,0,0,98],["Breestkin",10,-1,0,0,99],["Dreembster",10,-1,1,0,100],["Saidlet",0,10,0,0,101],["Kraindupip",11,-1,0,0,102],["Kraindubert",11,12,1,0,102],["Woseekin",0,-1,0,0,103],["Krigaiby",8,9,0,0,104],["Speeskiix",12,8,1,0,41],["Staindoby",10,-1,0,0,105],["Staindodor",10,-1,1,0,105],["Loostoette",2,7,0,0,106],["Fludbert",11,12,1,0,58],["Mandouby",11,12,0,0,107],["Vutip",11,6,0,0,108],["Ryvouby",13,5,0,0,109],["Flupaio",0,-1,0,0,110],["Flupaibert",0,-1,1,0,110],["Bridaiip",1,-1,0,0,111],["Bridailo",1,12,1,0,111],["Feeskip",5,8,0,0,112],["Feeskry",5,8,1,0,112],["Goleip",2,12,0,0,113],["Floudiby",2,-1,0,0,114],["Floudilo",2,-1,1,0,114],["Skiro",5,9,0,0,115],["Gregyry",2,9,1,0,116],["Vupling",12,9,0,0,117],["Bouspip",13,1,0,0,118],["Bousow",13,1,1,0,118],["Chazyaurus",2,14,2,0,54],["Bloupling",8,-1,0,0,119],["Bloupack",8,-1,1,0,119],["Mizbert",0,-1,1,0,68],["Draneekin",0,-1,0,0,120],["Quondby",0,-1,0,0,121],["Gloskip",6,-1,0,0,47],["Glosklo",6,-1,1,0,47],["Sherette",5,10,0,0,59],["Quengo",3,-1,0,0,60],["Quembouette",1,-1,0,0,61],["Wobkin",0,-1,0,0,122],["Geerkoaurus",0,-1,2,0,51],["Closara",3,-1,0,1,123],["Paipuion",1,-1,0,1,124],["Clymeus",2,-1,0,1,125],["Zangeeling",12,8,0,0,126],["Zangeery",12,8,1,0,126],["Zangeemox",12,13,2,0,126],["Keedara",10,9,0,1,127],["Waition",1,9,0,1,128],["Kroonouax",10,4,0,1,129],["Thaso",4,-1,0,0,130],["Thasow",4,-1,1,0,130],["Thasard",4,-1,2,0,130],["Chikukin",1,-1,0,0,131],["Chikuow",1,6,1,0,131],["Chikuax",1,6,2,0,131],["Grounuo",2,-1,0,0,132],["Grounudor",2,8,1,0,132],["Grounumox",2,8,2,0,132],["Blovip",13,-1,0,0,133],["Blovry",13,-1,1,0,133],["Snoorkeeby",0,-1,0,0,134],["Snoorkeeack",0,-1,1,0,134],["Deedapip",11,-1,0,0,135],["Deedary",11,-1,1,0,135],["Deedagon",11,9,2,0,135],["Deedaow",11,-1,1,0,135],["Deedaard",11,7,2,0,135],["Roongoopip",2,4,0,0,136],["Roongoobert",2,4,1,0,136],["Roongoomox",2,4,2,0,136],["Fapaio",4,-1,0,0,137],["Fapaibert",4,13,1,0,137],["Fapaiax",4,13,2,0,137],["Clirkulet",0,9,0,0,138],["Clirkury",0,9,1,0,138],["Snoombykin",2,9,0,0,139],["Snoombyry",2,9,1,0,139],["Wipaip",10,-1,0,0,140],["Wipaow",10,-1,1,0,140],["Wipathorn",10,-1,2,0,140],["Shegeby",11,2,0,0,141],["Shegedor",11,9,1,0,141],["Zaimbio",4,-1,0,0,142],["Zaimbiix",4,6,1,0,142],["Ploukpip",0,-1,0,0,143],["Ploukbert",0,-1,1,0,143],["Ploukolith",0,-1,2,0,143],["Roorby",11,8,0,0,144],["Roorix",11,9,1,0,144],["Roorry",11,13,1,0,144],["Lopyby",0,-1,0,0,145],["Lopyow",0,-1,1,0,145],["Lopygon",0,-1,2,0,145],["Wupby",6,-1,0,0,146],["Wupdor",6,-1,1,0,146],["Nogip",0,10,0,0,90],["Deboip",12,-1,0,0,147],["Trasaby",0,-1,0,0,148],["Trasary",0,-1,1,0,148],["Fooskip",13,-1,0,0,149],["Quakette",12,10,0,0,150],["Navaby",12,-1,0,0,151],["Navabert",12,-1,1,0,151],["Navamox",12,-1,2,0,151],["Natoolet",6,10,0,0,152],["Natoobert",6,10,1,0,152],["Fodip",3,-1,0,0,153],["Foddor",3,-1,1,0,153],["Zezlet",3,-1,0,0,154],["Flizo",3,-1,0,0,155],["Sundpip",11,-1,0,0,156],["Teendooby",11,-1,0,0,157],["Weenack",4,7,1,0,158],["Kreeko",7,-1,0,0,159],["Kreekow",7,-1,1,0,159],["Thiloulet",2,13,0,0,160],["Thilouack",2,13,1,0,160],["Flynglet",2,-1,0,0,161],["Flyngster",2,-1,1,0,161],["Tumkin",1,8,0,0,162],["Tumdor",1,8,1,0,162],["Vainaip",1,-1,0,0,163],["Snango",10,-1,0,0,164],["Snangdor",10,-1,1,0,164],["Krongoip",0,-1,0,0,165],["Lynoulet",8,-1,0,0,166],["Lynouack",8,14,1,0,166],["Lynouard",8,14,2,0,166],["Gripby",4,-1,0,0,167],["Griplo",4,13,1,0,167],["Dookaipip",0,9,0,0,168],["Dookaiack",14,9,1,0,168],["Skypooip",0,-1,0,0,169],["Glaimyip",7,-1,0,0,170],["Thombip",12,10,0,0,171],["Laiziette",12,10,0,0,172],["Shoogling",2,8,0,0,173],["Shooglo",2,8,1,0,173],["Hetkin",2,-1,0,0,174],["Hetlo",2,13,1,0,174],["Gleelekin",8,10,0,0,175],["Gleelery",8,10,1,0,175],["Haislet",12,4,0,0,176],["Haisry",12,4,1,0,176],["Foonglet",12,11,0,0,177],["Foongow",12,11,1,0,177],["Railaiby",2,-1,0,0,178],["Railaibert",2,-1,1,0,178],["Glotolet",0,-1,0,0,179],["Wiro",0,-1,0,0,180],["Krukling",13,-1,0,0,181],["Krukow",13,-1,1,0,181],["Chouskkin",13,-1,0,0,182],["Chouskbert",13,-1,1,0,182],["Wooroolet",4,9,0,0,183],["Troogilo",10,-1,1,0,184],["Souryette",13,-1,0,0,185],["Dreembling",10,-1,0,0,100],["Doleeo",5,-1,0,0,186],["Doleeow",5,-1,1,0,186],["Drirkaling",5,2,0,0,187],["Drirkalo",5,2,1,0,187],["Drirkamox",5,2,2,0,187],["Tukby",2,-1,0,0,188],["Tukack",2,-1,1,0,188],["Tukbert",2,-1,1,0,188],["Hovip",2,12,0,0,189],["Kribby",2,-1,0,0,190],["Kaikipip",14,-1,0,0,191],["Kaikiack",14,-1,1,0,191],["Kaikiolith",14,9,2,0,191],["Bastip",12,10,0,0,192],["Bastix",12,10,1,0,192],["Bastaurus",12,10,2,0,192],["Kradaeus",12,-1,0,1,193],["Lomeion",5,-1,0,1,194],["Mindyax",12,-1,0,1,195],["Gleenguion",14,10,0,1,196],["Skarkion",14,10,0,1,197],["Veembaiara",2,-1,0,1,198],["Peraion",8,-1,0,1,199],["Studouax",14,9,0,1,200],["Shouroion",12,10,0,1,201],["Glamoax",10,-1,0,1,202],["Miteeette",4,-1,0,0,203],["Miteery",4,-1,1,0,203],["Miteeax",4,8,2,0,203],["Blaiskling",1,-1,0,0,204],["Blaiskack",1,6,1,0,204],["Blaiskaurus",1,6,2,0,204],["Skozkin",2,-1,0,0,205],["Skozster",2,-1,1,0,205],["Skozthorn",2,12,2,0,205],["Dakiette",0,9,0,0,206],["Dakister",0,9,1,0,206],["Dakimox",0,9,2,0,206],["Dedyette",0,-1,0,0,207],["Dedyry",0,2,1,0,207],["Feekokin",11,-1,0,0,208],["Feekolo",11,-1,1,0,208],["Desikin",3,-1,0,0,209],["Desiry",3,-1,1,0,209],["Desiolith",3,-1,2,0,209],["Weenette",4,7,0,0,158],["Weenard",4,7,2,0,158],["Shubuling",12,-1,0,0,211],["Shubuow",12,-1,1,0,211],["Snyskuling",12,-1,0,0,212],["Snyskuack",12,-1,1,0,212],["Breeskette",11,-1,0,0,213],["Breeskix",11,4,1,0,213],["Breesklo",11,9,1,0,213],["Neltlet",11,9,0,0,214],["Neltack",11,9,1,0,214],["Bounaling",3,-1,0,0,215],["Taikiip",2,-1,0,0,216],["Taikiow",2,-1,1,0,216],["Glultpip",4,-1,0,0,217],["Glultry",4,-1,1,0,217],["Paimeip",2,-1,0,0,218],["Paimedor",2,8,1,0,218],["Krarkow",0,-1,1,0,93],["Tezkin",13,9,0,0,219],["Tezack",13,9,1,0,219],["Brooneelet",0,-1,0,0,220],["Brooneeack",0,-1,1,0,220],["Reeskoory",13,-1,1,0,98],["Raruix",13,9,1,0,97],["Dooltiip",0,-1,0,0,221],["Dooltiow",0,-1,1,0,221],["Troogilet",10,-1,0,0,184],["Thairlet",7,13,0,0,223],["Thairow",7,13,1,0,223],["Thoskulet",12,10,0,0,224],["Thoskuster",12,10,1,0,224],["Tringby",12,-1,0,0,91],["Kouskette",10,-1,0,0,57],["Geerkoette",0,-1,0,0,51],["Krotpip",0,9,0,0,228],["Gikilet",13,-1,0,0,229],["Skundekin",14,8,0,0,230],["Skundebert",14,8,1,0,230],["Skundeaurus",14,8,2,0,230],["Charooo",0,-1,0,0,72],["Thabeeby",6,-1,0,0,232],["Thabeebert",6,12,1,0,232],["Thaleeling",8,-1,0,0,233],["Thaleery",8,-1,1,0,233],["Shylto",7,11,0,0,234],["Shyltry",7,13,1,0,234],["Pikoopip",7,6,0,0,235],["Pikoodor",7,6,1,0,235],["Zozlet",4,-1,0,0,236],["Queerkyo",2,-1,0,0,237],["Queerkyster",2,-1,1,0,237],["Gregyette",2,9,0,0,116],["Beerkkin",4,5,0,0,239],["Beerklo",4,5,1,0,239],["Ryvoubert",13,5,1,0,109],["Tekaurus",3,12,2,0,34],["Chindaister",0,-1,1,0,48],["Triraurus",8,12,2,0,50],["Shouzoow",4,-1,1,0,52],["Quenggon",3,-1,2,0,60],["Quembouumbra",1,-1,2,0,61],["Blarkeaurus",10,9,2,0,87],["Bootix",11,9,1,0,95],["Shaistlo",4,-1,1,0,67],["Shaistix",5,-1,1,0,67],["Krigairy",8,9,1,0,104],["Feeskthorn",5,8,2,0,112],["Mizax",0,-1,2,0,68],["Wipagon",10,6,2,0,140],["Deboow",12,-1,1,0,147],["Chouskmox",13,-1,2,0,182],["Doleebert",5,13,1,0,186],["Reezeo",3,13,0,0,240],["Zooltooth",10,-1,0,1,241],["Woupeus",10,-1,0,1,242],["Thomeax",10,-1,0,1,243],["Maistara",12,14,0,1,244],["Teembira",2,14,0,1,245],["Haivara",1,12,0,1,246],["Reerax",0,-1,0,1,247],["Laiboth",13,14,0,1,248],["Tosaieus",10,-1,0,1,249],["Flooleus",2,-1,0,1,250],["Floolion",2,-1,0,1,250],["Flytara",13,-1,0,1,252],["Spooltaara",4,-1,0,1,253],["Furira",0,-1,0,1,254],["Komoth",10,1,0,1,255],["Kozlet",4,-1,0,0,256],["Kozdor",4,-1,1,0,256],["Kozolith",4,-1,2,0,256],["Mainip",1,-1,0,0,257],["Maindor",1,6,1,0,257],["Maingon",1,6,2,0,257],["Queepip",2,-1,0,0,258],["Queepix",2,-1,1,0,258],["Queepmox",2,-1,2,0,258],["Blailby",0,-1,0,0,259],["Blailix",0,-1,1,0,259],["Kroungling",0,-1,0,0,260],["Kroungster",0,-1,1,0,260],["Kroungard",0,-1,2,0,260],["Thyrkip",13,-1,0,0,261],["Thyrkow",13,-1,1,0,261],["Sheegooling",4,-1,0,0,262],["Sheegoolo",4,-1,1,0,262],["Dookip",1,-1,0,0,263],["Dookster",1,-1,1,0,263],["Dondette",2,-1,0,0,264],["Donddor",2,-1,1,0,264],["Troorkby",10,-1,0,0,265],["Troorkbert",10,-1,1,0,265],["Shoondapip",0,9,0,0,266],["Shoondabert",0,9,1,0,266],["Shoondaard",0,9,2,0,266],["Cleetpip",3,-1,0,0,267],["Cleetow",3,-1,1,0,267],["Naikoopip",12,-1,0,0,268],["Naikooster",12,-1,1,0,268],["Naikoogon",12,-1,2,0,268],["Deestling",10,9,0,0,269],["Deestack",10,9,1,0,269],["Skebailing",8,-1,0,0,270],["Skebaiack",8,12,1,0,270],["Kygailet",0,-1,0,0,271],["Gideling",6,-1,0,0,272],["Gideow",6,-1,1,0,272],["Gidethorn",6,-1,2,0,272],["Skourlet",2,-1,0,0,273],["Skourack",2,8,1,0,273],["Skourmox",2,8,2,0,273],["Snandling",6,-1,0,0,274],["Clyskeo",6,-1,0,0,275],["Waigeelet",11,4,0,0,276],["Waigeeix",11,4,1,0,276],["Waigeeax",11,4,2,0,276],["Gerkiling",11,7,0,0,277],["Gerkiack",11,7,1,0,277],["Gerkimox",11,7,2,0,277],["Begelet",4,10,0,0,278],["Begeix",4,10,1,0,278],["Brultiling",4,-1,0,0,279],["Brultiow",4,-1,1,0,279],["Kesip",2,-1,0,0,280],["Thudling",8,13,0,0,281],["Thudlo",8,13,1,0,281],["Thudmox",8,13,2,0,281],["Fleesylet",1,-1,0,0,282],["Fleesyix",1,-1,1,0,282],["Droovip",4,-1,0,0,283],["Blilkin",11,12,0,0,284],["Blilow",11,12,1,0,284],["Kreerkaipip",13,6,0,0,285],["Kreerkaiow",13,6,1,0,285],["Sudette",10,9,0,0,286],["Bingo",13,-1,0,0,287],["Bingry",13,-1,1,0,287],["Veezby",2,12,0,0,288],["Veezix",2,12,1,0,288],["Sateelet",12,9,0,0,289],["Sateelo",12,9,1,0,289],["Siltouip",7,-1,0,0,290],["Siltouow",7,-1,1,0,290],["Flousteeby",13,-1,0,0,291],["Flousteery",13,-1,1,0,291],["Skydip",0,-1,0,0,292],["Skydry",0,-1,1,0,292],["Quybip",10,-1,0,0,293],["Quybdor",10,-1,1,0,293],["Quybard",10,-1,2,0,293],["Fozpip",10,-1,0,0,294],["Fozow",10,-1,1,0,294],["Fozumbra",10,-1,2,0,294],["Glynokin",2,9,0,0,295],["Glynoster",2,9,1,0,295],["Soolto",5,-1,0,0,296],["Sooltster",5,-1,1,0,296],["Sooltaurus",5,-1,2,0,296],["Daivette",0,4,0,0,297],["Daivix",0,4,1,0,297],["Flitette",3,9,0,0,298],["Roungaby",11,-1,0,0,299],["Roungaix",11,12,1,0,299],["Nurailet",4,7,0,0,300],["Nuraibert",4,7,1,0,300],["Doono",2,13,0,0,301],["Doondor",2,13,1,0,301],["Bradip",2,-1,0,0,302],["Clengkin",11,3,0,0,303],["Clengdor",11,3,1,0,303],["Quoolteo",4,12,0,0,304],["Quooltester",4,12,1,0,304],["Chivby",12,-1,0,0,305],["Chivster",12,-1,1,0,305],["Chivmox",12,-1,2,0,305],["Quoodling",3,-1,0,0,306],["Quoodlo",3,-1,1,0,306],["Quoodolith",3,-1,2,0,306],["Glaidooling",10,-1,0,0,307],["Glaidoory",10,-1,1,0,307],["Skylteip",13,1,0,0,308],["Skylteow",13,1,1,0,308],["Skylteard",13,1,2,0,308],["Queekeelet",14,-1,0,0,309],["Queekeeix",14,-1,1,0,309],["Queekeeaurus",14,-1,2,0,309],["Kambby",5,-1,0,0,310],["Kamblo",5,-1,1,0,310],["Krogette",5,-1,0,0,311],["Haiko",11,-1,0,0,312],["Haiklo",11,-1,1,0,312],["Faitoip",8,3,0,0,313],["Groolalet",6,-1,0,0,314],["Groolaix",6,-1,1,0,314],["Kaileeby",14,-1,0,0,315],["Karpip",8,13,0,0,316],["Karow",8,13,1,0,316],["Krurkaiip",13,12,0,0,317],["Krurkaidor",13,12,1,0,317],["Koudby",0,-1,0,0,318],["Blukoette",0,9,0,0,319],["Blukoack",0,9,1,0,319],["Quopuo",13,9,0,0,320],["Quopuster",13,9,1,0,320],["Drulling",1,-1,0,0,321],["Choutip",11,12,0,0,322],["Bouseeling",13,14,0,0,323],["Bouseeack",13,14,1,0,323],["Bouseeaurus",13,14,2,0,323],["Rymiby",11,1,0,0,324],["Rymister",11,1,1,0,324],["Mygira",12,6,0,1,325],["Clumyax",12,6,0,1,326],["Myseax",4,6,0,1,327],["Speedoth",9,-1,0,1,328],["Sturkeeeus",3,9,0,1,329],["Hupooion",14,1,0,1,330],["Krooltion",14,3,0,1,331],["Toumbion",8,9,0,1,332],["Groopoth",14,5,0,1,333],["Vydeax",2,6,0,1,334],["Claiskouara",0,10,0,1,335],["Brogiara",11,12,0,1,336],["Gurling",4,-1,0,0,337],["Gurlo",4,-1,1,0,337],["Gurgon",4,6,2,0,337],["Mubip",1,-1,0,0,338],["Mubry",1,-1,1,0,338],["Mubumbra",1,10,2,0,338],["Gookling",2,-1,0,0,339],["Gookbert",2,-1,1,0,339],["Gookgon",2,13,2,0,339],["Thailtpip",0,-1,0,0,340],["Thailtdor",0,8,1,0,340],["Grezby",0,9,0,0,341],["Grezry",1,9,1,0,341],["Grezthorn",1,9,2,0,341],["Theemling",11,-1,0,0,342],["Theemack",11,-1,1,0,342],["Theemax",11,9,2,0,342],["Spazling",1,0,0,0,343],["Spazow",1,0,1,0,343],["Steepo",10,-1,0,0,344],["Steepow",10,-1,1,0,344],["Steepax",10,-1,2,0,344],["Drooskooby",4,-1,0,0,345],["Drooskooack",4,-1,1,0,345],["Bookkin",6,-1,0,0,346],["Bookow",6,13,1,0,346],["Shoskby",0,-1,0,0,347],["Heezip",10,-1,0,0,348],["Heezlo",10,-1,1,0,348],["Dangypip",12,13,0,0,349],["Dangylo",12,13,1,0,349],["Dangygon",12,13,2,0,349],["Queskoling",10,-1,0,0,350],["Queskobert",10,-1,1,0,350],["Gruvkin",10,-1,0,0,351],["Gruvlo",10,-1,1,0,351],["Glugoulet",13,10,0,0,352],["Glugouix",13,10,1,0,352],["Groulo",12,2,0,0,353],["Groulbert",12,2,1,0,353],["Rogpip",7,2,0,0,354],["Rogix",7,14,1,0,354],["Peenette",2,-1,0,0,355],["Peenix",2,-1,1,0,355],["Skyrkuling",3,0,0,0,356],["Skyrkury",3,0,1,0,356],["Stono",12,14,0,0,357],["Stonack",12,14,1,0,357],["Boomby",12,5,0,0,358],["Boomow",12,5,1,0,358],["Shaistster",10,-1,1,0,67],["Fyvao",6,9,0,0,359],["Chooklet",3,10,0,0,360],["Zoovopip",12,10,0,0,361],["Sperkio",14,-1,0,0,362],["Sperkidor",14,-1,1,0,362],["Sperkimox",14,-1,2,0,362],["Zoulteelet",12,10,0,0,363],["Zungo",13,4,0,0,364],["Zungix",13,4,1,0,364],["Thuveeo",13,4,0,0,365],["Thuveeow",13,4,1,0,365],["Baizipip",5,-1,0,0,366],["Baizister",5,-1,1,0,366],["Shyzkin",9,14,0,0,367],["Shyzow",9,14,1,0,367],["Snypara",10,-1,0,1,368],["Shabyeus",13,9,0,1,369],["Skouseus",14,8,0,1,370],["Spoundooion",12,10,0,1,371],["Taibira",10,13,0,1,372],["Pendeeax",1,2,0,1,373],["Kondaiette",4,9,0,0,374],["Kondaidor",4,9,1,0,374],["Kondaithorn",4,13,2,0,374],["Troovpip",1,-1,0,0,375],["Troovster",1,-1,1,0,375],["Troovgon",1,13,2,0,375],["Soosko",2,-1,0,0,376],["Sooskster",2,-1,1,0,376],["Sooskolith",2,10,2,0,376],["Zidkin",0,9,0,0,377],["Zidow",0,9,1,0,377],["Zidmox",0,9,2,0,377],["Zabouling",0,-1,0,0,378],["Zaboubert",0,-1,1,0,378],["Weltaby",11,-1,0,0,379],["Weltaster",11,3,1,0,379],["Weltaumbra",11,3,2,0,379],["Rouskby",6,-1,0,0,380],["Rouskack",6,5,1,0,380],["Grimkin",1,9,0,0,381],["Bregouip",11,10,0,0,382],["Bregouix",11,10,1,0,382],["Shabette",12,-1,0,0,383],["Shabster",12,-1,1,0,383],["Ploorukin",2,-1,0,0,384],["Fooneeling",7,2,0,0,385],["Fooneelo",7,2,1,0,385],["Peeltling",8,-1,0,0,386],["Peeltix",8,-1,1,0,386],["Drypalet",2,11,0,0,387],["Drypaster",2,11,1,0,387],["Snambypip",4,-1,0,0,388],["Snambyix",4,-1,1,0,388],["Peesailing",4,10,0,0,389],["Peesairy",4,10,1,0,389],["Flimiling",7,1,0,0,390],["Flimibert",7,1,1,0,390],["Wouvouo",0,6,0,0,391],["Wouvouow",0,6,1,0,391],["Wekooby",4,-1,0,0,392],["Wekooack",4,-1,1,0,392],["Wekooaurus",4,-1,2,0,392],["Thuvapip",10,-1,0,0,393],["Broolikin",0,10,0,0,394],["Mustlet",6,-1,0,0,395],["Chaipooby",11,2,0,0,396],["Chaipooack",11,2,1,0,396],["Vynaiby",13,8,0,0,397],["Vynairy",13,8,1,0,397],["Chirip",2,-1,0,0,398],["Troupouara",0,-1,0,1,399],["Troupouion",0,-1,1,1,399],["Glesto",12,9,0,0,400],["Bryleekin",0,-1,0,0,401],["Lotekin",1,14,0,0,402],["Trousukin",3,12,0,0,403],["Pulo",13,10,0,0,404],["Soozip",2,10,0,0,405],["Humooo",0,14,0,0,406],["Braipo",13,4,0,0,407],["Temuby",14,-1,0,0,408],["Temulo",14,6,1,0,408],["Temuax",14,6,2,0,408],["Dymuara",3,10,0,1,409],["Vastiira",10,-1,0,1,410],["Pyrkoth",4,10,0,1,411],["Shyvion",2,10,0,1,412],["Saltion",10,-1,0,1,413],["Saltara",10,-1,1,1,413],["Saltax",10,12,2,1,413],["Saltoth",10,13,2,1,413],["Noogeeby",12,7,0,0,414],["Rougeeip",11,6,0,0,415],["Stoumbby",11,6,0,0,416],["Shouloling",3,-1,0,0,417],["Quistopip",12,9,0,0,418],["Plameekin",4,12,0,0,419],["Mulaiip",13,14,0,0,420],["Plobeus",10,-1,0,1,421],["Hoosiira",12,10,0,1,422],["Plookara",6,13,0,1,423],["Kymbo",7,-1,0,0,424],["Kymbry",7,14,1,0,424],["Gruboling",12,-1,0,0,425],["Drusuip",1,13,0,0,426],["Grityoth",3,-1,0,1,427],["Sistaeus",12,-1,0,1,428],["Sistaion",12,-1,1,1,428],["Styraio",4,-1,0,0,430],["Styraiix",4,-1,1,0,430],["Styraiaurus",4,-1,2,0,430],["Snavpip",1,-1,0,0,431],["Snavbert",1,-1,1,0,431],["Snavaurus",1,-1,2,0,431],["Flibeelet",2,-1,0,0,432],["Flibeebert",2,-1,1,0,432],["Flibeeard",2,-1,2,0,432],["Loumuette",0,-1,0,0,433],["Loumuack",0,-1,1,0,433],["Lootiette",9,-1,0,0,434],["Lootibert",9,-1,1,0,434],["Lootiaurus",9,12,2,0,434],["Drako",11,-1,0,0,435],["Draklo",11,10,1,0,435],["Drakaurus",11,10,2,0,435],["Cleerkpip",13,-1,0,0,436],["Cleerkdor",13,-1,1,0,436],["Komeekin",4,-1,0,0,437],["Komeelo",4,-1,1,0,437],["Chainooling",0,-1,0,0,438],["Chainoolo",0,-1,1,0,438],["Gleelao",2,-1,0,0,439],["Gleelaow",2,12,1,0,439],["Faiblet",3,-1,0,0,440],["Faibster",3,-1,1,0,440],["Vubyette",12,-1,0,0,441],["Vubyry",12,1,1,0,441],["Vubyumbra",12,1,2,0,441],["Flouto",4,14,0,0,442],["Floutster",4,14,1,0,442],["Floutack",4,14,1,0,442],["Flatpip",8,-1,0,0,443],["Flatack",8,-1,1,0,443],["Trailooling",9,2,0,0,444],["Momblet",2,-1,0,0,445],["Mombow",2,-1,1,0,445],["Zooskaio",3,7,0,0,446],["Zooskaibert",3,7,1,0,446],["Gromby",1,11,0,0,447],["Gromdor",1,11,1,0,447],["Pukuip",6,-1,0,0,448],["Pukury",6,-1,1,0,448],["Thostkin",13,-1,0,0,449],["Thostdor",13,-1,1,0,449],["Zemboukin",10,-1,0,0,450],["Zemboudor",10,-1,1,0,450],["Zembouumbra",10,-1,2,0,450],["Woumby",13,10,0,0,451],["Woumix",13,10,1,0,451],["Woumgon",13,10,2,0,451],["Snoorkeethorn",13,0,2,0,134],["Meneow",12,-1,1,0,22],["Golelo",13,-1,1,0,113],["Leeteeack",6,-1,1,0,35],["Kouskaurus",5,10,2,0,57],["Binglo",8,13,1,0,287],["Trabby",10,-1,0,0,452],["Trabix",10,-1,1,0,452],["Skeleby",6,-1,0,0,453],["Groomooling",3,-1,0,0,454],["Quepouette",5,11,0,0,455],["Quepouix",5,11,1,0,455],["Dyvouette",12,-1,0,0,456],["Grapoip",5,-1,0,0,457],["Brymbaip",10,0,0,0,458],["Greroupip",3,13,0,0,459],["Viltpip",12,-1,0,0,460],["Viltix",12,-1,1,0,460],["Batip",3,14,0,0,461],["Glaidling",3,5,0,0,462],["Fingo",2,14,0,0,463],["Blimbykin",2,5,0,0,464],["Trooskiling",12,14,0,0,465],["Nivette",14,13,0,0,466],["Nivix",14,13,1,0,466],["Nivax",14,13,2,0,466],["Toobaioth",10,-1,0,1,467],["Papyion",6,-1,0,1,468],["Kireira",7,14,0,1,469],["Quooltira",6,-1,0,1,470],["Quooltara",6,13,1,1,470],["Doukeus",13,4,0,1,471],["Goosara",3,-1,0,1,472],["Stooskara",14,-1,0,1,473],["Touzooax",5,-1,0,1,474],["Snaiskoara",13,-1,0,1,475],["Tilaieus",10,4,0,1,476],["Draneeix",0,10,1,0,120],["Fludack",11,12,1,0,58],["Flupaiolith",8,0,2,0,110],["Kesster",2,13,1,0,280],["Ryvoudor",6,7,1,0,109],["Loostoster",13,7,1,0,106],["Skurira",10,9,0,1,477],["Stenkin",4,-1,0,0,478],["Stenster",4,-1,1,0,478],["Stenolith",4,13,2,0,478],["Taivo",1,-1,0,0,479],["Taivdor",1,-1,1,0,479],["Taivumbra",1,13,2,0,479],["Snirling",2,-1,0,0,480],["Snirster",2,-1,1,0,480],["Snirolith",2,6,2,0,480],["Planaiby",0,-1,0,0,481],["Planaibert",0,-1,1,0,481],["Glenalet",11,-1,0,0,482],["Glenalo",11,-1,1,0,482],["Fleltiling",11,-1,0,0,483],["Fleltiry",11,13,1,0,483],["Roubling",3,-1,0,0,484],["Roubry",3,6,1,0,484],["Roubard",3,6,2,0,484],["Snarkoolet",0,-1,0,0,485],["Snarkoolo",0,-1,1,0,485],["Staingailing",10,-1,0,0,486],["Staingailo",10,-1,1,0,486],["Snytyette",4,0,0,0,487],["Snytyster",4,0,1,0,487],["Snytygon",4,0,2,0,487],["Brineette",0,9,0,0,488],["Treevlet",12,-1,0,0,489],["Treevow",12,-1,1,0,489],["Treevaurus",12,-1,2,0,489],["Quaidpip",1,-1,0,0,490],["Quaidix",1,10,1,0,490],["Quaidbert",1,13,1,0,490],["Trousklet",3,-1,0,0,491],["Trouskbert",3,-1,1,0,491],["Bourkoolet",3,9,0,0,492],["Bourkoory",3,9,1,0,492],["Webkin",13,-1,0,0,493],["Weblo",13,-1,1,0,493],["Glostpip",7,0,0,0,494],["Glostow",7,0,1,0,494],["Kimette",4,13,0,0,495],["Kimry",4,13,1,0,495],["Chainette",8,4,0,0,496],["Chainack",8,4,1,0,496],["Thotling",12,-1,0,0,497],["Gago",4,-1,0,0,498],["Gagow",4,1,1,0,498],["Drolteeby",11,-1,0,0,499],["Drolteelo",11,10,1,0,499],["Quarby",10,-1,0,0,500],["Quarry",10,-1,1,0,500],["Totpip",10,12,0,0,501],["Totbert",10,12,1,0,501],["Totumbra",10,12,2,0,501],["Nymulet",2,-1,0,0,502],["Nymubert",2,-1,1,0,502],["Setolet",9,13,0,0,503],["Snyngby",2,-1,0,0,504],["Snynglo",2,-1,1,0,504],["Noodip",12,7,0,0,505],["Noodster",12,7,1,0,505],["Shiskin",14,0,0,0,506],["Kallet",12,-1,0,0,507],["Glookip",12,7,0,0,508],["Glookack",12,7,1,0,508],["Fleeto",13,-1,0,0,509],["Fleetow",13,-1,1,0,509],["Dypaling",9,6,0,0,510],["Houngeekin",5,-1,0,0,511],["Houngeelo",5,-1,1,0,511],["Droogkin",2,10,0,0,512],["Cliskiby",2,-1,0,0,513],["Spoorkkin",14,2,0,0,514],["Fonguard",6,13,2,0,24],["Masery",7,8,1,0,96],["Saidry",0,10,1,0,101],["Woseedor",0,-1,1,0,103],["Krurkaiolith",13,12,2,0,317],["Laraby",8,6,0,0,515],["Glandette",10,-1,0,0,516],["Ratip",4,13,0,0,517],["Soutpip",13,10,0,0,518],["Weeto",11,6,0,0,519],["Keezlet",3,8,0,0,520],["Bongpip",8,12,0,0,521],["Vonkin",5,2,0,0,522],["Dazette",6,3,0,0,523],["Choutyling",13,9,0,0,524],["Blaiskouo",1,7,0,0,525],["Pleevo",12,3,0,0,526],["Spungette",14,5,0,0,527],["Spungdor",14,5,1,0,527],["Spungaurus",14,5,2,0,527],["Quurkette",13,-1,0,0,528],["Quurkix",12,13,1,0,528],["Pigira",13,4,0,1,529],["Trounoth",13,5,0,1,530],["Plileus",13,8,0,1,531],["Lateeion",13,1,0,1,532],["Zirooette",14,13,0,0,533],["Spousepip",10,6,0,0,534],["Wumbeus",6,14,0,1,535],["Bliskioth",3,14,0,1,536],["Cloupette",2,14,0,0,537],["Vubling",4,10,0,0,538],["Floutbert",4,14,1,0,442],["Drymoupip",4,13,0,0,539],["Drymouow",4,13,1,0,539],["Quorion",7,6,0,1,540],["Spaigeeoth",7,10,0,1,541],["Trambaax",7,10,0,1,542],["Seendoth",4,-1,0,1,543],["Trooskiow",12,14,1,0,465],["Floutaurus",4,14,2,0,442],["Vylby",1,14,0,0,544],["Trenekin",3,14,0,0,545],["Cheezip",12,10,0,0,547],["Breltip",12,10,0,0,546],["Sheerkeeus",0,-1,0,1,548],["Wailion",7,13,0,1,549]];
+const PER=10; // waves per creature; the last of them is the Big one
+const MT=DEX.map(d=>d[2]>=0?[d[1],d[2]]:[d[1]]);
+{ // draw each creature from its types: families share a shape and face, later stages get bigger and fancier
+  const SCENE=['moss','ember','tide','spark','moss','tide','stone','moss','stone','spark','gloom','moss','stone','gloom','spark'];
+  const XT=[['spots','feet'],['glow','wick','tail'],['fins','bubbles','puddle'],['bolt','stripes','antennae'],['flower','fronds','tuft'],['snow','crystals'],['arms','feet'],['spots','bubbles'],['cracks','feet'],['wings'],['antennae','horns'],['antennae','wings','stripes'],['cracks','crystals'],['puddle','horns'],['horns','tail','spikes']];
+  const mix=(h,w,k)=>'#'+[1,3,5].map(i=>Math.round(parseInt(h.slice(i,i+2),16)*(1-k)+w*k).toString(16).padStart(2,'0')).join('');
+  const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let x=Math.imul(s^s>>>15,1|s);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296};
+  const BODIES=Object.keys(BODY),EYES=['dot','wide','one','sleepy','cross'],MOUTH=['smile','flat','o','grin','teeth','snoot'];
+  BEASTS.length=0;
+  DEX.forEach(([n,t1,t2,st,leg,fam])=>{const f=rng(fam*7919),pick=a=>a[Math.floor(f()*a.length)];
+    const body=leg?pick(['boulder','tall','pear']):pick(BODIES),eyes=st>=2||leg?pick(['cross','wide','one']):pick(EYES),mouth=st>=2||leg?pick(['teeth','grin','snoot']):pick(MOUTH);
+    const x=new Set(body==='drop'||body==='cloud'?[]:['feet']),a=XT[t1];for(let k=0;k<=Math.min(st,1)+leg;k++)x.add(a[(k+fam)%a.length]);if(t2>=0)x.add(XT[t2][fam%XT[t2].length]);
+    const main=mix(TY[t1][1],255,.12+f()*.25),acc=t2>=0?mix(TY[t2][1],255,.1):mix(TY[t1][1],34,.45);
+    BEASTS.push([n,SCENE[t1],body,main,acc,leg?1.05:[.68,.86,1][Math.min(st,2)],eyes,mouth,[...x].join(' ')])})}
+const dexOf=z=>Math.floor((z-1)/PER)%DEX.length,lapOf=z=>Math.floor((z-1)/PER/DEX.length);
+const H=TY.length,BASE_COST=/*BC*/5,BASE_DMG=/*BD*/1,DOUBLE=/*DBL*/14,UNLOCK=10,GD=10;
+const HEROES=TY.map(t=>({n:t[0],t:'type',c:BASE_COST,d:BASE_DMG}));
+const eff=(i,sp)=>{let m=1;for(const d of MT[sp])m*=CHART[i][d];return m===0?.25:m};
+const open=i=>i===0||S.hz>UNLOCK*i;
+const SKL=[ // name, what it does, seconds, recharge seconds, icon
+['Frenzy','10 free clicks a second',30,600,'M8 21V9A2 2 0 0 1 12 9V14L19 15.5V21ZM4 6L6 8M10 2V5M16 6L14 8'],
+['Surge','Double DPS',30,600,'M13 2L4 14H11L10 22 20 9H13Z'],
+['Sure Strike','+50% critical chance',30,1800,'M12 2V6M12 18V22M2 12H6M18 12H22M12 8A4 4 0 1 0 12 16 4 4 0 1 0 12 8Z'],
+['Prospector','Double gold',30,1800,'M12 3A9 9 0 1 0 12 21 9 9 0 1 0 12 3ZM12 7V17M9 9.5H14.5M9 14.5H14.5'],
+['Golden Taps','Each click also earns a tenth of a monster\u2019s gold',30,3600,'M7 21V10A2 2 0 0 1 11 10V14L18 15.5V21ZM17 3L18 6 21 7 18 8 17 11 16 8 13 7 16 6Z'],
+['Oath','+5% DPS until you ascend',0,28800,'M12 21C5 16 3 12 3 8A4.5 4.5 0 0 1 12 6 4.5 4.5 0 0 1 21 8C21 12 19 16 12 21Z'],
+['Overcharge','Triple click damage',30,1800,'M4 14L10 4 12 10 20 10 14 20 12 14Z'],
+['Amplify','Your next skill lasts twice as long',0,3600,'M4 9H8L13 4V20L8 15H4ZM17 8A6 6 0 0 1 17 16M19.5 5A10 10 0 0 1 19.5 19'],
+['Rewind','Takes an hour off the last skill you used',0,3600,'M4 4V9H9M5 9A8 8 0 1 1 4 13M12 8V12L15 14']];
+const UL=[10,25,50,75,100,125,150],UC=[10,10,10,15,20,25,30];
+const UP=HEROES.map((h,i)=>UL.map((l,k)=>{let f=[{self:2},{self:2},{self:2},{self:4},null,{self:2},{self:2}][k];f=f?{...f}:i%2?{gold:.25}:{global:.1};
+  if(i===0){if(k<2)f.click=2;if(k===4)f={clickDps:.01,global:.1};if(k===5)f.crit=.03}
+  if(k===2&&i<SKL.length)f.skill=i;return{l,c:BASE_COST*1.07**l*UC[k],f}}));
+const ANC=[ // id, name, what one level does, cost kind, most levels
+['fervor','Fervor','+20% click damage','lin',1e9],['avarice','Avarice','+5% gold','lin',1e9],['stillness','Stillness','+25% DPS after 60 seconds without clicking','lin',1e9],
+['thrift','Thrift','Heroes cost 2% less','lin',25],['abundance','Abundance','Treasure chests 20% more often','lin',1e9],['patience','Patience','+2 seconds on boss timers','dbl',15],
+['frailty','Frailty','Bosses have 2% less health','lin',25],['brevity','Brevity','One fewer monster per zone','dbl',5],['ferocity','Ferocity','+10% critical damage','lin',1e9],
+['echo','Echo','Skills last 2 seconds longer','lin',15],['affinity','Affinity','+50% damage for the type you choose','lin',1e9],['reliquary','Reliquary','Each unspent soul gives +1% more damage','lin',1e9]];
+const ICO={self:'M5 19L15 9M15 9L19 3 21 5 15 9M8 12L12 16M4 20L6 18',click:'M8 21V9A2 2 0 0 1 12 9V14L19 15.5V21Z',clickDps:'M8 21V9A2 2 0 0 1 12 9V14L19 15.5V21ZM3 5H7M5 3V7',crit:'M12 2L15 9 22 9.5 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9.5 9 9Z',global:'M4 14L12 6 20 14M4 20L12 12 20 20',gold:'M12 3A9 9 0 1 0 12 21 9 9 0 1 0 12 3ZM12 7V17M9 9.5H14.5M9 14.5H14.5',skill:'M13 2L4 14H11L10 22 20 9H13Z'};
+const COIN='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#f5b81c" stroke="#22133c" stroke-width="2"/><circle cx="12" cy="12" r="6" fill="none" stroke="#b57a00" stroke-width="2"/></svg>';
+const CROWN='<svg viewBox="0 0 60 40"><path d="M4 36L2 8 18 22 30 2 42 22 58 8 56 36Z" fill="#ffd447" stroke="#22133c" stroke-width="3.5" stroke-linejoin="round"/><circle cx="30" cy="26" r="4.5" fill="#d81e4f"/></svg>';
+const CHEST='<svg class="b" viewBox="0 0 200 200"><ellipse cx="100" cy="186" rx="80" ry="9" fill="#22133c" opacity=".22"/><path d="M28 92Q28 52 100 52T172 92V100H28Z" fill="#b8642a" stroke="#22133c" stroke-width="6"/><rect x="28" y="96" width="144" height="86" rx="8" fill="#9a4f1f" stroke="#22133c" stroke-width="6"/><path d="M28 120H172M60 56V182M140 56V182" stroke="#ffd447" stroke-width="10"/><rect x="86" y="104" width="28" height="34" rx="6" fill="#ffd447" stroke="#22133c" stroke-width="5"/><circle cx="100" cy="118" r="4" fill="#22133c"/><path d="M40 70Q60 60 80 62" stroke="#fff" stroke-width="5" opacity=".4" fill="none"/></svg>';
+const GIFT='<svg viewBox="0 0 56 56"><path d="M28 14C20 2 8 8 14 14M28 14C36 2 48 8 42 14" fill="none" stroke="#22133c" stroke-width="3"/><rect x="6" y="14" width="44" height="12" rx="3" fill="#d81e4f" stroke="#22133c" stroke-width="3"/><rect x="10" y="26" width="36" height="24" rx="3" fill="#e8476b" stroke="#22133c" stroke-width="3"/><path d="M28 14V50" stroke="#ffd447" stroke-width="6"/><path d="M18 8L22 6M36 4L38 8" stroke="#fff" stroke-width="2"/></svg>';
+const SKIN=['#f3c19b','#8a5a3c','#d99a6c','#6b4330','#f0c9a4','#b57a50','#c98a5e','#f5d0b5','#9c6644','#e2ad84','#f0c6a8','#7a4b34'];
+const HATS=[
+'<path d="M12 28C10 10 54 6 52 28L44 20 36 26 28 18 20 26Z" fill="#7a3b1d"/>',
+'<path d="M10 30Q10 6 32 6T54 30H46V22H18V30Z" fill="#8a96a8"/><path d="M30 6V30" stroke="#d81e4f" stroke-width="4"/>',
+'<path d="M4 24Q32 12 60 24 54 28 48 26 46 6 32 6S18 6 16 26Q8 28 4 24Z" fill="#5a4a34"/>',
+'<path d="M12 30C8 8 56 8 52 30 50 20 14 20 12 30Z" fill="#c4572a"/><path d="M50 14Q64 18 60 34 54 28 48 22Z" fill="#3fa34d"/>',
+'<path d="M14 22H50V30H14Z" fill="#5c4a3a"/><circle cx="24" cy="26" r="6" fill="#8fe3ff" stroke="#22133c" stroke-width="2"/><circle cx="40" cy="26" r="6" fill="#8fe3ff" stroke="#22133c" stroke-width="2"/>',
+'<path d="M8 22H56L48 16Q46 4 32 4T16 16Z" fill="#1685b8"/><circle cx="32" cy="12" r="4" fill="#fff"/>',
+'<path d="M12 26Q32 2 52 26" fill="#22133c"/><path d="M12 25H52" stroke="#d81e4f" stroke-width="5"/>',
+'<path d="M10 40C4 6 60 6 54 40 54 24 46 18 32 18S10 24 10 40Z" fill="#e8e3ee"/><path d="M14 22L4 30M50 22L60 30" stroke="#8a96a8" stroke-width="5"/>',
+'<path d="M8 22H56L48 16Q46 4 32 4T16 16Z" fill="#3b2c78"/><circle cx="32" cy="13" r="4" fill="#ffd447"/>',
+'<path d="M10 32Q10 4 32 4T54 32H48V24H16V32Z" fill="#b0b8c4"/><path d="M16 24H48" stroke="#22133c" stroke-width="3"/>',
+'<path d="M14 24Q32 2 50 24Z" fill="#d81e4f"/><path d="M50 20L60 14" stroke="#fff" stroke-width="3"/>',
+'<path d="M16 22Q32 0 48 22Z" fill="#5c4a3a"/><path d="M8 24H56" stroke="#5c4a3a" stroke-width="5"/>',
+'<path d="M10 26L32 4 54 26Z" fill="#22133c"/><circle cx="20" cy="20" r="2" fill="#fff"/><path d="M30 12L34 12" stroke="#fff" stroke-width="2"/>',
+'<path d="M14 26Q20 4 32 10 44 4 50 26" fill="#7ac9d9"/><path d="M50 26Q62 20 58 8" stroke="#7ac9d9" stroke-width="4" fill="none"/>',
+'<path d="M10 34Q10 4 32 4T54 34H46V26H18V34Z" fill="#6b7480"/><path d="M32 4V-2" stroke="#d81e4f" stroke-width="6"/>',
+'<path d="M10 28C10 4 54 4 54 28L44 18 32 24 20 18Z" fill="#22133c"/><path d="M6 60L20 46M58 60L44 46" stroke="#8b1e3f" stroke-width="8"/>',
+'<path d="M12 28C8 6 56 6 52 28L42 16 32 22 22 16Z" fill="#e8e0f5"/><path d="M40 4L36 14 42 14 38 24" stroke="#ffd447" stroke-width="3" fill="none"/>',
+'<path d="M16 24L32 0 48 24Z" fill="#e8512f"/><path d="M28 8Q32 -2 36 8" fill="#ffd447"/>',
+'<path d="M10 30C6 8 58 8 54 30 48 18 16 18 10 30Z" fill="#3f9548"/><circle cx="20" cy="14" r="5" fill="#ff8fb0"/><circle cx="44" cy="12" r="4" fill="#ffd447"/>',
+'<path d="M10 34Q10 2 32 2T54 34H46V24H18V34Z" fill="#4a4060"/><circle cx="32" cy="28" r="4" fill="#ffcf4a"/>',
+'<path d="M12 30C10 8 54 8 52 30 46 20 18 20 12 30Z" fill="#c3b2f0"/><path d="M26 6A8 8 0 1 0 38 6 6 6 0 1 1 26 6Z" fill="#ffd447"/>',
+'<path d="M12 26Q32 6 52 26" fill="#8a5a3c"/><path d="M44 10L60 2 54 16Z" fill="#c4572a"/>',
+'<path d="M12 28C10 10 54 6 52 28L46 22H18Z" fill="#c09060"/><path d="M50 30L58 44" stroke="#22133c" stroke-width="3"/>',
+'<path d="M10 44C6 12 58 12 54 44 58 56 48 58 47 40V26H17V40C16 58 6 56 10 44Z" fill="#22133c"/><path d="M16 20L18 6 26 14 32 3 38 14 46 6 48 20Z" fill="#b35cff"/>',
+'<path d="M10 30C8 8 56 8 54 30 48 20 16 20 10 30Z" fill="#fff4b0"/><path d="M32 0L35 8 43 8 37 13 39 21 32 16 25 21 27 13 21 8 29 8Z" fill="#ffd447" stroke="#22133c" stroke-width="1.5"/>'];
+const ico=(i,c)=>TY[i][3]==='f'?`<path d="${TY[i][2]}" fill="${c}"/>`:`<path d="${TY[i][2]}" fill="none" stroke="${c}" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/>`;
+const badge=i=>`<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="${TY[i][1]}"/><circle cx="20" cy="16" r="18" fill="#fff" opacity=".14"/><g transform="translate(12 12) scale(1.67)">${ico(i,'#fff')}</g></svg>`;
+const chip=i=>`<span class="tc" style="background:${TY[i][1]}"><svg viewBox="0 0 24 24" aria-hidden="true">${ico(i,'#fff')}</svg>${TY[i][0]}</span>`;
+const portrait=i=>{const h=i*47%360;return `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="hsl(${h} 70% 78%)"/><path d="M8 64Q10 48 32 48T56 64Z" fill="hsl(${h} 55% 45%)"/><circle cx="32" cy="34" r="19" fill="${SKIN[i%12]}"/><circle cx="25" cy="35" r="2.6" fill="#22133c"/><circle cx="39" cy="35" r="2.6" fill="#22133c"/><path d="M27 42Q32 46 37 42" stroke="#22133c" stroke-width="2.4" fill="none" stroke-linecap="round"/>${HATS[i%HATS.length]}</svg>`};
+/* ---------- scenery ---------- */
+function scene(b){const t=BIOMES[b][0],T=TYPES[t],h=T.h;let deco='',far='',sky2='#ffffff',sun='#fff6c8';
+  const tree=(x,y,s,c)=>`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-6" y="-10" width="12" height="40" fill="#6b4a2f"/><circle cy="-28" r="30" fill="${c}"/><circle cx="-18" cy="-12" r="20" fill="${c}"/><circle cx="18" cy="-14" r="22" fill="${c}"/><circle cx="-8" cy="-38" r="10" fill="#fff" opacity=".18"/></g>`;
+  if(t==='moss'){deco=tree(90,250,1.1,'#3f9548')+tree(690,240,1.3,'#4b9a43')+tree(560,262,.8,'#3f9548')+[160,250,470,620,740].map(x=>`<circle cx="${x}" cy="335" r="5" fill="#fff"/><circle cx="${x}" cy="335" r="2" fill="#ffd447"/>`).join('')}
+  if(t==='ember'){sky2='#ffe0c2';sun='#ff6a2e';deco=`<path d="M60 300L90 230 130 250 160 300ZM620 300L660 210 700 240 740 300Z" fill="#5a3a3a"/><path d="M80 300L100 262 116 300Z" fill="#ff7a3c"/><path d="M640 300L662 250 690 300Z" fill="#ff7a3c"/><circle cx="160" cy="120" r="26" fill="#fff" opacity=".35"/><circle cx="190" cy="112" r="20" fill="#fff" opacity=".35"/>`}
+  if(t==='tide'){far=`<rect y="250" width="800" height="70" fill="#2f9ccc"/><path d="M0 262Q20 254 40 262T80 262T120 262T160 262T200 262T240 262T280 262T320 262T360 262T400 262T440 262T480 262T520 262T560 262T600 262T640 262T680 262T720 262T760 262T800 262" stroke="#fff" stroke-width="4" fill="none" opacity=".6"/>`;deco=`<g transform="translate(680 300)"><path d="M0 0Q-10 -70 8 -130" stroke="#8a5a3c" stroke-width="12" fill="none"/><path d="M8 -130Q-40 -150 -70 -110M8 -130Q50 -160 80 -120M8 -130Q-20 -170 -50 -170M8 -130Q40 -180 66 -170" stroke="#3f9548" stroke-width="14" fill="none" stroke-linecap="round"/></g>`;h[2]='#f2d79a'}
+  if(t==='spark'){sky2='#fff7cf';far=`<path d="M0 260L80 150 140 210 220 110 300 200 380 130 460 220 560 120 640 200 720 140 800 230V320H0Z" fill="#c9b6e8"/>`;deco=`<g transform="translate(560 90)"><circle r="30" fill="#8a7f95"/><circle cx="34" cy="6" r="26" fill="#8a7f95"/><circle cx="-30" cy="8" r="22" fill="#8a7f95"/><path d="M4 26L-8 54 6 54 -4 84" stroke="#ffd447" stroke-width="6" fill="none" stroke-linejoin="round"/></g>`}
+  if(t==='stone'){sky2='#bfb2d6';sun='none';deco=`<path d="M0 0H800V40L770 90 750 40 700 110 670 40 600 70 560 40 500 120 470 40 400 80 350 40 300 100 260 40 200 70 150 40 100 110 70 40 30 70 0 40Z" fill="#6d5f7d"/><path d="M110 300L130 240 150 300ZM640 300L670 220 700 300Z" fill="#4fc3b0"/><path d="M130 240L150 300H130Z" fill="#fff" opacity=".35"/>`}
+  if(t==='gloom'){sky2='#8f7fc4';sun='#fffbe0';deco=`<g fill="#3c2c6e"><path d="M70 310Q60 200 90 120 80 200 110 310Z"/><path d="M90 160Q50 140 30 150M92 200Q130 180 150 190" stroke="#3c2c6e" stroke-width="8" fill="none"/></g><g transform="translate(640 300)"><rect x="-6" y="-30" width="12" height="30" fill="#e8e0f5"/><path d="M-30 -28Q0 -70 30 -28Z" fill="#ff6db0"/><circle cx="-10" cy="-40" r="4" fill="#fff"/></g><g transform="translate(700 310) scale(.6)"><rect x="-6" y="-30" width="12" height="30" fill="#e8e0f5"/><path d="M-30 -28Q0 -70 30 -28Z" fill="#7af0d0"/></g>`}
+  return `<svg viewBox="0 0 800 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${T.sky}"/><stop offset="1" stop-color="${sky2}"/></linearGradient></defs><rect width="800" height="400" fill="url(#sky)"/>${sun==='none'?'':`<circle cx="120" cy="90" r="40" fill="${sun}" opacity=".9"/>`}<g class="l2"><path d="M-300 240C-200 180-120 200-40 220S80 150 180 190 330 140 420 180 560 130 660 190 820 150 1100 200V400H-300Z" fill="${h[0]}"/>${far}</g><g class="l3"><path d="M-300 290C-160 250-60 280 60 280S260 240 400 270 600 240 720 275 900 260 1100 280V400H-300Z" fill="${h[1]}"/>${deco}</g><g class="l4"><path d="M-300 330C0 315 300 312 400 318S800 315 1100 330V400H-300Z" fill="${h[2]}"/></g></svg>`}
+/* ---------- state ---------- */
+const $=i=>document.getElementById(i),KEY='thumplings.save.3';
+const fresh=()=>({v:2,gold:0,zone:1,hz:1,kills:0,auto:true,lv:Array(H).fill(0),up:Array(H).fill(0),gild:Array(H).fill(0),gildZone:90,aff:0,souls:0,pend:0,pz:{},anc:{},sk:{},lastSkill:-1,amp:false,oath:0,buff:0,
+  st:{gold:0,clicks:0,kills:0,bosses:0,best:1,time:0,asc:0,chests:0,crits:0,allGold:0,bestEver:1},q:'1',opt:{nums:1,hits:1,shake:1,speed:1},seen:Date.now(),t:0,clickT:0,pickT:120});
+let S=fresh(),M=null,C={dps:0,click:1,crit:0,critM:10,goldM:1,hd:[]},VIS=true,frA=0,hitA=0,built=-1,tab='heroes',lastBiome=-1;
+const A=k=>S.anc[k]||0,on=k=>(S.sk[k]?.on||0)>0;
+const fmt=n=>{if(!isFinite(n))return'∞';if(n<1000)return n<10&&n%1?n.toFixed(1):String(Math.floor(n));const u=['K','M','B','T','Qa','Qi','Sx','Sp','Oc','No','Dc'],e=Math.floor(Math.log10(n)/3+1e-9);if(e<=u.length){const v=n/10**(e*3);return(v<100?v.toFixed(2):v.toFixed(0))+u[e-1]}return n.toExponential(2).replace('e+','e')};
+const tfmt=s=>s>=3600?`${Math.floor(s/3600)}h ${Math.floor(s%3600/60)}m`:s>=60?`${Math.floor(s/60)}m ${Math.floor(s%60)}s`:`${Math.ceil(s)}s`;
+/* ---------- rules ---------- */
+const lm=l=>2**Math.floor(l/DOUBLE);
+const hpBase=z=>z<=140?10*(z-1+1.55**(z-1)):10*(139+1.55**139)*1.145**(z-140);
+const isBoss=z=>z%PER===0,need=()=>Math.max(2,10-A('brevity')),timer=()=>30+2*A('patience'),biome=z=>Math.max(0,BIOMES.findIndex(b=>b[0]===BEASTS[dexOf(z)][1]));
+const thrift=()=>1-.02*A('thrift'),cost=(i,l=S.lv[i])=>HEROES[i].c*1.07**l*thrift();
+const owned=(i,k)=>(S.up[i]>>k&1)===1;
+function calc(){let g=1,gm=1,cm=1,cd=0,cr=0;const hd=[];
+  for(let i=0;i<H;i++){let s=1;for(let k=0;k<7;k++)if(owned(i,k)){const f=UP[i][k].f;if(f.self)s*=f.self;if(f.click)cm*=f.click;if(f.clickDps)cd+=f.clickDps;if(f.crit)cr+=f.crit;if(f.global)g*=1+f.global;if(f.gold)gm*=1+f.gold}
+    hd[i]=HEROES[i].d*S.lv[i]*lm(S.lv[i])*s*(1+.5*S.gild[i])*(S.aff===i?1+.5*A('affinity'):1)}
+  g*=(1+S.souls*(.1+.01*A('reliquary')))*1.05**S.oath*(on(1)?2:1)*(S.buff>0?2:1)*(A('stillness')&&S.t-S.clickT>60?1+.25*A('stillness'):1);
+  let dps=0;const ef=[];for(let i=0;i<H;i++){hd[i]*=g;ef[i]=M&&!M.chest?eff(i,M.sp):1;dps+=hd[i]*ef[i]}
+  const click=((1+S.lv.reduce((a,b)=>a+b,0))*cm*(1+.2*A('fervor'))+dps*cd)*(on(6)?3:1);
+  C={dps,click,crit:Math.min(1,cr+(on(2)?.5:0)),critM:10*(1+.1*A('ferocity')),goldM:gm*(1+.05*A('avarice'))*(on(3)?2:1),hd,ef}}
+const pendingSouls=()=>S.pend+Math.floor(S.lv.reduce((a,b)=>a+b,0)/2000);
+const skillOwned=k=>{for(let i=0;i<H;i++)for(let j=0;j<7;j++)if(UP[i][j].f.skill===k)return owned(i,j);return false};
+function bulk(i,q){const c0=cost(i);let n;if(q==='max'){n=Math.floor(Math.log(S.gold*.07/c0+1)/Math.log(1.07));if(n<1)n=1}else n=+q;return[n,c0*(1.07**n-1)/.07]}
+/* ---------- monsters ---------- */
+function spawn(){const z=S.zone,boss=isBoss(z),chest=!boss&&Math.random()<.01*(1+.2*A('abundance'));
+  let hp=hpBase(z)*(boss?10:1);const gold=Math.max(1,Math.ceil(hp/GD))*(chest?10:1);if(boss)hp*=1-.02*A('frailty');
+  let primal=false;if(boss&&z>=100&&z===S.hz){if(!(z in S.pz))S.pz[z]=z%100===0||Math.random()<.25;primal=S.pz[z]}
+  M={hp,max:hp,gold,boss,chest,primal,sp:dexOf(z),t:boss?timer():0,dead:0};
+  if(VIS)drawMon()}
+function hit(d){if(!M||M.dead)return;M.hp-=d;if(M.hp<=0){M.hp=0;kill()}}
+function kill(){const z=S.zone;M.dead=.35;S.st.kills++;drop(M.gold*C.goldM);if(M.chest)S.st.chests++;
+  if(M.boss){S.st.bosses++;if(z===S.hz){advance();if(M.primal){const s=Math.ceil(((z-80)/25)**1.3);S.pend+=s;say(`Primal boss! +${s} ${s===1?'soul':'souls'} when you ascend`)}if(z>=100&&z%10===0&&z>S.gildZone){S.gildZone=z;gild()}}}
+  else if(z===S.hz){S.kills++;if(S.kills>=need())advance()}
+  if(VIS){const f=$('foe');f.classList.add('die');const p=foePos();burst(p.x,p.y-p.s*.35,M.chest?'#ffd447':BEASTS[M.sp][3],M.boss?40:18)}}
+function advance(){S.hz++;S.kills=0;S.st.best=Math.max(S.st.best,S.hz);S.st.bestEver=Math.max(S.st.bestEver,S.hz)}
+function bossFail(){if(S.auto){S.auto=false;S.zone=Math.max(1,S.zone-1);say('Out of time! Auto advance is off. Get stronger, then try again.');travel()}else say('Out of time! The boss is back at full health.');spawn()}
+function gild(){const c=[];for(let i=0;i<H;i++)if(S.lv[i])c.push(i);if(!c.length)return;const i=c[Math.floor(Math.random()*c.length)];S.gild[i]++;say(`${HEROES[i].n} type is gilded: +50% damage, for good`);built=-1}
+function goZone(z){z=Math.max(1,Math.min(S.hz,z));if(z===S.zone)return;S.zone=z;travel();spawn()}
+/* ---------- actions ---------- */
+function click(x,y,auto){if(!M||M.dead)return;if(!auto){S.st.clicks++;S.clickT=S.t}
+  let d=C.click;const cr=Math.random()<C.crit;if(cr){d*=C.critM;S.st.crits++}
+  if(on(4)){const g=M.gold*.1*C.goldM;addGold(g)}
+  if(VIS){const p=foePos();if(x==null){x=p.x+(Math.random()-.5)*p.s*.6;y=p.y-p.s*(.3+Math.random()*.4)}if(S.opt.nums)num(fmt(d),x,y,cr?'c':'');const b=$('foe').querySelector('.body');if(b){b.classList.remove('hit');void b.offsetWidth;b.classList.add('hit')}spark(x,y,cr);if(cr&&S.opt.shake){const st=$('stage');st.classList.remove('shake');void st.offsetWidth;st.classList.add('shake')}}
+  hit(d)}
+function addGold(v){S.gold+=v;S.st.gold+=v;S.st.allGold+=v}
+function buy(i,q){if(!open(i))return false;const[n,c]=bulk(i,q||S.q);if(c>S.gold)return false;S.gold-=c;const was=S.lv[i];S.lv[i]+=n;calc();
+  if(VIS){const r=$('h'+i);if(r){r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash')}if(Math.floor(was/DOUBLE)<Math.floor(S.lv[i]/DOUBLE))say(`${HEROES[i].n} damage doubled!`)}return true}
+function buyUp(i,k){const u=UP[i][k];if(owned(i,k)||S.lv[i]<u.l||u.c>S.gold)return false;S.gold-=u.c;S.up[i]|=1<<k;calc();if(u.f.skill!=null&&VIS){say(`New skill: ${SKL[u.f.skill][0]}`);drawSkills(true)}return true}
+function useSkill(k){if(!skillOwned(k))return;const s=S.sk[k]=S.sk[k]||{cd:0,on:0};if(s.cd>0){if(VIS)say(`${SKL[k][0]} is ready in ${tfmt(s.cd)}`);return}
+  let d=SKL[k][2];if(d){d+=2*A('echo');if(S.amp){d*=2;S.amp=false}}s.on=d;s.cd=SKL[k][3];
+  if(k===5)S.oath++;if(k===7)S.amp=true;if(k===8&&S.lastSkill>=0&&S.sk[S.lastSkill])S.sk[S.lastSkill].cd=Math.max(0,S.sk[S.lastSkill].cd-3600);
+  if(k<7)S.lastSkill=k;calc();if(VIS){say(`${SKL[k][0]}: ${SKL[k][1].toLowerCase()}`);burstAt($('sk'+k),'#ffd447')}}
+function ascend(){const s=pendingSouls();S.souls+=s;S.st.asc++;clearCoins();
+  Object.assign(S,{gold:0,zone:1,hz:1,kills:0,lv:Array(H).fill(0),up:Array(H).fill(0),pend:0,pz:{},oath:0,auto:true,sk:{},amp:false,lastSkill:-1,buff:0});S.st.best=1;
+  built=-1;calc();if(VIS){const f=$('flash');f.classList.remove('on');void f.offsetWidth;f.classList.add('on');setTimeout(()=>say(`Welcome back. You have ${fmt(S.souls)} souls.`),700);drawSkills(true);travel()}spawn();save()}
+function ancCost(a){const l=A(a[0]);return a[3]==='dbl'?2**(l+1):l+1}
+/* ---------- time ---------- */
+function step(dt){S.t+=dt;S.st.time+=dt;
+  for(const k in S.sk){const s=S.sk[k];if(s.on>0)s.on-=dt;if(s.cd>0)s.cd-=dt}if(S.buff>0)S.buff-=dt;
+  calc();if(!M)spawn();
+  if(M.dead){M.dead-=dt;if(M.dead<=0){if(S.auto&&S.zone<S.hz){S.zone++;if(VIS)travel()}spawn()}return}
+  if(on(0)){frA+=dt*10;while(frA>=1&&M&&!M.dead){frA--;click(null,null,true)}}
+  if(M.dead)return;hit(C.dps*dt);
+  if(VIS&&S.opt.hits&&C.dps>0&&!M.dead){hitA+=dt;if(hitA>.5){hitA=0;const p=foePos();num(fmt(C.dps*.5),p.x+(Math.random()-.5)*p.s*.8,p.y-p.s*(.2+Math.random()*.5),'h')}}
+  if(!M.dead&&M.boss){M.t-=dt;if(M.t<=0)bossFail()}
+  S.pickT-=dt;if(S.pickT<=0){S.pickT=180+Math.random()*180;if(VIS)showPick()}}
+/* ---------- coins ---------- */
+let coins=[];const goldEl=()=>$('gold');
+function drop(v){if(!VIS){addGold(v);return}const p=foePos(),n=Math.max(1,Math.min(M.boss?10:5,1+Math.floor(Math.log10(v+1)/2)));
+  for(let i=0;i<n;i++){const e=document.createElement('div');e.className='coin';e.innerHTML=COIN;$('coins').append(e);
+    const c={e,v:v/n,x:p.x+(Math.random()-.5)*p.s*.3,y:p.y-p.s*.4,vx:(Math.random()-.5)*360,vy:-260-Math.random()*240,age:0,fly:0,t:0};e.onpointerenter=()=>{if(!c.fly)c.age=99};coins.push(c)}
+  if(coins.length>40)coins.slice(0,coins.length-40).forEach(c=>c.age=99)}
+function moveCoins(dt){if(!coins.length)return;const st=$('stage').getBoundingClientRect(),g=goldEl().getBoundingClientRect(),tx=g.left-st.left+12,ty=g.top-st.top+g.height/2,gy=st.height*.88;
+  coins=coins.filter(c=>{if(!c.fly){c.age+=dt;c.vy+=1400*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;if(c.y>gy){c.y=gy;c.vy*=-.42;c.vx*=.6;if(Math.abs(c.vy)<80)c.vy=0}if(c.age>1.25){c.fly=1;c.sx=c.x;c.sy=c.y}}
+    else{c.t+=dt*2.4;const k=Math.min(1,c.t),e=k*k*(3-2*k);c.x=c.sx+(tx-c.sx)*e;c.y=c.sy+(ty-c.sy)*e-Math.sin(k*Math.PI)*60;if(k>=1){addGold(c.v);c.e.remove();const ge=goldEl();ge.classList.remove('pulse');void ge.offsetWidth;ge.classList.add('pulse');return false}}
+    c.e.style.transform=`translate(${c.x}px,${c.y}px)`;return true})}
+function clearCoins(){coins.forEach(c=>{addGold(c.v);c.e.remove()});coins=[]}
+const coinSum=()=>coins.reduce((a,c)=>a+c.v,0);
+/* ---------- effects ---------- */
+const fx=$('fx'),ctx=fx.getContext('2d');let parts=[];
+function size(){const r=$('stage').getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);fx.width=r.width*d;fx.height=r.height*d;ctx.setTransform(d,0,0,d,0,0)}
+const ro=new ResizeObserver(size);ro.observe($('stage'));
+function foePos(){const st=$('stage').getBoundingClientRect(),f=$('foe').getBoundingClientRect();return{x:f.left-st.left+f.width/2,y:f.top-st.top+f.height*.93,s:f.width}}
+function burst(x,y,c,n){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=120+Math.random()*320;parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-120,l:.7+Math.random()*.4,m:1.1,c:i%3?c:'#fff',r:4+Math.random()*7,k:0})}}
+function spark(x,y,cr){for(let i=0;i<(cr?12:4);i++){const a=Math.random()*Math.PI*2,v=80+Math.random()*(cr?320:160);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:.35,m:.35,c:cr?'#ffd447':'#fff',r:cr?6:4,k:1})}}
+function burstAt(el,c){if(!el)return;const st=$('stage').getBoundingClientRect(),r=el.getBoundingClientRect();for(let i=0;i<16;i++){const a=i/16*Math.PI*2;parts.push({x:r.left-st.left+r.width/2,y:r.top-st.top+r.height/2,vx:Math.cos(a)*220,vy:Math.sin(a)*220,l:.5,m:.5,c,r:5,k:1})}}
+function drawFx(dt){const w=fx.width,h=fx.height;ctx.clearRect(0,0,w,h);if(!parts.length)return;
+  parts=parts.filter(p=>{p.l-=dt;if(p.l<=0)return false;p.vy+=(p.k?200:700)*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;const a=p.l/p.m;ctx.globalAlpha=Math.min(1,a*1.5);ctx.fillStyle=p.c;
+    if(p.k){const r=p.r*a;ctx.beginPath();ctx.moveTo(p.x,p.y-r*2);ctx.lineTo(p.x+r*.5,p.y-r*.5);ctx.lineTo(p.x+r*2,p.y);ctx.lineTo(p.x+r*.5,p.y+r*.5);ctx.lineTo(p.x,p.y+r*2);ctx.lineTo(p.x-r*.5,p.y+r*.5);ctx.lineTo(p.x-r*2,p.y);ctx.lineTo(p.x-r*.5,p.y-r*.5);ctx.fill()}
+    else{ctx.beginPath();ctx.arc(p.x,p.y,p.r*(.4+.6*a),0,7);ctx.fill();ctx.strokeStyle='#22133c';ctx.lineWidth=1.5;ctx.stroke()}return true});ctx.globalAlpha=1}
+function num(t,x,y,k){const st=$('stage');if(st.querySelectorAll('.dn').length>24)return;const e=document.createElement('span');e.className='dn '+k;e.textContent=t;e.style.left=x-14+'px';e.style.top=y-24+'px';e.style.setProperty('--x',(Math.random()*50-25)+'px');st.append(e);setTimeout(()=>e.remove(),850)}
+let tt;function say(m){if(!VIS)return;const e=$('toast');e.textContent=m;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,2600)}
+function banner(t){const b=$('banner');b.textContent=t;b.classList.remove('show');void b.offsetWidth;b.classList.add('show')}
+function travel(){const b=biome(S.zone),bg=$('bg');if(b!==lastBiome){lastBiome=b;bg.innerHTML=scene(b);bg.className='';void bg.offsetWidth;bg.className='fade'}else{bg.className='';void bg.offsetWidth;bg.className='go'}}
+function showPick(){if($('pick'))return;const st=$('stage'),e=document.createElement('button');e.id='pick';e.setAttribute('aria-label','Mystery gift');e.innerHTML=GIFT;
+  const side=Math.random()<.5;e.style.left=(side?8+Math.random()*14:64+Math.random()*16)+'%';e.style.top=(36+Math.random()*26)+'%';st.append(e);
+  e.addEventListener('pointerdown',ev=>{ev.stopPropagation();const r=Math.random(),st2=st.getBoundingClientRect(),q=e.getBoundingClientRect();burst(q.left-st2.left+28,q.top-st2.top+28,'#d81e4f',24);e.remove();
+    if(r<.5){const g=Math.max(1,Math.ceil(hpBase(S.hz)/15))*C.goldM*20;const sv=M;M={...M,gold:g/C.goldM};drop(g);M=sv;say(`A gift of ${fmt(g)} gold!`)}
+    else if(r<.8){S.buff=60;say('A gift! Double damage for 60 seconds')}
+    else{const ks=Object.keys(S.sk).filter(k=>S.sk[k].cd>0);if(ks.length){const k=ks[Math.floor(Math.random()*ks.length)];S.sk[k].cd=0;say(`A gift! ${SKL[k][0]} is ready again`)}else{S.buff=60;say('A gift! Double damage for 60 seconds')}}});
+  setTimeout(()=>e.remove(),60000)}
+/* ---------- drawing the battle ---------- */
+function drawMon(){if(biome(S.zone)!==lastBiome)travel();const f=$('foe'),b=BEASTS[M.sp];let crown='';
+  if(M.boss){const top=186-(186-TOP[b[2]])*b[5];crown=`<div class="crown" style="top:${top/2-19}%">${CROWN}</div>`}
+  f.className='foe'+(M.boss?' boss':'')+(M.primal?' primal':'');f.innerHTML=`<div class="aura"></div>${crown}<div class="body">${M.chest?CHEST:(PICS[M.sp+1]?`<img class="pic" alt="" draggable="false" src="${PICS[M.sp+1]}" onload="if(this.naturalWidth<=160)this.style.imageRendering='pixelated'">`:beast(M.sp,false))}</div>`;void f.offsetWidth;f.classList.add('spawn');
+  $('mtypes').innerHTML=M.chest?'':MT[M.sp].map(chip).join('');$('mname').textContent=M.chest?'Treasure chest':(M.primal?'Primal ':'')+(M.boss?'Big ':'')+['','Elder ','Ancient ','Mythic '][Math.min(3,lapOf(S.zone))]+b[0];
+  $('tbar').hidden=!M.boss;if(M.boss&&S.zone===S.hz)banner(M.primal?'Primal boss!':`Big ${b[0]}!`);drawZones()}
+function hud(){if(!M)return;const z=S.zone;$('gold').textContent=fmt(S.gold);$('rate').textContent=`${fmt(C.dps)} DPS · ${fmt(C.click)} per click`;
+  $('hpbar').firstChild.style.transform=`scaleX(${M.hp/M.max})`;$('hpbar').lastChild.textContent=`${fmt(M.hp)} HP`;
+  $('msub').textContent=`Zone ${z} · `+(M.boss?`${Math.max(0,M.t).toFixed(1)} seconds`:z===S.hz?`${S.kills} of ${need()} defeated`:'farming');
+  if(M.boss){$('tbar').firstChild.style.transform=`scaleX(${Math.max(0,M.t/timer())})`;$('tbar').lastChild.textContent=''}
+  $('stage').classList.toggle('low',!!M.boss&&!M.dead&&M.t<8);$('auto').classList.toggle('on',S.auto);$('auto').setAttribute('aria-pressed',S.auto)}
+let zk='';function drawZones(){const z=S.zone,k=z+'|'+S.hz+'|'+S.kills;if(k===zk)return;zk=k;const n=innerWidth<420?2:3,a=Math.max(1,z-n);let h=`<button class="arr" data-z="${z-1}" ${z<=1?'disabled':''} aria-label="Previous zone">‹</button>`;
+  for(let i=a;i<a+n*2+1;i++){const lock=i>S.hz;h+=`<button class="zt${i===z?' cur':''}${lock?' lock':''}${isBoss(i)?' bz':''}${i<S.hz?' done':''}" data-z="${i}" style="background-color:${i===z?'#fff':TYPES[BIOMES[biome(i)][0]].h[0]}" aria-label="Zone ${i}${isBoss(i)?', boss':''}">${isBoss(i)?CROWN:''}<span>${i}</span>${i===S.hz&&!isBoss(i)?`<i style="width:${S.kills/need()*100}%"></i>`:''}</button>`}
+  $('zones').innerHTML=h+`<button class="arr" data-z="${z+1}" ${z>=S.hz?'disabled':''} aria-label="Next zone">›</button>`}
+let skB='';function drawSkills(force){const have=SKL.map((s,k)=>skillOwned(k));const key=have.join();if(force||key!==skB){skB=key;$('skills').innerHTML=SKL.map((s,k)=>have[k]?`<button class="sk" id="sk${k}" data-sk="${k}" title="${s[0]} (${k+1}): ${s[1]}" aria-label="${s[0]}: ${s[1]}"><div class="cd"></div><svg viewBox="0 0 24 24" fill="none" stroke="#22133c" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"><path d="${s[4]}"/></svg><kbd>${k+1}</kbd></button>`:'').join('')}
+  for(let k=0;k<9;k++){const e=$('sk'+k);if(!e)continue;const s=S.sk[k],a=s&&s.on>0;e.classList.toggle('on',!!a);e.firstChild.style.setProperty('--p',a||!s||s.cd<=0?'0%':s.cd/SKL[k][3]*100+'%')}}
+/* ---------- panels ---------- */
+const upWords=(i,f)=>[f.self&&`x${f.self} ${HEROES[i].n} damage`,f.click&&`x${f.click} click damage`,f.clickDps&&`clicks also deal ${f.clickDps*100}% of your DPS`,f.crit&&`+${Math.round(f.crit*100)}% critical chance`,f.global&&`+${f.global*100}% damage for all types`,f.gold&&`+${f.gold*100}% gold`,f.skill!=null&&`unlocks the ${SKL[f.skill][0]} skill`].filter(Boolean).join(', ');
+const upIcon=f=>ICO[f.skill!=null?'skill':f.clickDps?'clickDps':f.click?'click':f.crit?'crit':f.global?'global':f.gold?'gold':'self'];
+function heroes(){const show=Math.min(H,TY.filter((x,i)=>open(i)).length+1);
+  if(built!==show){built=show;$('heroes').innerHTML=HEROES.slice(0,show).map((h,i)=>`<div class="hero" id="h${i}"><div class="pt">${badge(i)}<span class="gs" hidden></span></div><div><h3>${h.n} <small class="ef"></small></h3><p class="st"></p></div><button class="buy" data-buy="${i}"><b></b><span></span></button><div class="ups">${UP[i].map((u,k)=>`<button class="up" data-up="${i},${k}" title="Level ${u.l}: ${upWords(i,u.f)}. Costs ${fmt(u.c)} gold" aria-label="Upgrade at level ${u.l}: ${upWords(i,u.f)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linejoin="round" stroke-linecap="round"><path d="${upIcon(u.f)}"/></svg></button>`).join('')}</div></div>`).join('')}
+  for(let i=0;i<show;i++){const r=$('h'+i),l=S.lv[i],[n,c]=bulk(i,S.q),b=r.querySelector('.buy'),g=S.gild[i],o=open(i),e=C.ef[i]??1,tag=r.querySelector('.ef');
+    r.classList.toggle('locked',!o);r.querySelector('.ups').hidden=!o;
+    tag.textContent=!o||M?.chest?'':e>=2?`super effective x${e}`:e<=.25?'barely works x0.25':e<1?`not very effective x${e}`:'normal damage';tag.className='ef '+(e>=2?'good':e<1?'bad':'');
+    r.querySelector('.st').innerHTML=!o?`Unlocks after zone ${UNLOCK*i}`:l?`Level <b>${l}</b> · <b>${fmt(C.hd[i]*e)}</b> DPS here`:`${BASE_DMG} damage a second per level`;
+    b.disabled=!o||c>S.gold;b.firstChild.textContent=o?fmt(c):'Locked';b.lastChild.textContent=o?(l?'Level up':'Unlock')+(n>1?` x${n}`:''):`zone ${UNLOCK*i}`;
+    const gs=r.querySelector('.gs');gs.hidden=!g;gs.textContent='Gild '+g;r.querySelector('.pt').classList.toggle('gilded',!!g);
+    if(o)r.querySelectorAll('.up').forEach((x,k)=>{const u=UP[i][k];x.className='up '+(owned(i,k)?'own':l<u.l?'lock':u.c<=S.gold?'can':'no')})}
+  $('sum').innerHTML=`<b>${fmt(C.dps)}</b> DPS · <b>${fmt(C.click)}</b> click`;for(const b of $('qty').children)b.setAttribute('aria-pressed',b.dataset.q===S.q)}
+function ancs(){const p=pendingSouls();$('souls').textContent=`${fmt(S.souls)} souls`;$('soulnote').textContent=`Unspent souls add ${fmt(S.souls*(10+A('reliquary')))}% damage. Ascend now for ${fmt(p)} more.`;
+  const b=$('asc');b.disabled=!p;b.textContent=p?`Ascend for ${fmt(p)} ${p===1?'soul':'souls'}`:'Beat a primal boss (zone 100 and up) to earn souls';
+  if(document.activeElement&&document.activeElement.id==='aff')return;
+  $('ancs').innerHTML=ANC.map(a=>{const l=A(a[0]),c=ancCost(a),full=l>=a[4];return `<div class="card"><div><h3>${a[1]} ${l?`<small style="display:inline">level ${l}</small>`:''}</h3><small>${a[2]} per level</small>${a[0]==='affinity'?`<label class="affl" for="aff">Chosen type <select id="aff">${TY.map((x,i)=>`<option value="${i}" ${S.aff===i?'selected':''}>${x[0]}</option>`).join('')}</select></label>`:''}</div><button class="buy" data-anc="${a[0]}" ${full||c>S.souls?'disabled':''}><b>${full?'Max':fmt(c)}</b><span>${full?'':(c===1?'soul':'souls')+(l?' to level':' to summon')}</span></button></div>`}).join('')}
+function stats(){const s=S.st,r=[['Highest zone this run',s.best],['Highest zone ever',s.bestEver],['Gold this run',fmt(s.gold)],['Gold ever',fmt(s.allGold)],['Monsters defeated',fmt(s.kills)],['Bosses defeated',fmt(s.bosses)],['Treasure chests',fmt(s.chests)],['Clicks',fmt(s.clicks)],['Critical hits',fmt(s.crits)],['Ascensions',s.asc],['Souls',fmt(S.souls)],['Time played',tfmt(s.time)],['Gilds',S.gild.reduce((a,b)=>a+b,0)],['Critical chance',Math.round(C.crit*100)+'%'],['Gold bonus','x'+fmt(C.goldM)]];
+  $('statl').innerHTML=r.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}
+function opts(){$('o-nums').checked=!!S.opt.nums;$('o-hits').checked=!!S.opt.hits;$('o-shake').checked=!!S.opt.shake;$('o-speed').value=S.opt.speed;$('o-sp').textContent=S.opt.speed+'x'}
+function panel(){({heroes,anc:ancs,stats,opts})[tab]()}
+function show(t){tab=t;for(const b of document.querySelectorAll('nav button')){const on=b.dataset.t===t;b.setAttribute('aria-selected',on);$('t-'+b.dataset.t).hidden=!on}$('views').scrollTop=0;panel()}
+function ask(h,p,y,fn,cancel=true){const d=$('dlg');d.children[0].textContent=h;d.children[1].textContent=p;$('yes').textContent=y;$('no').hidden=!cancel;$('yes').onclick=()=>{d.close();fn&&fn()};$('no').onclick=()=>d.close();if(!d.open)d.showModal()}
+/* ---------- input ---------- */
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;if(e.target.matches('input,textarea'))return;if(/^[1-9]$/.test(e.key))useSkill(+e.key-1);if(e.key.toLowerCase()==='a'){S.auto=!S.auto}});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);addEventListener('blur',()=>{for(const k in keys)keys[k]=0;stopHold()});
+const st=$('stage');let hold;const stopHold=()=>clearInterval(hold);
+st.addEventListener('pointerdown',e=>{if(e.target.closest('button,.coin'))return;const r=st.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;click(x,y);$('hint').hidden=true;stopHold();if(e.pointerType!=='mouse')hold=setInterval(()=>click(x,y),150)});
+for(const v of['pointerup','pointercancel','pointerleave'])st.addEventListener(v,stopHold);st.addEventListener('contextmenu',e=>e.preventDefault());
+st.addEventListener('keydown',e=>{if(e.target===st&&(e.key===' '||e.key==='Enter')){e.preventDefault();click()}});
+$('coins').addEventListener('pointerdown',e=>{const c=coins.find(c=>c.e.contains(e.target));if(c&&!c.fly){c.age=99;e.stopPropagation()}});
+$('zones').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled&&!b.classList.contains('lock'))goZone(+b.dataset.z)});
+$('auto').onclick=()=>{S.auto=!S.auto;say(S.auto?'Auto advance on':'Auto advance off: you stay in this zone')};
+$('skills').addEventListener('click',e=>{const b=e.target.closest('[data-sk]');if(b)useSkill(+b.dataset.sk)});
+$('panel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.t)show(d.t);else if(d.q){S.q=d.q;heroes()}
+  else if(d.buy){const q=keys.q?'max':keys.control||keys.meta?'100':keys.z?'25':keys.shift?'10':S.q;buy(+d.buy,q);heroes()}
+  else if(d.up){const[i,k]=d.up.split(',').map(Number),u=UP[i][k];if(owned(i,k))say(`Bought: ${upWords(i,u.f)}`);else if(S.lv[i]<u.l)say(`Reach level ${u.l} first: ${upWords(i,u.f)}`);else if(!buyUp(i,k))say(`Costs ${fmt(u.c)} gold: ${upWords(i,u.f)}`);else{burstAt(b,'#ffd447');heroes()}}
+  else if(d.anc){const a=ANC.find(x=>x[0]===d.anc),c=ancCost(a);if(c<=S.souls&&A(a[0])<a[4]){S.souls-=c;S.anc[a[0]]=A(a[0])+1;calc();ancs()}}});
+$('panel').addEventListener('change',e=>{if(e.target.id==='aff'){S.aff=+e.target.value;calc();say(`Affinity now boosts ${TY[S.aff][0]}`)}});
+$('asc').onclick=()=>ask('Ascend?',`You start again from zone 1 with ${fmt(pendingSouls())} more souls. Gold, types and upgrades reset. Souls, ancients and gilds stay.`,'Ascend',()=>{ascend();show('anc')});
+for(const k of['nums','hits','shake'])$('o-'+k).onchange=e=>S.opt[k]=+e.target.checked;
+$('o-speed').oninput=e=>{S.opt.speed=+e.target.value;$('o-sp').textContent=S.opt.speed+'x'};
+const copy=async(t,m)=>{try{await navigator.clipboard.writeText(t);say(m)}catch{$('code').value=t;$('code').select();say('Copying is blocked here, so the code is in the box')}};
+const pack=()=>({...S,gold:S.gold+coinSum(),seen:Date.now()});
+const load=o=>{const f=fresh();if(!o||typeof o!=='object'||!Array.isArray(o.lv))return f;const n={...f,...o,st:{...f.st,...o.st},opt:{...f.opt,...o.opt},anc:{...o.anc},sk:{...o.sk},pz:{...o.pz}};for(const k of['lv','up','gild'])n[k]=f[k].map((v,i)=>+(o[k]||[])[i]||0);for(const k of['gold','zone','hz','kills','souls','pend','oath','buff','t','clickT','gildZone','pickT','aff'])n[k]=Number.isFinite(+n[k])?+n[k]:f[k];n.zone=Math.max(1,Math.min(n.zone,n.hz));return n};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(pack()))}catch{}};
+let PICS={};
+const picDB=()=>new Promise((ok,no)=>{try{const r=indexedDB.open('thumplings-pics',1);r.onupgradeneeded=()=>r.result.createObjectStore('pics');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}});
+const picNum=n=>{const m=n.replace(/^.*[\\/]/,'').match(/(\d{1,4})/);if(!m)return 0;const k=+m[1];return k>=1&&k<=DEX.length?k:0};
+function picStatus(){const n=Object.keys(PICS).length;const el=$('pic-status');if(el)el.textContent=n?`${n} of ${DEX.length} creatures have your pictures.`:'No pictures added.'}
+function picSet(map){for(const k in PICS)URL.revokeObjectURL(PICS[k]);PICS={};for(const k in map)PICS[k]=URL.createObjectURL(map[k]);picStatus();if(M&&VIS)drawMon()}
+async function picLoad(){try{const db=await picDB(),st=db.transaction('pics').objectStore('pics'),map={};await new Promise((ok,no)=>{const c=st.openCursor();c.onsuccess=()=>{const r=c.result;if(r){map[r.key]=r.value;r.continue()}else ok()};c.onerror=()=>no(c.error)});picSet(map)}catch(e){picStatus()}}
+async function picAdd(files){const best={};let skipped=0;
+  for(const f of files){if(!/^image\//.test(f.type)&&!/\.(png|gif|webp|jpe?g|svg)$/i.test(f.name)){continue}const k=picNum(f.name);if(!k){skipped++;continue}
+    const plain=/^\D*0*\d+\.\w+$/.test(f.name);if(!best[k]||(plain&&!best[k].plain))best[k]={f,plain}}
+  const map={};for(const k in best)map[k]=best[k].f;const n=Object.keys(map).length;
+  if(!n){say('No pictures named by Pokédex number were found');return}
+  try{const db=await picDB(),tx=db.transaction('pics','readwrite'),st=tx.objectStore('pics');for(const k in map)st.put(map[k],+k);await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onerror=()=>no(tx.error)});await picLoad()}
+  catch(e){picSet(map);say('Pictures added for this visit only');return}
+  say(`Added ${n} picture${n===1?'':'s'}${skipped?`, skipped ${skipped} without a number`:''}`)}
+$('pic-pick-dir').onclick=()=>$('pic-dir').click();$('pic-pick').onclick=()=>$('pic-files').click();
+$('pic-dir').onchange=e=>{picAdd([...e.target.files]);e.target.value=''};$('pic-files').onchange=e=>{picAdd([...e.target.files]);e.target.value=''};
+$('pic-clear').onclick=()=>ask('Remove your pictures?','The drawn creatures come back. Your save is not touched.','Remove them',async()=>{try{const db=await picDB(),tx=db.transaction('pics','readwrite');tx.objectStore('pics').clear();await new Promise(ok=>tx.oncomplete=ok)}catch(e){}picSet({})});
+picLoad();
+$('copy').onclick=()=>copy(btoa(unescape(encodeURIComponent(JSON.stringify(pack())))),'Save code copied');
+$('load').onclick=()=>{try{const o=JSON.parse(decodeURIComponent(escape(atob($('code').value.trim()))));if(!Array.isArray(o.lv))throw 0;clearCoins();S=load(o);$('code').value='';built=-1;lastBiome=-1;travel();spawn();save();show('heroes');say('Save loaded')}catch{say('That code does not work. Check you copied all of it.')}};
+$('wipe').onclick=()=>ask('Delete your save?','Everything goes, including souls and ancients.','Delete it',()=>{coins.forEach(c=>c.e.remove());coins=[];S=fresh();built=-1;lastBiome=-1;travel();spawn();save();show('heroes')});
+$('c-gold').onclick=()=>{const z=isBoss(S.zone)?S.zone-1:S.zone;addGold(3600*Math.max(1,Math.ceil(hpBase(Math.max(1,z))/15))*C.goldM/Math.max(.5,hpBase(Math.max(1,z))/Math.max(1,C.dps)+.35));say('Gold added')};
+$('c-zone').onclick=()=>{S.hz+=10;S.kills=0;S.zone=S.hz;S.st.best=Math.max(S.st.best,S.hz);travel();spawn()};
+$('c-souls').onclick=()=>{S.souls+=50;calc();panel()};$('c-cd').onclick=()=>{for(const k in S.sk)S.sk[k].cd=0;say('Skills ready')};
+/* ---------- loop ---------- */
+function away(){const s=Math.min(86400,(Date.now()-S.seen)/1000);if(s<60)return;calc();for(const k in S.sk){S.sk[k].on=0;S.sk[k].cd-=s}
+  const z=Math.max(1,isBoss(S.zone)?S.zone-1:S.zone),hp=hpBase(z);if(!C.dps)return;const g=s*Math.max(1,Math.ceil(hp/15))*C.goldM/(hp/C.dps+.35);if(g>=1){addGold(g);ask('Welcome back',`Your heroes earned ${fmt(g)} gold while you were away for ${tfmt(s)}.`,'Collect',null,false)}}
+let last=0,slow=0,sv=0,hidden=0;
+function frame(n){const dt=Math.min(.25,(n-last)/1000||0);last=n;if(!$('dlg').open){let t=dt*S.opt.speed;while(t>1e-6){const d=Math.min(.05,t);step(d);t-=d}}
+  moveCoins(dt);drawFx(dt);hud();drawSkills();drawZones();slow+=dt;sv+=dt;if(slow>.25){slow=0;if(tab!=='opts')panel()}if(sv>10){sv=0;save()}requestAnimationFrame(frame)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopHold();save();hidden=1}else if(hidden){hidden=0;S.seen=JSON.parse(localStorage.getItem(KEY)||'{}').seen||Date.now();away();last=performance.now()}});addEventListener('pagehide',save);
+function start(d){let o=d&&d.lv?d:null;if(!o)try{o=JSON.parse(localStorage.getItem(KEY))}catch{}S=load(o);calc();size();travel();spawn();if(o){away();$('hint').hidden=true}show('heroes');drawSkills(true);requestAnimationFrame(n=>{last=n;frame(n)})}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>pack());
+window.__t={TY,MT,eff,open,get S(){return S},set S(v){S=v;M=null;built=-1},get C(){return C},get M(){return M},step,click,buy,buyUp,useSkill,calc,UP,HEROES,SKL,ascend,pendingSouls,cost,bulk,spawn,skillOwned,fast(v){VIS=!v},hpBase,show,fresh};
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body>
+</html>
