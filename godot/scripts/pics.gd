@@ -1,5 +1,5 @@
 class_name Pics
-## Your own creature pictures, from the godot/pics folder.
+## Your own creature pictures. tools/sync_images.py copies them here from images/creatures.
 ## The first number in a file name is its Pokédex number: 1.png, 0001.webp and 25-name.png all work.
 ## If two files share a number, the one named with just the number wins.
 ##

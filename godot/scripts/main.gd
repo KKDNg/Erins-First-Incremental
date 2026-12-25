@@ -35,7 +35,6 @@ var _row_timer := 0.0
 var _paused_at := 0.0
 var _strip_zone := 0  # zone the strip was last drawn for
 var _hit_timer := 0.0
-var _hit_damage := 0.0  # damage dealt since the last damage number
 
 var layout: BoxContainer
 var left: VBoxContainer
@@ -334,9 +333,9 @@ func _build_row(parent: Control, i: int) -> Dictionary:
 	return {"card": card, "buy": buy, "level": level_l, "detail": detail, "ups": ups, "up_buttons": up_buttons}
 
 
-## The owner's icon for type `i` (godot/types/<name>.svg), or a coloured letter if it is missing.
+## The owner's icon for type `i` (images/types/<name>.png), or a coloured letter if it is missing.
 func _type_icon(i: int, px: int) -> Control:
-	var path := "res://types/%s.svg" % game.type_name(i).to_lower()
+	var path := "res://types/%s.png" % game.type_name(i).to_lower()
 	if ResourceLoader.exists(path):
 		var r := TextureRect.new()
 		r.texture = load(path)
@@ -514,12 +513,10 @@ func _on_zone(z: int) -> void:
 # ---------------------------------------------------------------- loop
 
 func _process(delta: float) -> void:
-	if not game.monster_is_dead():
-		_hit_damage += game.dps() * delta
 	game.tick(delta)
 	_handle_events()
 	_hit_timer += delta
-	if _hit_timer >= 0.5 and _hit_damage >= 1.0 and not game.monster_is_dead():
+	if _hit_timer >= 1.0 and not game.monster_is_dead():
 		_show_hit()
 	_update_hud()
 	_row_timer += delta
@@ -532,14 +529,14 @@ func _process(delta: float) -> void:
 		_save()
 
 
-## Pop up the damage dealt since the last number, and make the creature flinch.
+## Once a second: pop up the damage you deal per second, and make the creature flinch.
+## The number always matches the DPS shown above the types list.
 func _show_hit() -> void:
 	var at := creature.position + creature.size * Vector2(randf_range(0.35, 0.65), randf_range(0.35, 0.6))
-	_float_text(game.format_number(_hit_damage), at, Color.WHITE, 30)
+	_float_text(game.format_number(game.dps()), at, Color.WHITE, 30)
 	_spark(at)
 	creature.hit()
 	_hit_timer = 0.0
-	_hit_damage = 0.0
 
 
 func _handle_events() -> void:
@@ -550,8 +547,6 @@ func _handle_events() -> void:
 				if game.zone() != _strip_zone:
 					_refresh_strip()
 			"killed":
-				if _hit_damage >= 1.0:
-					_show_hit()
 				creature.defeat()
 				_coins(float(e["gold"]), bool(e["boss"]))
 			"zone_opened":

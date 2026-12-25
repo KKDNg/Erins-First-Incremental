@@ -10,9 +10,12 @@ Last updated: 2026-12-25. Claude shows this list at the end of each finished tas
 - [x] No more tapping: flat 1 DPS plus the types (2026-12-25)
 - [x] Whole numbers everywhere (2026-12-25)
 - [x] Zone strip follows the current zone (2026-12-25)
+- [x] Renamed to Erin's First Incremental (2026-12-25)
+- [x] All pictures in one place: images/ (2026-12-25)
+- [x] Damage numbers match the DPS shown (2026-12-25)
 
 ## Later (owner's ideas)
-- [ ] Dark, Steel, Fairy (and Stellar) as extra types unlocked through prestige or transcendence (icons already in godot/types)
+- [ ] Dark, Steel, Fairy (and Stellar) as extra types unlocked through prestige or transcendence (icons already in images/types)
 
 ## Later (owner asked to be reminded)
 - [ ] Ascension: souls from primal Big creatures and levels, +10% damage per soul (progress stalls around zone 105 without it)

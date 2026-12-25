@@ -3,3 +3,7 @@ bin/*
 !bin/.gitkeep
 *.import
 export/
+pics/*
+!pics/README.md
+types/*
+!types/README.md
