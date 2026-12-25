@@ -52,8 +52,8 @@ jobs:
           cargo ndk -t arm64-v8a build --release
           cargo build --release
           mkdir -p ../godot/bin
-          cp target/aarch64-linux-android/release/libthumplings.so ../godot/bin/libthumplings.android.arm64.so
-          cp target/release/libthumplings.so ../godot/bin/libthumplings.linux.x86_64.so
+          cp target/aarch64-linux-android/release/liberins_first_incremental.so ../godot/bin/liberins_first_incremental.android.arm64.so
+          cp target/release/liberins_first_incremental.so ../godot/bin/liberins_first_incremental.linux.x86_64.so
       - name: Cache Godot and export templates
         id: godot-cache
         uses: actions/cache@v4
@@ -97,14 +97,14 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -p ../export
-          ~/godot/godot --headless --path . --export-debug "Android" ../export/thumplings.apk 2>&1 | tail -20
+          ~/godot/godot --headless --path . --export-debug "Android" ../export/erins-first-incremental.apk 2>&1 | tail -20
           ls -la ../export
-          test -s ../export/thumplings.apk
-          unzip -l ../export/thumplings.apk | grep "lib/arm64-v8a/libthumplings"
+          test -s ../export/erins-first-incremental.apk
+          unzip -l ../export/erins-first-incremental.apk | grep "lib/arm64-v8a/liberins_first_incremental"
       - uses: actions/upload-artifact@v4
         with:
-          name: thumplings-android-apk
-          path: export/thumplings.apk
+          name: erins-first-incremental-android-apk
+          path: export/erins-first-incremental.apk
           retention-days: 30
 
   ios-library:
@@ -123,9 +123,9 @@ jobs:
           rustup target add aarch64-apple-ios
           cargo build --release --target aarch64-apple-ios
           mkdir -p ../godot/bin
-          cp target/aarch64-apple-ios/release/libthumplings.dylib ../godot/bin/libthumplings.ios.dylib
+          cp target/aarch64-apple-ios/release/liberins_first_incremental.dylib ../godot/bin/liberins_first_incremental.ios.dylib
       - uses: actions/upload-artifact@v4
         with:
-          name: thumplings-ios-library
-          path: godot/bin/libthumplings.ios.dylib
+          name: erins-first-incremental-ios-library
+          path: godot/bin/liberins_first_incremental.ios.dylib
           retention-days: 30

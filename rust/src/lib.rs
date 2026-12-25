@@ -1,4 +1,4 @@
-//! Godot side of the Rust code: a `ThumpGame` node that the Godot scenes talk to.
+//! Godot side of the Rust code: a `IncrementalGame` node that the Godot scenes talk to.
 //! The rules live in `rules.rs`; this file only translates between them and Godot.
 
 pub mod rules;
@@ -6,10 +6,10 @@ pub mod rules;
 use godot::prelude::*;
 use rules::{Data, Event, Game, Qty, TYPES};
 
-struct ThumplingsExtension;
+struct IncrementalExtension;
 
 #[gdextension]
-unsafe impl ExtensionLibrary for ThumplingsExtension {}
+unsafe impl ExtensionLibrary for IncrementalExtension {}
 
 /// Holds the game state. Add one to the scene tree and call `tick` every frame.
 ///
@@ -17,7 +17,7 @@ unsafe impl ExtensionLibrary for ThumplingsExtension {}
 /// so a script reacting to one can safely call back into this node. Read them with `take_events`.
 #[derive(GodotClass)]
 #[class(base = Node)]
-pub struct ThumpGame {
+pub struct IncrementalGame {
     base: Base<Node>,
     data: Data,
     game: Game,
@@ -25,9 +25,9 @@ pub struct ThumpGame {
 }
 
 #[godot_api]
-impl INode for ThumpGame {
+impl INode for IncrementalGame {
     fn init(base: Base<Node>) -> Self {
-        ThumpGame { base, data: Data::load(), game: Game::default(), events: Vec::new() }
+        IncrementalGame { base, data: Data::load(), game: Game::default(), events: Vec::new() }
     }
 }
 
@@ -44,7 +44,7 @@ fn ok_type(i: i64) -> Option<usize> {
 }
 
 #[godot_api]
-impl ThumpGame {
+impl IncrementalGame {
     // ----- time and actions -----
 
     /// Advance the game by `dt` seconds.
@@ -349,7 +349,7 @@ impl ThumpGame {
     }
 }
 
-impl ThumpGame {
+impl IncrementalGame {
     fn sp(&self) -> usize {
         self.game.monster.as_ref().map_or_else(|| self.data.dex_of(self.game.zone), |m| m.sp)
     }

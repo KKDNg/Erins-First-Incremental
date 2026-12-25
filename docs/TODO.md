@@ -1,4 +1,4 @@
-# Thumplings TODO
+# Erin's First Incremental TODO
 
 Last updated: 2026-12-25. Claude shows this list at the end of each finished task.
 

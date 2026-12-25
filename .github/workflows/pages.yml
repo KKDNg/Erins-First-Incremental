@@ -1,7 +1,7 @@
 name: Website
 
 # Builds the Godot + Rust game for the web and publishes it to GitHub Pages:
-# https://kkdng.github.io/thumplings/
+# https://kkdng.github.io/Erins-First-Incremental/
 
 on:
   push:
@@ -50,11 +50,11 @@ jobs:
           cargo +nightly build -Zbuild-std=std,panic_abort --release --target wasm32-unknown-emscripten
           cargo build --release
           mkdir -p ../godot/bin
-          cp target/wasm32-unknown-emscripten/release/thumplings.wasm ../godot/bin/thumplings.web.wasm
-          cp target/release/libthumplings.so ../godot/bin/libthumplings.linux.x86_64.so
+          cp target/wasm32-unknown-emscripten/release/erins_first_incremental.wasm ../godot/bin/erins_first_incremental.web.wasm
+          cp target/release/liberins_first_incremental.so ../godot/bin/liberins_first_incremental.linux.x86_64.so
           ls -la ../godot/bin
           # Godot's web player has no WebAssembly exception support: fail early if the library needs it.
-          if strings ../godot/bin/thumplings.web.wasm | grep -q "__cpp_exception"; then echo "wasm imports __cpp_exception"; exit 1; fi
+          if strings ../godot/bin/erins_first_incremental.web.wasm | grep -q "__cpp_exception"; then echo "wasm imports __cpp_exception"; exit 1; fi
 
       - name: Cache Godot and export templates
         id: godot-cache
@@ -89,7 +89,7 @@ jobs:
           ~/godot/godot --headless --path . --export-release "Web" ../export/web/index.html 2>&1 | tail -20
           test -s ../export/web/index.html
           ls -la ../export/web
-          ls ../export/web | grep -q "thumplings.web.wasm"
+          ls ../export/web | grep -q "erins_first_incremental.web.wasm"
 
       - name: Add creature pictures (downloaded by the game as needed)
         run: python3 tools/web_pics.py godot/pics export/web/pics

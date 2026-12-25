@@ -1,10 +1,10 @@
-; Thumplings: Godot project. The game rules are in Rust (../rust), loaded through thumplings.gdextension.
+; Erin's First Incremental: Godot project. The game rules are in Rust (../rust), loaded through erins_first_incremental.gdextension.
 
 config_version=5
 
 [application]
 
-config/name="Thumplings"
+config/name="Erin's First Incremental"
 config/description="A Clicker Heroes style incremental game."
 config/version="0.1.0"
 run/main_scene="res://scenes/main.tscn"

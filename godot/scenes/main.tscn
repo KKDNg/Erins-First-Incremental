@@ -11,4 +11,4 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1")
 
-[node name="Game" type="ThumpGame" parent="."]
+[node name="Game" type="IncrementalGame" parent="."]

@@ -1,5 +1,5 @@
 //! Pacing check: `cargo run --release --example pace`. Prints when a simple bot reaches zones.
-use thumplings::rules::*;
+use erins_first_incremental::rules::*;
 fn main() {
     let d = Data::load();
     let mut g = Game::default();

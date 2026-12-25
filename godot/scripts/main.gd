@@ -1,9 +1,12 @@
 extends Control
 ## The game screen, laid out like Clicker Heroes: gold and the types list on the left, a skills
 ## column in the middle, the creature on the right. On tall screens (phones held upright) the
-## creature goes on top and the list below. Game rules live in the Rust ThumpGame node.
+## creature goes on top and the list below. Game rules live in the Rust IncrementalGame node.
 
 const SAVE_PATH := "user://save.json"
+## The game's first name. Saves live in a folder named after the game, so progress made before the
+## rename is read from here once and then saved under the new name.
+const OLD_GAME_NAME := "Thumplings"
 const QTYS := [1, 10, 25, 100, 0]  # 0 = Max
 const QTY_LABELS := ["x1", "x10", "x25", "x100", "Max"]
 
@@ -24,7 +27,7 @@ const PLACES := ["Meadow Road", "Cinder Flats", "Brine Shore", "Thunder Ridge", 
 	"Dojo Steps", "Murk Bog", "Dune Sea", "Sky Ledge", "Dream Garden", "Hive Woods", "Grumble Caves",
 	"Hushwood", "Wyrm Peak"]
 
-@onready var game: ThumpGame = $Game
+@onready var game: IncrementalGame = $Game
 
 var qty_index := 0
 var _save_timer := 0.0
@@ -832,9 +835,12 @@ func _save() -> void:
 
 
 func _load() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var path := SAVE_PATH
+	if not FileAccess.file_exists(path):
+		path = OS.get_user_data_dir().get_base_dir().path_join(OLD_GAME_NAME).path_join("save.json")
+		if not FileAccess.file_exists(path):
+			return
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if typeof(data) != TYPE_DICTIONARY or not data.has("game"):
 		return
 	if not game.load_json(String(data["game"])):

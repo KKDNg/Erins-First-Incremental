@@ -1,4 +1,4 @@
-//! Thumplings game rules, with no Godot code in them, so they can be tested with `cargo test`.
+//! Erin's First Incremental game rules, with no Godot code in them, so they can be tested with `cargo test`.
 //!
 //! Numbers follow the web version (web/src/template.html):
 //! - Monster HP is the Clicker Heroes curve: zones 1 to 140 use 10 * (z - 1 + 1.55^(z - 1)),

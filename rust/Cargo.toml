@@ -1,8 +1,8 @@
 [package]
-name = "thumplings"
+name = "erins_first_incremental"
 version = "0.1.0"
 edition = "2021"
-description = "Game rules for Thumplings, loaded by Godot as a GDExtension"
+description = "Game rules for Erin's First Incremental, loaded by Godot as a GDExtension"
 publish = false
 
 [lib]

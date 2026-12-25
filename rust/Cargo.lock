@@ -12,6 +12,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "erins_first_incremental"
+version = "0.1.0"
+dependencies = [
+ "godot",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gdextension-api"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -236,15 +245,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
-]
-
-[[package]]
-name = "thumplings"
-version = "0.1.0"
-dependencies = [
- "godot",
- "serde",
- "serde_json",
 ]
 
 [[package]]

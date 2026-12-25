@@ -1,15 +1,15 @@
-# Building Thumplings
+# Building Erin's First Incremental
 
 The game has two parts:
 
 - `rust/`: the game rules (damage, gold, zones, upgrades, saving), built as a library Godot loads.
 - `godot/`: the screens, animation and touch, in Godot 4.7 with GDScript.
 
-Godot finds the Rust library through `godot/thumplings.gdextension`, which lists one file per platform in `godot/bin/`. Those files are build output and are not in git.
+Godot finds the Rust library through `godot/erins_first_incremental.gdextension`, which lists one file per platform in `godot/bin/`. Those files are build output and are not in git.
 
 ## The website (GitHub Pages)
 
-Every push to `main` runs `.github/workflows/pages.yml`, which publishes https://kkdng.github.io/thumplings/:
+Every push to `main` runs `.github/workflows/pages.yml`, which publishes https://kkdng.github.io/Erins-First-Incremental/:
 
 1. Builds the Rust rules for the web (`wasm32-unknown-emscripten`, Rust nightly, Emscripten 4.0.11 to match Godot 4.7.1).
 2. Checks the game starts without script errors.
@@ -24,8 +24,8 @@ Web build gotchas, already handled in `rust/.cargo/config.toml` and `rust/Cargo.
 
 `.github/workflows/build.yml` runs the Rust tests on every push. Its phone jobs run only when started by hand (Actions → Build → Run workflow):
 
-1. **Android APK (debug)**: builds the Rust library for Android, checks the game starts, and exports `thumplings.apk`.
-2. **iOS Rust library**: builds `libthumplings.ios.dylib` on a Mac runner.
+1. **Android APK (debug)**: builds the Rust library for Android, checks the game starts, and exports `erins-first-incremental.apk`.
+2. **iOS Rust library**: builds `liberins_first_incremental.ios.dylib` on a Mac runner.
 
 Download results from the repo's **Actions** tab → latest run → **Artifacts**. Install the APK on an Android phone by opening it there (allow installs from that source when asked). The debug APK is signed with a throwaway debug key, which is fine for your own phone.
 
@@ -38,11 +38,11 @@ You need [Rust](https://rustup.rs) and [Godot 4.7](https://godotengine.org/downl
     cd rust
     cargo build --release
     # Linux
-    cp target/release/libthumplings.so ../godot/bin/libthumplings.linux.x86_64.so
+    cp target/release/liberins_first_incremental.so ../godot/bin/liberins_first_incremental.linux.x86_64.so
     # macOS
-    cp target/release/libthumplings.dylib ../godot/bin/libthumplings.macos.dylib
+    cp target/release/liberins_first_incremental.dylib ../godot/bin/liberins_first_incremental.macos.dylib
     # Windows
-    copy target\release\thumplings.dll ..\godot\bin\thumplings.windows.x86_64.dll
+    copy target\release\erins_first_incremental.dll ..\godot\bin\erins_first_incremental.windows.x86_64.dll
 
 Then open `godot/project.godot` in Godot and press Play. The window is phone-shaped; drag to resize.
 
@@ -56,7 +56,7 @@ Then open `godot/project.godot` in Godot and press Play. The window is phone-sha
        cargo install cargo-ndk
        cd rust
        cargo ndk -t arm64-v8a build --release
-       cp target/aarch64-linux-android/release/libthumplings.so ../godot/bin/libthumplings.android.arm64.so
+       cp target/aarch64-linux-android/release/liberins_first_incremental.so ../godot/bin/liberins_first_incremental.android.arm64.so
 
 4. With your phone plugged in and USB debugging on, use the Android button at the top right of the Godot editor to run it on the phone, or **Project → Export → Android**.
 
@@ -67,7 +67,7 @@ Then open `godot/project.godot` in Godot and press Play. The window is phone-sha
        rustup target add aarch64-apple-ios
        cd rust
        cargo build --release --target aarch64-apple-ios
-       cp target/aarch64-apple-ios/release/libthumplings.dylib ../godot/bin/libthumplings.ios.dylib
+       cp target/aarch64-apple-ios/release/liberins_first_incremental.dylib ../godot/bin/liberins_first_incremental.ios.dylib
 
 2. In Godot: **Project → Export → iOS**, fill in **App Store Team ID** (free Apple ID works for your own phone), and export. Open the Xcode project it makes and run it on your iPhone.
 

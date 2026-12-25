@@ -6,23 +6,24 @@ Last updated: 2026-12-25.
 
 ## Where things stand
 
-- **Direction now: a web game in Godot 4.7 + Rust, hosted on GitHub Pages:** https://kkdng.github.io/thumplings/ . Repo: github.com/KKDNg/thumplings (public, owner's choice). Phone apps can still be built by hand.
+- **Direction now: a web game in Godot 4.7 + Rust, hosted on GitHub Pages:** https://kkdng.github.io/Erins-First-Incremental/ . Repo: github.com/KKDNg/Erins-First-Incremental (public, owner's choice). Phone apps can still be built by hand.
 - **Layout:** like Clicker Heroes (owner's reference screenshot): gold bar, tabs and the types list on the left with big LVL UP buttons and upgrade squares, a skills column in the middle (empty slots for now), and the creature on a floating island on the right with the zone strip on top. Base canvas 1280x720; upright phones switch to 720x1280 with the creature on top.
+- **Name (owner's decision, 2026-12-25):** the game is called "Erin's First Incremental". It was called Thumplings before; the only places that old name remains are the lines that find saves made before the rename (`OLD_GAME_NAME` in `godot/scripts/main.gd`, `OLDKEY` in `web/src/template.html`). Godot stores saves in a folder named after the game, so changing the name again needs the same treatment. GitHub repo names cannot hold spaces or apostrophes, so the repo is `Erins-First-Incremental`; code uses `erins_first_incremental`.
 - **No tapping (owner's decision, 2026-12-25):** the game is fully idle. You always have a flat 1 DPS (`BASE_DPS`), plus the types. Tap damage, tap upgrades and the tap hint are gone. Damage numbers pop up from DPS every half second. Do not add click or tap mechanics back; several features of the web version assume clicks and need a new design (critical hits, the Frenzy, Golden Taps and Sure Strike skills, the Fervor, Ferocity and Stillness ancients).
 - **Numbers are whole (owner's decision):** `format_whole` in `rust/src/lib.rs` uses the smallest suffix that leaves at most 5 digits (33,840 / 146M / 10,191M). Prices round up, everything else rounds down. Type multipliers (x0.5, x0.25) keep their decimals because rounding would make them wrong.
-- **Owner's local copy:** `D:\Software\Repos\thumplings` on the owner's PC. The owner drops new pictures in its `images/` folder (creatures, types, skills, other) and says so. Read them from there, resize, put them in `godot/pics` or `godot/types`, and push. The local copy does not update by itself: refresh it after pushing.
+- **Owner's local copy:** `D:\Software\Repos\Erin's First Incremental` on the owner's PC. The owner drops new pictures in its `images/` folder (creatures, types, skills, other) and says so. Read them from there, resize, put them in `godot/pics` or `godot/types`, and push. The local copy does not update by itself: refresh it after pushing.
 - **Web font has no symbols** like arrows, stars or ticks: use plain text in labels.
 - **Creature pictures:** the owner supplied 1,025 official-artwork PNGs (C:\Users\Kevin\Downloads\Monsters, 0001.png to 1025.png, 475x475). They are in `godot/pics/` trimmed to 384px WebP (26 MB). The website does not pack them: `tools/web_pics.py` copies them to `pics/` beside the game with `manifest.json`, and `pics.gd` downloads each as its creature appears (plus the next one). Godot web downloads need `accept_gzip = false`. Creature names are now the real Pokémon names (2026-12-25, owner's request; ASCII-safe: "Nidoran F/M", straight apostrophes). The original made-up names are kept in `data/creatures.csv`.
 - **Type icons:** the owner's icons are in `godot/types/<type>.svg` and show on the type rows and creature chips. Type colours now match the icons. Dark, Steel, Fairy and Stellar icons are kept for later: the owner plans to unlock those types through prestige (not decided yet).
 - **Done in the Godot version (core loop):** 15 types with levels and their 7 upgrades, type effectiveness, zones with a Big creature on a 30-second timer every 10th zone, auto advance and zone strip, gold with flying coins, damage numbers, saving to the phone, gold while away (up to 24 h), placeholder creatures drawn by type, and the owner's own pictures from `godot/pics/`.
 - **Not yet ported from the web version:** skills, ancients, ascension/souls, gilds, treasure chests, mystery gifts, critical hits. See ROADMAP.
 - **Builds:** pushing to main publishes the website. Android APK and iOS library build only when started by hand (docs/BUILDING.md has the web build gotchas: godot-rust pinned to 0.5.0, no wasm exceptions).
-- **Web version:** [Thumplings web](https://claude.ai/artifact/7LCcv8dgCVkLmtMUUynFKg), kept in `web/` as the reference for features still to port.
+- **Web version:** [Erin's First Incremental web](https://claude.ai/artifact/7LCcv8dgCVkLmtMUUynFKg), kept in `web/` as the reference for features still to port.
 
 ## Godot + Rust layout
 
 - `rust/src/rules.rs`: all rules, no Godot code, with `cargo test` tests. Numbers match the web version.
-- `rust/src/lib.rs`: the `ThumpGame` node Godot sees. Events (killed, spawned, zone_opened, type_opened, boss_failed, doubled) are queued and read with `take_events()` each frame instead of signals, so scripts can call back into the node safely.
+- `rust/src/lib.rs`: the `IncrementalGame` node Godot sees. Events (killed, spawned, zone_opened, type_opened, boss_failed, doubled) are queued and read with `take_events()` each frame instead of signals, so scripts can call back into the node safely.
 - `rust/examples/pace.rs`: pacing bot. Current (no tapping): first level at about 50 seconds, zone 10 at 6 min, 25 at 7.9, 50 at 9.8, 75 at 12.4, 100 at 22.9, about 105 after an hour (needs ascension to go further, as in the web version).
 - `godot/scripts/main.gd`: builds the whole screen in code (portrait, 720x1280 canvas, stretches to any phone). `creature.gd` draws placeholders; `pics.gd` finds the owner's pictures.
 - `godot/tests/screenshots.gd`: plays briefly and saves screenshots (`xvfb-run` on Linux).
@@ -56,9 +57,9 @@ A test bot (10 clicks a second, always levelling the best type for the current m
 
 | File | What it is |
 | --- | --- |
-| [Thumplings](https://claude.ai/artifact/7LCcv8dgCVkLmtMUUynFKg) | The game: one HTML page, no libraries. Read the artifact for the source |
+| [Erin's First Incremental](https://claude.ai/artifact/7LCcv8dgCVkLmtMUUynFKg) | The game: one HTML page, no libraries. Read the artifact for the source |
 | [Brainstorm doc](https://claude.ai/artifact/SQW2rKVnepgD5PdKvKtHgD) | Earlier ideas, mostly replaced by the clone |
-| [Thumplings game data](https://claude.ai/artifact/Akvsm3kgqujyBGkieRDoUS) | Sheet of every game number and list: Rules, Creatures (1,025: zones, name, types, stage), Types, Type chart, Upgrades, Skills, Ancients, Zone preview. Appearance columns and biomes were removed because they confused the owner. Yellow cells are for the owner to edit; when asked to "update the game from the sheet", read it and copy the values into the game's lists |
+| [Erin's First Incremental game data](https://claude.ai/artifact/Akvsm3kgqujyBGkieRDoUS) | Sheet of every game number and list: Rules, Creatures (1,025: zones, name, types, stage), Types, Type chart, Upgrades, Skills, Ancients, Zone preview. Appearance columns and biomes were removed because they confused the owner. Yellow cells are for the owner to edit; when asked to "update the game from the sheet", read it and copy the values into the game's lists |
 | `ROADMAP.md` | What is done and what comes next |
 | `encounter-order.csv` | Study data: all 1,025 Pokémon in Pokédex order with their rounds |
 
@@ -72,18 +73,16 @@ A test bot (10 clicks a second, always levelling the best type for the current m
 
 ## Image pack (player's own pictures)
 
-Options has "Your own pictures": the player picks a folder or files from their device. The first number in each file name (1 to 1025) is the Pokédex slot, so 1.png, 001.png and 25-name.png all work. If two files share a number, a plain-number name wins. Pictures are stored in the browser's IndexedDB (database thumplings-pics, store pics, key = number) and are not in the save code. Missing numbers fall back to the drawn creature. Small images (160px wide or less) are scaled up with pixelated rendering. Claude does not supply or download official art; the player brings their own.
+Options has "Your own pictures": the player picks a folder or files from their device. The first number in each file name (1 to 1025) is the Pokédex slot, so 1.png, 001.png and 25-name.png all work. If two files share a number, a plain-number name wins. Pictures are stored in the browser's IndexedDB (database erins-first-incremental-pics, store pics, key = number) and are not in the save code. Missing numbers fall back to the drawn creature. Small images (160px wide or less) are scaled up with pixelated rendering. Claude does not supply or download official art; the player brings their own.
 
-## It is an original game
+## Where the art and names come from
 
-Names and art are original. Do not add official Pokémon names, sprites or designs.
-
-Thumplings copies how Clicker Heroes plays, not its content. Its name, creatures, skills, ancients, art and text are original; type names and the type chart are generic game mechanics, and changes should keep it that way. 
+Erin's First Incremental copies how Clicker Heroes plays, not its content. The name, layout art, skills, ancients and text are its own. The creature names, creature pictures and type icons are Pokémon ones the owner supplied or asked for. 
 
 ## For whoever edits the game
 
 - Types (TY), the type chart (CHART), creature types (MT), upgrades, skills, ancients and biomes are lists near the top of the script. BASE_COST, BASE_DMG, DOUBLE and UNLOCK set the type numbers; GD sets gold.
-- Saves are under `thumplings.save.3`. Keep that key and the type order, or old saves break.
+- Saves are under `erins-first-incremental.save.3` (older ones under `thumplings.save.3` are still read). Keep that key and the type order, or old saves break.
 - `window.__t` exposes the game for automated tests; `__t.fast(true)` turns visuals off for simulation.
 - Numbers are plain JavaScript numbers and overflow past about zone 4,900.
 
