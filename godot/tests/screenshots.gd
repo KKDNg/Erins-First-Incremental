@@ -82,5 +82,18 @@ func _run() -> void:
 	print("zone ", g.zone(), " strip drawn for ", main._strip_zone, " -> ", "OK" if g.zone() == main._strip_zone and g.zone() > 40 else "MISMATCH")
 	await _shot("05_after_boss")
 
+	# A save from before the shared price must come back with its gold and a message.
+	var old := JSON.parse_string(g.save_json()) as Dictionary
+	old["version"] = 1
+	old["levels"] = [320, 310, 300, 290, 280, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+	old["gold"] = 1000
+	var f := FileAccess.open("user://save.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify({"game": JSON.stringify(old), "saved_at": Time.get_unix_time_from_system()}))
+	f.close()
+	main._load()
+	await _frames(20)
+	print("old save: total level ", g.total_level(), ", gold ", g.format_number(g.gold()), ", Max buys ", g.levels_for(0), ", message shown ", main.toast_panel.visible)
+	await _shot("06_refund")
+
 	print("errors check done")
 	quit()

@@ -54,6 +54,7 @@ var strip: HBoxContainer
 var fx_layer: Control
 var toast_panel: PanelContainer
 var toast_label: Label
+var _toast_tween: Tween
 # Left side
 var gold_label: Label
 var dps_label: Label
@@ -259,6 +260,8 @@ func _build_left() -> void:
 	best_label = _label("", 20, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	best_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	totals.add_child(best_label)
+	sv.add_child(_label("Each level makes every type dearer. Choose where they go.", 15, SOFT_INK))
+	(sv.get_child(-1) as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -559,13 +562,13 @@ func _handle_events() -> void:
 				_refresh_auto()
 				_refresh_strip()
 			"doubled":
-				_toast("%s damage doubled!" % game.type_name(int(e["type"])))
+				_toast("Total level %d: all types now hit twice as hard!" % game.total_level())
 
 
 func _update_hud(delta: float) -> void:
 	gold_label.text = game.format_number(game.gold())
 	dps_label.text = "%s DPS" % game.format_number(game.dps())
-	best_label.text = "Best zone %d" % game.highest_zone()
+	best_label.text = "Total level %s\nBest zone %d" % [game.format_number(game.total_level()), game.highest_zone()]
 	var hp := game.monster_hp()
 	var mx := game.monster_max_hp()
 	# The number drops at once; the bar slides down to it quickly so each hit is easy to see.
@@ -713,12 +716,12 @@ func _refresh_rows() -> void:
 		var eff := game.type_effectiveness(i)
 		r["level"].text = "Lvl %d" % lvl
 		if lvl == 0:
-			r["detail"].text = "%s  ·  +%s DPS a level" % [_eff_text(eff), game.format_number(game.type_next_level_gain(i))]
+			r["detail"].text = "%s  ·  +%s a level" % [_eff_text(eff), game.format_number(game.type_next_level_gain(i))]
 		else:
 			r["detail"].text = "%s  ·  %s DPS" % [_eff_text(eff), game.format_number(game.type_dps(i) * eff)]
 		r["detail"].add_theme_color_override("font_color", _eff_colour(eff))
-		var n := game.type_levels_for(i, q)
-		var price := game.type_price(i, q)
+		var n := game.levels_for(q)
+		var price := game.level_price(q)
 		buy.text = "%s\n%s" % [("HIRE" if lvl == 0 else "LVL UP") + ("" if n == 1 else " x%d" % n), game.format_price(price)]
 		buy.disabled = price > gold
 		var ups: Array[Button] = r["up_buttons"]
@@ -809,12 +812,15 @@ func _coins(gold: float, big: bool) -> void:
 	_float_text("+" + game.format_number(gold), from + Vector2(0, -40), GOLD, 28)
 
 
-func _toast(text: String) -> void:
+func _toast(text: String, seconds := 2.4) -> void:
 	toast_label.text = text
 	toast_panel.visible = true
 	toast_panel.modulate.a = 1.0
-	var tw := create_tween()
-	tw.tween_interval(2.4)
+	if _toast_tween:
+		_toast_tween.kill()
+	_toast_tween = create_tween()
+	var tw := _toast_tween
+	tw.tween_interval(seconds)
 	tw.tween_property(toast_panel, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(func() -> void: toast_panel.visible = false)
 
@@ -840,6 +846,8 @@ func _load() -> void:
 	if not game.load_json(String(data["game"])):
 		return
 	_give_offline_gold(Time.get_unix_time_from_system() - float(data.get("saved_at", 0.0)))
+	if game.take_refunded():
+		_toast("New rule: every level now makes all types dearer. Your gold is back, so choose where to spend it!", 9.0)
 
 
 func _give_offline_gold(seconds: float) -> void:

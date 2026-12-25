@@ -8,7 +8,8 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 
 - [x] Godot 4.7 project with game rules in Rust (godot-rust), tested with `cargo test`
 - [x] Fully idle combat (flat 1 DPS plus the types, no tapping), damage numbers, coins flying to the gold counter
-- [x] 15 types unlocking every 10 zones, levels, x1/x10/x25/x100/Max, damage doubling every 14 levels
+- [x] 15 types unlocking every 10 zones, levels, x1/x10/x25/x100/Max
+- [x] One shared level price that follows the total level, so spreading levels is a choice; all damage doubles every 14 total levels
 - [x] 7 upgrades per type
 - [x] Type effectiveness against each creature, shown on every type
 - [x] 1,025 creatures in Pokédex order, one per 10 zones, Big creature with a 30-second timer
@@ -21,7 +22,7 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 
 - [ ] Treasure chests, and critical hits redesigned for a game without tapping
 - [ ] 9 skills with cooldowns (three were about clicking and need new ideas)
-- [ ] Ascension: souls from primal Big creatures and levels, +10% damage per soul
+- [ ] Ascension: souls from primal Big creatures and levels, +10% damage per soul; resets all levels so they can be spread differently
 - [ ] Ancients, including Affinity (boost one chosen type)
 - [ ] Gilds and mystery gifts
 - [ ] Options screen: damage numbers, screen shake, sound, delete save
