@@ -34,7 +34,6 @@ var _save_timer := 0.0
 var _row_timer := 0.0
 var _paused_at := 0.0
 var _strip_zone := 0  # zone the strip was last drawn for
-var _hit_timer := 0.0
 
 var layout: BoxContainer
 var left: VBoxContainer
@@ -515,10 +514,7 @@ func _on_zone(z: int) -> void:
 func _process(delta: float) -> void:
 	game.tick(delta)
 	_handle_events()
-	_hit_timer += delta
-	if _hit_timer >= 1.0 and not game.monster_is_dead():
-		_show_hit()
-	_update_hud()
+	_update_hud(delta)
 	_row_timer += delta
 	if _row_timer > 0.25:
 		_row_timer = 0.0
@@ -529,14 +525,12 @@ func _process(delta: float) -> void:
 		_save()
 
 
-## Once a second: pop up the damage you deal per second, and make the creature flinch.
-## The number always matches the DPS shown above the types list.
-func _show_hit() -> void:
+## A hit landed (once a second): pop up its damage and make the creature flinch.
+func _show_hit(damage: float) -> void:
 	var at := creature.position + creature.size * Vector2(randf_range(0.35, 0.65), randf_range(0.35, 0.6))
-	_float_text(game.format_number(game.dps()), at, Color.WHITE, 30)
+	_float_text(game.format_number(damage), at, Color.WHITE, 30)
 	_spark(at)
 	creature.hit()
-	_hit_timer = 0.0
 
 
 func _handle_events() -> void:
@@ -544,8 +538,11 @@ func _handle_events() -> void:
 		match String(e["kind"]):
 			"spawned":
 				_refresh_monster()
+				hp_bar.value = 1.0
 				if game.zone() != _strip_zone:
 					_refresh_strip()
+			"hit":
+				_show_hit(float(e["damage"]))
 			"killed":
 				creature.defeat()
 				_coins(float(e["gold"]), bool(e["boss"]))
@@ -565,13 +562,15 @@ func _handle_events() -> void:
 				_toast("%s damage doubled!" % game.type_name(int(e["type"])))
 
 
-func _update_hud() -> void:
+func _update_hud(delta: float) -> void:
 	gold_label.text = game.format_number(game.gold())
 	dps_label.text = "%s DPS" % game.format_number(game.dps())
 	best_label.text = "Best zone %d" % game.highest_zone()
 	var hp := game.monster_hp()
 	var mx := game.monster_max_hp()
-	hp_bar.value = clampf(hp / mx, 0.0, 1.0) if mx > 0.0 else 0.0
+	# The number drops at once; the bar slides down to it quickly so each hit is easy to see.
+	var target := clampf(hp / mx, 0.0, 1.0) if mx > 0.0 else 0.0
+	hp_bar.value = lerpf(hp_bar.value, target, 1.0 - exp(-18.0 * delta))
 	hp_label.text = "%s HP" % game.format_number(ceilf(hp))
 	var z := game.zone()
 	if game.monster_is_boss():

@@ -33,19 +33,18 @@ func _run() -> void:
 	await _frames(10)
 	await _shot("01_start")
 
-	# The damage numbers must match the DPS label.
+	# Each hit must take exactly the DPS label off the HP label, once a second.
 	main.game.add_gold(5)
 	main.game.buy(0, 1)
-	for i in 400:
+	var log := []
+	var before: String = main.hp_label.text
+	var t0 := Time.get_ticks_msec()
+	while log.size() < 3 and Time.get_ticks_msec() - t0 < 8000:
 		await process_frame
-		if main._hit_timer == 0.0 and main.fx_layer.get_child_count() > 0:
-			var texts := []
-			for c in main.fx_layer.get_children():
-				if c is Label:
-					texts.append(c.text)
-			if texts.size() > 0:
-				print("damage number ", texts[-1], " / label ", main.dps_label.text)
-				break
+		if main.hp_label.text != before:
+			log.append("%.2fs %s -> %s" % [(Time.get_ticks_msec() - t0) / 1000.0, before, main.hp_label.text])
+			before = main.hp_label.text
+	print("hits with ", main.dps_label.text, ": ", log)
 	await _shot("02_fighting")
 
 	var g = main.game
