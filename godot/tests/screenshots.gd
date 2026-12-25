@@ -27,24 +27,14 @@ func _shot(name: String) -> void:
 	print("saved ", name)
 
 
-func _tap(main: Node, times: int) -> void:
-	for i in times:
-		var e := InputEventMouseButton.new()
-		e.button_index = MOUSE_BUTTON_LEFT
-		e.pressed = true
-		e.position = main.stage.size * Vector2(0.5, 0.6)
-		main._on_stage_input(e)
-		await _frames(2)
-
-
 func _run() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await _frames(10)
 	await _shot("01_start")
 
-	await _tap(main, 12)
-	await _shot("02_tapping")
+	await _frames(150)
+	await _shot("02_fighting")
 
 	var g = main.game
 	g.add_gold(5000)
@@ -68,6 +58,18 @@ func _run() -> void:
 	main._refresh_rows()
 	await _frames(20)
 	await _shot("04_big_creature")
+
+	# The zone strip must follow auto advance: beat zone 40 and check it moves on to 41.
+	g.add_gold(1e13)
+	for i in 4:
+		g.buy(i, 0)
+	for i in 600:
+		await process_frame
+		if g.zone() > 40:
+			break
+	await _frames(2)
+	print("zone ", g.zone(), " strip drawn for ", main._strip_zone, " -> ", "OK" if g.zone() == main._strip_zone and g.zone() > 40 else "MISMATCH")
+	await _shot("05_after_boss")
 
 	print("errors check done")
 	quit()

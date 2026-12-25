@@ -7,7 +7,7 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 ## Done: phone version core loop
 
 - [x] Godot 4.7 project with game rules in Rust (godot-rust), tested with `cargo test`
-- [x] Tap to attack, damage numbers, coins flying to the gold counter
+- [x] Fully idle combat (flat 1 DPS plus the types, no tapping), damage numbers, coins flying to the gold counter
 - [x] 15 types unlocking every 10 zones, levels, x1/x10/x25/x100/Max, damage doubling every 14 levels
 - [x] 7 upgrades per type
 - [x] Type effectiveness against each creature, shown on every type
@@ -19,8 +19,8 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 
 ## Next: port the rest of the web version
 
-- [ ] Critical hits (Normal upgrade 6) and treasure chests
-- [ ] 9 skills with cooldowns (unlocked by upgrade 3 of the first 9 types)
+- [ ] Treasure chests, and critical hits redesigned for a game without tapping
+- [ ] 9 skills with cooldowns (three were about clicking and need new ideas)
 - [ ] Ascension: souls from primal Big creatures and levels, +10% damage per soul
 - [ ] Ancients, including Affinity (boost one chosen type)
 - [ ] Gilds and mystery gifts
@@ -28,7 +28,7 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 
 ## Then: feel like a phone game
 
-- [ ] Sounds and haptics on tap, kill and level up
+- [ ] Sounds and haptics on kill and level up
 - [ ] App icon and splash screen
 - [ ] Handle notches and very tall or short screens (test on real phones)
 - [ ] Bigger numbers past zone 4,900 (switch from f64 to a big-number type)

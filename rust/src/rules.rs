@@ -15,6 +15,8 @@ pub const PER: u32 = 10;
 pub const BASE_COST: f64 = 5.0;
 pub const COST_GROWTH: f64 = 1.07;
 pub const BASE_DMG: f64 = 1.0;
+/// Damage per second you always have, before any types. There is no tapping in this game.
+pub const BASE_DPS: f64 = 1.0;
 /// A type's damage doubles every this many levels.
 pub const DOUBLE: u32 = 14;
 /// Type i opens once the player has passed zone UNLOCK * i.
@@ -44,15 +46,11 @@ pub struct Upgrade {
     pub all: f64,
     /// Adds to gold (0.25 = +25%).
     pub gold: f64,
-    /// Multiplies tap damage.
-    pub tap: f64,
-    /// Adds this fraction of your damage per second to each tap.
-    pub tap_dps: f64,
 }
 
 /// Upgrade `k` of type `i`, matching the web version (skills and crits come later).
 pub fn upgrade(i: usize, k: usize) -> Upgrade {
-    let mut u = Upgrade { own: 1.0, tap: 1.0, ..Default::default() };
+    let mut u = Upgrade { own: 1.0, ..Default::default() };
     match k {
         0 | 1 | 2 | 5 | 6 => u.own = 2.0,
         3 => u.own = 4.0,
@@ -64,14 +62,6 @@ pub fn upgrade(i: usize, k: usize) -> Upgrade {
             }
         }
     }
-    if i == 0 {
-        if k < 2 {
-            u.tap = 2.0;
-        }
-        if k == 4 {
-            u.tap_dps = 0.01;
-        }
-    }
     u
 }
 
@@ -80,12 +70,6 @@ pub fn upgrade_text(i: usize, k: usize) -> String {
     let mut parts = vec![];
     if u.own > 1.0 {
         parts.push(format!("x{} {} damage", u.own, TYPE_NAMES[i]));
-    }
-    if u.tap > 1.0 {
-        parts.push(format!("x{} tap damage", u.tap));
-    }
-    if u.tap_dps > 0.0 {
-        parts.push(format!("taps add {}% of your damage per second", u.tap_dps * 100.0));
     }
     if u.all > 0.0 {
         parts.push(format!("+{}% damage for every type", u.all * 100.0));
@@ -220,14 +204,13 @@ pub struct Monster {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Stats {
-    pub taps: u64,
     pub kills: u64,
     pub bosses: u64,
     pub gold_earned: f64,
     pub seconds: f64,
 }
 
-/// What happened during a tap or a tick, for the screens to animate.
+/// What happened during a tick, for the screens to animate.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Spawned,
@@ -365,18 +348,14 @@ impl Game {
         BASE_DMG * self.levels[i] as f64 * level_mult(self.levels[i]) * own * self.all_mult()
     }
 
-    /// Total damage per second against the current monster.
+    /// Total damage per second against the current monster: the flat base plus every type.
     pub fn dps(&self, data: &Data) -> f64 {
         let sp = self.monster.as_ref().map(|m| m.sp).unwrap_or_else(|| data.dex_of(self.zone));
-        (0..TYPES).map(|i| self.type_dps(i) * data.effectiveness(i, sp)).sum()
+        self.dps_against(data, sp)
     }
 
-    /// Taps are untyped: (1 + total levels) x tap upgrades, plus a share of DPS from upgrades.
-    pub fn tap_damage_with(&self, dps: f64) -> f64 {
-        let base = 1.0 + self.levels.iter().map(|&l| l as f64).sum::<f64>();
-        let tap: f64 = self.owned_upgrades().map(|u| u.tap).product();
-        let share: f64 = self.owned_upgrades().map(|u| u.tap_dps).sum();
-        base * tap + dps * share
+    fn dps_against(&self, data: &Data, sp: usize) -> f64 {
+        BASE_DPS + (0..TYPES).map(|i| self.type_dps(i) * data.effectiveness(i, sp)).sum::<f64>()
     }
 
     pub fn spawn(&mut self, data: &Data, ev: &mut Vec<Event>) {
@@ -437,20 +416,6 @@ impl Game {
         }
     }
 
-    /// A tap on the monster. Returns the damage dealt (0 if nothing was there to hit).
-    pub fn tap(&mut self, data: &Data, ev: &mut Vec<Event>) -> f64 {
-        if self.monster.is_none() {
-            self.spawn(data, ev);
-        }
-        if self.monster.as_ref().map_or(true, |m| m.dead > 0.0) {
-            return 0.0;
-        }
-        self.stats.taps += 1;
-        let d = self.tap_damage_with(self.dps(data));
-        self.hit(d, ev);
-        d
-    }
-
     /// Advance time by `dt` seconds.
     pub fn step(&mut self, data: &Data, dt: f64, ev: &mut Vec<Event>) {
         self.stats.seconds += dt;
@@ -503,10 +468,7 @@ impl Game {
         let z = self.zone;
         let hp = hp_base(z);
         let sp = data.dex_of(z);
-        let dps: f64 = (0..TYPES).map(|i| self.type_dps(i) * data.effectiveness(i, sp)).sum();
-        if dps <= 0.0 {
-            return 0.0;
-        }
+        let dps = self.dps_against(data, sp);
         let kill_time = hp / dps + DEATH_TIME;
         let gold = (hp / GOLD_DIV).ceil().max(1.0) * self.gold_mult();
         (s / kill_time).floor() * gold
@@ -621,11 +583,9 @@ mod tests {
         assert!(!g.buy_upgrade(2, 0), "needs level 10");
         g.levels[0] = 10;
         let before = g.type_dps(0);
-        let tap_before = g.tap_damage_with(0.0);
         assert!(g.buy_upgrade(0, 0));
         assert!(!g.buy_upgrade(0, 0), "only once");
         assert_eq!(g.type_dps(0), before * 2.0);
-        assert_eq!(g.tap_damage_with(0.0), tap_before * 2.0);
         let save = Game::from_json(&g.to_json()).unwrap();
         assert!(save.owns(0, 0));
     }
@@ -645,10 +605,11 @@ mod tests {
         let d = data();
         let mut g = Game::default();
         let mut ev = vec![];
-        for _ in 0..10 {
-            g.spawn(&d, &mut ev);
-            while g.monster.as_ref().unwrap().dead == 0.0 {
-                g.tap(&d, &mut ev);
+        // 1 base DPS against 10 HP: 10 seconds a kill, plus the defeat pause.
+        for _ in 0..1200 {
+            g.step(&d, 0.1, &mut ev);
+            if g.highest == 2 {
+                break;
             }
         }
         assert_eq!(g.highest, 2);
@@ -695,11 +656,7 @@ mod tests {
         let mut ev = vec![];
         let dt = 0.1;
         let mut t = 0.0;
-        while t < 20.0 * 60.0 && g.highest < 50 {
-            // 5 taps a second
-            if (t * 10.0f64).round() as i64 % 2 == 0 {
-                g.tap(&d, &mut ev);
-            }
+        while t < 30.0 * 60.0 && g.highest < 50 {
             g.step(&d, dt, &mut ev);
             if !g.auto_advance {
                 g.auto_advance = true;
@@ -726,6 +683,6 @@ mod tests {
             ev.clear();
             t += dt;
         }
-        assert!(g.highest >= 50, "only reached zone {} in 20 minutes", g.highest);
+        assert!(g.highest >= 50, "only reached zone {} in 30 minutes", g.highest);
     }
 }
