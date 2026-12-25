@@ -1,0 +1,1026 @@
+Number,Zones,Name,Type,Second type,Stage
+1,,Snizkin,Grass,Poison,Basic
+2,,Snizdor,Grass,Poison,Stage 1
+3,,Snizard,Grass,Poison,Stage 2
+4,,Drouneeo,Fire,,Basic
+5,,Drouneedor,Fire,,Stage 1
+6,,Drouneeaurus,Fire,Flying,Stage 2
+7,,Floundykin,Water,,Basic
+8,,Floundyry,Water,,Stage 1
+9,,Floundymox,Water,,Stage 2
+10,,Wapipip,Bug,,Basic
+11,,Wapiack,Bug,,Stage 1
+12,,Wapithorn,Bug,Flying,Stage 2
+13,,Gryslet,Bug,Poison,Basic
+14,,Grysdor,Bug,Poison,Stage 1
+15,,Grysaurus,Bug,Poison,Stage 2
+16,,Trestling,Normal,Flying,Basic
+17,,Trestry,Normal,Flying,Stage 1
+18,,Trestumbra,Normal,Flying,Stage 2
+19,,Shoombip,Normal,,Basic
+20,,Shoombow,Normal,,Stage 1
+21,,Skomby,Normal,Flying,Basic
+22,,Skomdor,Normal,Flying,Stage 1
+23,,Skourkip,Poison,,Basic
+24,,Skourkbert,Poison,,Stage 1
+25,,Feskooster,Electric,,Stage 1
+26,,Feskooumbra,Electric,,Stage 2
+27,,Zagette,Ground,,Basic
+28,,Zagow,Ground,,Stage 1
+29,,Tyrkip,Poison,,Basic
+30,,Tyrkdor,Poison,,Stage 1
+31,,Tyrkgon,Poison,Ground,Stage 2
+32,,Raiguip,Poison,,Basic
+33,,Raigubert,Poison,,Stage 1
+34,,Raiguax,Poison,Ground,Stage 2
+35,,Tambydor,Psychic,,Stage 1
+36,,Tambyumbra,Psychic,,Stage 2
+37,,Drosoo,Fire,,Basic
+38,,Drosoack,Fire,,Stage 1
+39,,Clemoubert,Normal,Psychic,Stage 1
+40,,Clemouthorn,Normal,Psychic,Stage 2
+41,,Shourette,Poison,Flying,Basic
+42,,Shourack,Poison,Flying,Stage 1
+43,,Pigoby,Grass,Poison,Basic
+44,,Pigolo,Grass,Poison,Stage 1
+45,,Pigoumbra,Grass,Poison,Stage 2
+46,,Luseeette,Bug,Grass,Basic
+47,,Luseeow,Bug,Grass,Stage 1
+48,,Houngling,Bug,Poison,Basic
+49,,Houngix,Bug,Poison,Stage 1
+50,,Weezaio,Ground,,Basic
+51,,Weezailo,Ground,,Stage 1
+52,,Meneette,Normal,,Basic
+53,,Menelo,Normal,,Stage 1
+54,,Galteette,Water,,Basic
+55,,Galtelo,Water,,Stage 1
+56,,Fonguette,Fighting,,Basic
+57,,Fonguow,Fighting,,Stage 1
+58,,Blekip,Fire,,Basic
+59,,Blekix,Fire,,Stage 1
+60,,Blugoopip,Water,,Basic
+61,,Blugooix,Water,,Stage 1
+62,,Blugoothorn,Water,Fighting,Stage 2
+63,,Spanette,Psychic,,Basic
+64,,Spanster,Psychic,,Stage 1
+65,,Spanmox,Psychic,,Stage 2
+66,,Spugpip,Fighting,,Basic
+67,,Spugow,Fighting,,Stage 1
+68,,Spugthorn,Fighting,,Stage 2
+69,,Tostette,Grass,Poison,Basic
+70,,Tostry,Grass,Poison,Stage 1
+71,,Tostaurus,Grass,Poison,Stage 2
+72,,Pleepaiette,Water,Poison,Basic
+73,,Pleepailo,Water,Poison,Stage 1
+74,,Brurkyette,Rock,Ground,Basic
+75,,Brurkyix,Rock,Ground,Stage 1
+76,,Brurkyard,Rock,Ground,Stage 2
+77,,Trepaiby,Fire,,Basic
+78,,Trepaiow,Fire,,Stage 1
+79,,Naingling,Water,Psychic,Basic
+80,,Naingix,Water,Psychic,Stage 1
+81,,Tekby,Electric,Rock,Basic
+82,,Tekix,Electric,Rock,Stage 1
+83,,Leeteeip,Normal,Flying,Basic
+84,,Wemiling,Normal,Flying,Basic
+85,,Wemister,Normal,Flying,Stage 1
+86,,Thingip,Water,,Basic
+87,,Thingow,Water,Ice,Stage 1
+88,,Koustakin,Poison,,Basic
+89,,Koustaster,Poison,,Stage 1
+90,,Shonopip,Water,,Basic
+91,,Shonory,Water,Ice,Stage 1
+92,,Snustiling,Ghost,Poison,Basic
+93,,Snustiow,Ghost,Poison,Stage 1
+94,,Snustiumbra,Ghost,Poison,Stage 2
+95,,Speeskiling,Rock,Ground,Basic
+96,,Chingilet,Psychic,,Basic
+97,,Chingister,Psychic,,Stage 1
+98,,Blykette,Water,,Basic
+99,,Blykix,Water,,Stage 1
+100,,Gouduling,Electric,,Basic
+101,,Goududor,Electric,,Stage 1
+102,,Glaisteip,Grass,Psychic,Basic
+103,,Glaisteow,Grass,Psychic,Stage 1
+104,,Glyskuip,Ground,,Basic
+105,,Glyskuix,Ground,,Stage 1
+106,,Gloskbert,Fighting,,Stage 1
+107,,Gloskry,Fighting,,Stage 1
+108,,Chindaiette,Normal,,Basic
+109,,Fondukin,Poison,,Basic
+110,,Fonduster,Poison,,Stage 1
+111,,Tririp,Ground,Rock,Basic
+112,,Trirry,Ground,Rock,Stage 1
+113,,Geerkoster,Normal,,Stage 1
+114,,Shouzoette,Grass,,Basic
+115,,Snevouip,Normal,,Basic
+116,,Chazypip,Water,,Basic
+117,,Chazydor,Water,,Stage 1
+118,,Grokuling,Water,,Basic
+119,,Grokuster,Water,,Stage 1
+120,,Rindpip,Water,,Basic
+121,,Rindack,Water,Psychic,Stage 1
+122,,Kouskow,Psychic,,Stage 1
+123,,Fludlet,Bug,Flying,Basic
+124,,Sherdor,Ice,Psychic,Stage 1
+125,,Quengdor,Electric,,Stage 1
+126,,Quembouack,Fire,,Stage 1
+127,,Rylokin,Bug,,Basic
+128,,Krudupip,Normal,,Basic
+129,,Sposipip,Water,,Basic
+130,,Sposiow,Water,Flying,Stage 1
+131,,Brudouby,Water,Ice,Basic
+132,,Glaipkin,Normal,,Basic
+133,,Shaisto,Normal,,Basic
+134,,Shaistbert,Water,,Stage 1
+135,,Shaistry,Electric,,Stage 1
+136,,Shaistow,Fire,,Stage 1
+137,,Mizling,Normal,,Basic
+138,,Hagpip,Rock,Water,Basic
+139,,Hagack,Rock,Water,Stage 1
+140,,Krago,Rock,Water,Basic
+141,,Kragbert,Rock,Water,Stage 1
+142,,Pludipip,Rock,Flying,Basic
+143,,Charooow,Normal,,Stage 1
+144,,Plasiion,Ice,Flying,Legendary
+145,,Steegouax,Electric,Flying,Legendary
+146,,Moskion,Fire,Flying,Legendary
+147,,Quelao,Dragon,,Basic
+148,,Quelalo,Dragon,,Stage 1
+149,,Quelaolith,Dragon,Flying,Stage 2
+150,,Skogira,Psychic,,Legendary
+151,,Kyzax,Psychic,,Legendary
+152,,Clislet,Grass,,Basic
+153,,Clislo,Grass,,Stage 1
+154,,Clisax,Grass,,Stage 2
+155,,Gliskling,Fire,,Basic
+156,,Gliskry,Fire,,Stage 1
+157,,Gliskgon,Fire,,Stage 2
+158,,Bralkin,Water,,Basic
+159,,Bralack,Water,,Stage 1
+160,,Bralumbra,Water,,Stage 2
+161,,Drastip,Normal,,Basic
+162,,Drastbert,Normal,,Stage 1
+163,,Baigkin,Normal,Flying,Basic
+164,,Baigdor,Normal,Flying,Stage 1
+165,,Blugby,Bug,Flying,Basic
+166,,Blugry,Bug,Flying,Stage 1
+167,,Pairkkin,Bug,Poison,Basic
+168,,Pairkix,Bug,Poison,Stage 1
+169,,Shourolith,Poison,Flying,Stage 2
+170,,Dyniette,Water,Electric,Basic
+171,,Dynibert,Water,Electric,Stage 1
+172,,Feskoopip,Electric,,Basic
+173,,Tambylet,Psychic,,Basic
+174,,Clemouling,Normal,Psychic,Basic
+175,,Blarkeby,Psychic,,Basic
+176,,Blarkeix,Psychic,Flying,Stage 1
+177,,Sousaikin,Psychic,Flying,Basic
+178,,Sousairy,Psychic,Flying,Stage 1
+179,,Skerkaikin,Electric,,Basic
+180,,Skerkaiix,Electric,,Stage 1
+181,,Skerkaiolith,Electric,,Stage 2
+182,,Pigoax,Grass,,Stage 2
+183,,Nogster,Water,Psychic,Stage 1
+184,,Nogolith,Water,Psychic,Stage 2
+185,,Tringbert,Rock,,Stage 1
+186,,Blugoogon,Water,,Stage 2
+187,,Trorkip,Grass,Flying,Basic
+188,,Trorkack,Grass,Flying,Stage 1
+189,,Trorkmox,Grass,Flying,Stage 2
+190,,Krarko,Normal,,Basic
+191,,Skindookin,Grass,,Basic
+192,,Skindooow,Grass,,Stage 1
+193,,Bootkin,Bug,Flying,Basic
+194,,Maseo,Water,Ground,Basic
+195,,Maseack,Water,Ground,Stage 1
+196,,Shaistdor,Psychic,,Stage 1
+197,,Shaistack,Ghost,,Stage 1
+198,,Rarulet,Ghost,Flying,Basic
+199,,Naingry,Water,Psychic,Stage 1
+200,,Reeskooo,Ghost,,Basic
+201,,Breestkin,Psychic,,Basic
+202,,Dreembster,Psychic,,Stage 1
+203,,Saidlet,Normal,Psychic,Basic
+204,,Kraindupip,Bug,,Basic
+205,,Kraindubert,Bug,Rock,Stage 1
+206,,Woseekin,Normal,,Basic
+207,,Krigaiby,Ground,Flying,Basic
+208,,Speeskiix,Rock,Ground,Stage 1
+209,,Staindoby,Psychic,,Basic
+210,,Staindodor,Psychic,,Stage 1
+211,,Loostoette,Water,Poison,Basic
+212,,Fludbert,Bug,Rock,Stage 1
+213,,Mandouby,Bug,Rock,Basic
+214,,Vutip,Bug,Fighting,Basic
+215,,Ryvouby,Ghost,Ice,Basic
+216,,Flupaio,Normal,,Basic
+217,,Flupaibert,Normal,,Stage 1
+218,,Bridaiip,Fire,,Basic
+219,,Bridailo,Fire,Rock,Stage 1
+220,,Feeskip,Ice,Ground,Basic
+221,,Feeskry,Ice,Ground,Stage 1
+222,,Goleip,Water,Rock,Basic
+223,,Floudiby,Water,,Basic
+224,,Floudilo,Water,,Stage 1
+225,,Skiro,Ice,Flying,Basic
+226,,Gregyry,Water,Flying,Stage 1
+227,,Vupling,Rock,Flying,Basic
+228,,Bouspip,Ghost,Fire,Basic
+229,,Bousow,Ghost,Fire,Stage 1
+230,,Chazyaurus,Water,Dragon,Stage 2
+231,,Bloupling,Ground,,Basic
+232,,Bloupack,Ground,,Stage 1
+233,,Mizbert,Normal,,Stage 1
+234,,Draneekin,Normal,,Basic
+235,,Quondby,Normal,,Basic
+236,,Gloskip,Fighting,,Basic
+237,,Glosklo,Fighting,,Stage 1
+238,,Sherette,Ice,Psychic,Basic
+239,,Quengo,Electric,,Basic
+240,,Quembouette,Fire,,Basic
+241,,Wobkin,Normal,,Basic
+242,,Geerkoaurus,Normal,,Stage 2
+243,,Closara,Electric,,Legendary
+244,,Paipuion,Fire,,Legendary
+245,,Clymeus,Water,,Legendary
+246,,Zangeeling,Rock,Ground,Basic
+247,,Zangeery,Rock,Ground,Stage 1
+248,,Zangeemox,Rock,Ghost,Stage 2
+249,,Keedara,Psychic,Flying,Legendary
+250,,Waition,Fire,Flying,Legendary
+251,,Kroonouax,Psychic,Grass,Legendary
+252,,Thaso,Grass,,Basic
+253,,Thasow,Grass,,Stage 1
+254,,Thasard,Grass,,Stage 2
+255,,Chikukin,Fire,,Basic
+256,,Chikuow,Fire,Fighting,Stage 1
+257,,Chikuax,Fire,Fighting,Stage 2
+258,,Grounuo,Water,,Basic
+259,,Grounudor,Water,Ground,Stage 1
+260,,Grounumox,Water,Ground,Stage 2
+261,,Blovip,Ghost,,Basic
+262,,Blovry,Ghost,,Stage 1
+263,,Snoorkeeby,Normal,,Basic
+264,,Snoorkeeack,Normal,,Stage 1
+265,,Deedapip,Bug,,Basic
+266,,Deedary,Bug,,Stage 1
+267,,Deedagon,Bug,Flying,Stage 2
+268,,Deedaow,Bug,,Stage 1
+269,,Deedaard,Bug,Poison,Stage 2
+270,,Roongoopip,Water,Grass,Basic
+271,,Roongoobert,Water,Grass,Stage 1
+272,,Roongoomox,Water,Grass,Stage 2
+273,,Fapaio,Grass,,Basic
+274,,Fapaibert,Grass,Ghost,Stage 1
+275,,Fapaiax,Grass,Ghost,Stage 2
+276,,Clirkulet,Normal,Flying,Basic
+277,,Clirkury,Normal,Flying,Stage 1
+278,,Snoombykin,Water,Flying,Basic
+279,,Snoombyry,Water,Flying,Stage 1
+280,,Wipaip,Psychic,,Basic
+281,,Wipaow,Psychic,,Stage 1
+282,,Wipathorn,Psychic,,Stage 2
+283,,Shegeby,Bug,Water,Basic
+284,,Shegedor,Bug,Flying,Stage 1
+285,,Zaimbio,Grass,,Basic
+286,,Zaimbiix,Grass,Fighting,Stage 1
+287,,Ploukpip,Normal,,Basic
+288,,Ploukbert,Normal,,Stage 1
+289,,Ploukolith,Normal,,Stage 2
+290,,Roorby,Bug,Ground,Basic
+291,,Roorix,Bug,Flying,Stage 1
+292,,Roorry,Bug,Ghost,Stage 1
+293,,Lopyby,Normal,,Basic
+294,,Lopyow,Normal,,Stage 1
+295,,Lopygon,Normal,,Stage 2
+296,,Wupby,Fighting,,Basic
+297,,Wupdor,Fighting,,Stage 1
+298,,Nogip,Normal,Psychic,Basic
+299,,Deboip,Rock,,Basic
+300,,Trasaby,Normal,,Basic
+301,,Trasary,Normal,,Stage 1
+302,,Fooskip,Ghost,,Basic
+303,,Quakette,Rock,Psychic,Basic
+304,,Navaby,Rock,,Basic
+305,,Navabert,Rock,,Stage 1
+306,,Navamox,Rock,,Stage 2
+307,,Natoolet,Fighting,Psychic,Basic
+308,,Natoobert,Fighting,Psychic,Stage 1
+309,,Fodip,Electric,,Basic
+310,,Foddor,Electric,,Stage 1
+311,,Zezlet,Electric,,Basic
+312,,Flizo,Electric,,Basic
+313,,Sundpip,Bug,,Basic
+314,,Teendooby,Bug,,Basic
+315,,Weenack,Grass,Poison,Stage 1
+316,,Kreeko,Poison,,Basic
+317,,Kreekow,Poison,,Stage 1
+318,,Thiloulet,Water,Ghost,Basic
+319,,Thilouack,Water,Ghost,Stage 1
+320,,Flynglet,Water,,Basic
+321,,Flyngster,Water,,Stage 1
+322,,Tumkin,Fire,Ground,Basic
+323,,Tumdor,Fire,Ground,Stage 1
+324,,Vainaip,Fire,,Basic
+325,,Snango,Psychic,,Basic
+326,,Snangdor,Psychic,,Stage 1
+327,,Krongoip,Normal,,Basic
+328,,Lynoulet,Ground,,Basic
+329,,Lynouack,Ground,Dragon,Stage 1
+330,,Lynouard,Ground,Dragon,Stage 2
+331,,Gripby,Grass,,Basic
+332,,Griplo,Grass,Ghost,Stage 1
+333,,Dookaipip,Normal,Flying,Basic
+334,,Dookaiack,Dragon,Flying,Stage 1
+335,,Skypooip,Normal,,Basic
+336,,Glaimyip,Poison,,Basic
+337,,Thombip,Rock,Psychic,Basic
+338,,Laiziette,Rock,Psychic,Basic
+339,,Shoogling,Water,Ground,Basic
+340,,Shooglo,Water,Ground,Stage 1
+341,,Hetkin,Water,,Basic
+342,,Hetlo,Water,Ghost,Stage 1
+343,,Gleelekin,Ground,Psychic,Basic
+344,,Gleelery,Ground,Psychic,Stage 1
+345,,Haislet,Rock,Grass,Basic
+346,,Haisry,Rock,Grass,Stage 1
+347,,Foonglet,Rock,Bug,Basic
+348,,Foongow,Rock,Bug,Stage 1
+349,,Railaiby,Water,,Basic
+350,,Railaibert,Water,,Stage 1
+351,,Glotolet,Normal,,Basic
+352,,Wiro,Normal,,Basic
+353,,Krukling,Ghost,,Basic
+354,,Krukow,Ghost,,Stage 1
+355,,Chouskkin,Ghost,,Basic
+356,,Chouskbert,Ghost,,Stage 1
+357,,Wooroolet,Grass,Flying,Basic
+358,,Troogilo,Psychic,,Stage 1
+359,,Souryette,Ghost,,Basic
+360,,Dreembling,Psychic,,Basic
+361,,Doleeo,Ice,,Basic
+362,,Doleeow,Ice,,Stage 1
+363,,Drirkaling,Ice,Water,Basic
+364,,Drirkalo,Ice,Water,Stage 1
+365,,Drirkamox,Ice,Water,Stage 2
+366,,Tukby,Water,,Basic
+367,,Tukack,Water,,Stage 1
+368,,Tukbert,Water,,Stage 1
+369,,Hovip,Water,Rock,Basic
+370,,Kribby,Water,,Basic
+371,,Kaikipip,Dragon,,Basic
+372,,Kaikiack,Dragon,,Stage 1
+373,,Kaikiolith,Dragon,Flying,Stage 2
+374,,Bastip,Rock,Psychic,Basic
+375,,Bastix,Rock,Psychic,Stage 1
+376,,Bastaurus,Rock,Psychic,Stage 2
+377,,Kradaeus,Rock,,Legendary
+378,,Lomeion,Ice,,Legendary
+379,,Mindyax,Rock,,Legendary
+380,,Gleenguion,Dragon,Psychic,Legendary
+381,,Skarkion,Dragon,Psychic,Legendary
+382,,Veembaiara,Water,,Legendary
+383,,Peraion,Ground,,Legendary
+384,,Studouax,Dragon,Flying,Legendary
+385,,Shouroion,Rock,Psychic,Legendary
+386,,Glamoax,Psychic,,Legendary
+387,,Miteeette,Grass,,Basic
+388,,Miteery,Grass,,Stage 1
+389,,Miteeax,Grass,Ground,Stage 2
+390,,Blaiskling,Fire,,Basic
+391,,Blaiskack,Fire,Fighting,Stage 1
+392,,Blaiskaurus,Fire,Fighting,Stage 2
+393,,Skozkin,Water,,Basic
+394,,Skozster,Water,,Stage 1
+395,,Skozthorn,Water,Rock,Stage 2
+396,,Dakiette,Normal,Flying,Basic
+397,,Dakister,Normal,Flying,Stage 1
+398,,Dakimox,Normal,Flying,Stage 2
+399,,Dedyette,Normal,,Basic
+400,,Dedyry,Normal,Water,Stage 1
+401,,Feekokin,Bug,,Basic
+402,,Feekolo,Bug,,Stage 1
+403,,Desikin,Electric,,Basic
+404,,Desiry,Electric,,Stage 1
+405,,Desiolith,Electric,,Stage 2
+406,,Weenette,Grass,Poison,Basic
+407,,Weenard,Grass,Poison,Stage 2
+408,,Shubuling,Rock,,Basic
+409,,Shubuow,Rock,,Stage 1
+410,,Snyskuling,Rock,,Basic
+411,,Snyskuack,Rock,,Stage 1
+412,,Breeskette,Bug,,Basic
+413,,Breeskix,Bug,Grass,Stage 1
+414,,Breesklo,Bug,Flying,Stage 1
+415,,Neltlet,Bug,Flying,Basic
+416,,Neltack,Bug,Flying,Stage 1
+417,,Bounaling,Electric,,Basic
+418,,Taikiip,Water,,Basic
+419,,Taikiow,Water,,Stage 1
+420,,Glultpip,Grass,,Basic
+421,,Glultry,Grass,,Stage 1
+422,,Paimeip,Water,,Basic
+423,,Paimedor,Water,Ground,Stage 1
+424,,Krarkow,Normal,,Stage 1
+425,,Tezkin,Ghost,Flying,Basic
+426,,Tezack,Ghost,Flying,Stage 1
+427,,Brooneelet,Normal,,Basic
+428,,Brooneeack,Normal,,Stage 1
+429,,Reeskoory,Ghost,,Stage 1
+430,,Raruix,Ghost,Flying,Stage 1
+431,,Dooltiip,Normal,,Basic
+432,,Dooltiow,Normal,,Stage 1
+433,,Troogilet,Psychic,,Basic
+434,,Thairlet,Poison,Ghost,Basic
+435,,Thairow,Poison,Ghost,Stage 1
+436,,Thoskulet,Rock,Psychic,Basic
+437,,Thoskuster,Rock,Psychic,Stage 1
+438,,Tringby,Rock,,Basic
+439,,Kouskette,Psychic,,Basic
+440,,Geerkoette,Normal,,Basic
+441,,Krotpip,Normal,Flying,Basic
+442,,Gikilet,Ghost,,Basic
+443,,Skundekin,Dragon,Ground,Basic
+444,,Skundebert,Dragon,Ground,Stage 1
+445,,Skundeaurus,Dragon,Ground,Stage 2
+446,,Charooo,Normal,,Basic
+447,,Thabeeby,Fighting,,Basic
+448,,Thabeebert,Fighting,Rock,Stage 1
+449,,Thaleeling,Ground,,Basic
+450,,Thaleery,Ground,,Stage 1
+451,,Shylto,Poison,Bug,Basic
+452,,Shyltry,Poison,Ghost,Stage 1
+453,,Pikoopip,Poison,Fighting,Basic
+454,,Pikoodor,Poison,Fighting,Stage 1
+455,,Zozlet,Grass,,Basic
+456,,Queerkyo,Water,,Basic
+457,,Queerkyster,Water,,Stage 1
+458,,Gregyette,Water,Flying,Basic
+459,,Beerkkin,Grass,Ice,Basic
+460,,Beerklo,Grass,Ice,Stage 1
+461,,Ryvoubert,Ghost,Ice,Stage 1
+462,,Tekaurus,Electric,Rock,Stage 2
+463,,Chindaister,Normal,,Stage 1
+464,,Triraurus,Ground,Rock,Stage 2
+465,,Shouzoow,Grass,,Stage 1
+466,,Quenggon,Electric,,Stage 2
+467,,Quembouumbra,Fire,,Stage 2
+468,,Blarkeaurus,Psychic,Flying,Stage 2
+469,,Bootix,Bug,Flying,Stage 1
+470,,Shaistlo,Grass,,Stage 1
+471,,Shaistix,Ice,,Stage 1
+472,,Krigairy,Ground,Flying,Stage 1
+473,,Feeskthorn,Ice,Ground,Stage 2
+474,,Mizax,Normal,,Stage 2
+475,,Wipagon,Psychic,Fighting,Stage 2
+476,,Deboow,Rock,,Stage 1
+477,,Chouskmox,Ghost,,Stage 2
+478,,Doleebert,Ice,Ghost,Stage 1
+479,,Reezeo,Electric,Ghost,Basic
+480,,Zooltooth,Psychic,,Legendary
+481,,Woupeus,Psychic,,Legendary
+482,,Thomeax,Psychic,,Legendary
+483,,Maistara,Rock,Dragon,Legendary
+484,,Teembira,Water,Dragon,Legendary
+485,,Haivara,Fire,Rock,Legendary
+486,,Reerax,Normal,,Legendary
+487,,Laiboth,Ghost,Dragon,Legendary
+488,,Tosaieus,Psychic,,Legendary
+489,,Flooleus,Water,,Legendary
+490,,Floolion,Water,,Legendary
+491,,Flytara,Ghost,,Legendary
+492,,Spooltaara,Grass,,Legendary
+493,,Furira,Normal,,Legendary
+494,,Komoth,Psychic,Fire,Legendary
+495,,Kozlet,Grass,,Basic
+496,,Kozdor,Grass,,Stage 1
+497,,Kozolith,Grass,,Stage 2
+498,,Mainip,Fire,,Basic
+499,,Maindor,Fire,Fighting,Stage 1
+500,,Maingon,Fire,Fighting,Stage 2
+501,,Queepip,Water,,Basic
+502,,Queepix,Water,,Stage 1
+503,,Queepmox,Water,,Stage 2
+504,,Blailby,Normal,,Basic
+505,,Blailix,Normal,,Stage 1
+506,,Kroungling,Normal,,Basic
+507,,Kroungster,Normal,,Stage 1
+508,,Kroungard,Normal,,Stage 2
+509,,Thyrkip,Ghost,,Basic
+510,,Thyrkow,Ghost,,Stage 1
+511,,Sheegooling,Grass,,Basic
+512,,Sheegoolo,Grass,,Stage 1
+513,,Dookip,Fire,,Basic
+514,,Dookster,Fire,,Stage 1
+515,,Dondette,Water,,Basic
+516,,Donddor,Water,,Stage 1
+517,,Troorkby,Psychic,,Basic
+518,,Troorkbert,Psychic,,Stage 1
+519,,Shoondapip,Normal,Flying,Basic
+520,,Shoondabert,Normal,Flying,Stage 1
+521,,Shoondaard,Normal,Flying,Stage 2
+522,,Cleetpip,Electric,,Basic
+523,,Cleetow,Electric,,Stage 1
+524,,Naikoopip,Rock,,Basic
+525,,Naikooster,Rock,,Stage 1
+526,,Naikoogon,Rock,,Stage 2
+527,,Deestling,Psychic,Flying,Basic
+528,,Deestack,Psychic,Flying,Stage 1
+529,,Skebailing,Ground,,Basic
+530,,Skebaiack,Ground,Rock,Stage 1
+531,,Kygailet,Normal,,Basic
+532,,Gideling,Fighting,,Basic
+533,,Gideow,Fighting,,Stage 1
+534,,Gidethorn,Fighting,,Stage 2
+535,,Skourlet,Water,,Basic
+536,,Skourack,Water,Ground,Stage 1
+537,,Skourmox,Water,Ground,Stage 2
+538,,Snandling,Fighting,,Basic
+539,,Clyskeo,Fighting,,Basic
+540,,Waigeelet,Bug,Grass,Basic
+541,,Waigeeix,Bug,Grass,Stage 1
+542,,Waigeeax,Bug,Grass,Stage 2
+543,,Gerkiling,Bug,Poison,Basic
+544,,Gerkiack,Bug,Poison,Stage 1
+545,,Gerkimox,Bug,Poison,Stage 2
+546,,Begelet,Grass,Psychic,Basic
+547,,Begeix,Grass,Psychic,Stage 1
+548,,Brultiling,Grass,,Basic
+549,,Brultiow,Grass,,Stage 1
+550,,Kesip,Water,,Basic
+551,,Thudling,Ground,Ghost,Basic
+552,,Thudlo,Ground,Ghost,Stage 1
+553,,Thudmox,Ground,Ghost,Stage 2
+554,,Fleesylet,Fire,,Basic
+555,,Fleesyix,Fire,,Stage 1
+556,,Droovip,Grass,,Basic
+557,,Blilkin,Bug,Rock,Basic
+558,,Blilow,Bug,Rock,Stage 1
+559,,Kreerkaipip,Ghost,Fighting,Basic
+560,,Kreerkaiow,Ghost,Fighting,Stage 1
+561,,Sudette,Psychic,Flying,Basic
+562,,Bingo,Ghost,,Basic
+563,,Bingry,Ghost,,Stage 1
+564,,Veezby,Water,Rock,Basic
+565,,Veezix,Water,Rock,Stage 1
+566,,Sateelet,Rock,Flying,Basic
+567,,Sateelo,Rock,Flying,Stage 1
+568,,Siltouip,Poison,,Basic
+569,,Siltouow,Poison,,Stage 1
+570,,Flousteeby,Ghost,,Basic
+571,,Flousteery,Ghost,,Stage 1
+572,,Skydip,Normal,,Basic
+573,,Skydry,Normal,,Stage 1
+574,,Quybip,Psychic,,Basic
+575,,Quybdor,Psychic,,Stage 1
+576,,Quybard,Psychic,,Stage 2
+577,,Fozpip,Psychic,,Basic
+578,,Fozow,Psychic,,Stage 1
+579,,Fozumbra,Psychic,,Stage 2
+580,,Glynokin,Water,Flying,Basic
+581,,Glynoster,Water,Flying,Stage 1
+582,,Soolto,Ice,,Basic
+583,,Sooltster,Ice,,Stage 1
+584,,Sooltaurus,Ice,,Stage 2
+585,,Daivette,Normal,Grass,Basic
+586,,Daivix,Normal,Grass,Stage 1
+587,,Flitette,Electric,Flying,Basic
+588,,Roungaby,Bug,,Basic
+589,,Roungaix,Bug,Rock,Stage 1
+590,,Nurailet,Grass,Poison,Basic
+591,,Nuraibert,Grass,Poison,Stage 1
+592,,Doono,Water,Ghost,Basic
+593,,Doondor,Water,Ghost,Stage 1
+594,,Bradip,Water,,Basic
+595,,Clengkin,Bug,Electric,Basic
+596,,Clengdor,Bug,Electric,Stage 1
+597,,Quoolteo,Grass,Rock,Basic
+598,,Quooltester,Grass,Rock,Stage 1
+599,,Chivby,Rock,,Basic
+600,,Chivster,Rock,,Stage 1
+601,,Chivmox,Rock,,Stage 2
+602,,Quoodling,Electric,,Basic
+603,,Quoodlo,Electric,,Stage 1
+604,,Quoodolith,Electric,,Stage 2
+605,,Glaidooling,Psychic,,Basic
+606,,Glaidoory,Psychic,,Stage 1
+607,,Skylteip,Ghost,Fire,Basic
+608,,Skylteow,Ghost,Fire,Stage 1
+609,,Skylteard,Ghost,Fire,Stage 2
+610,,Queekeelet,Dragon,,Basic
+611,,Queekeeix,Dragon,,Stage 1
+612,,Queekeeaurus,Dragon,,Stage 2
+613,,Kambby,Ice,,Basic
+614,,Kamblo,Ice,,Stage 1
+615,,Krogette,Ice,,Basic
+616,,Haiko,Bug,,Basic
+617,,Haiklo,Bug,,Stage 1
+618,,Faitoip,Ground,Electric,Basic
+619,,Groolalet,Fighting,,Basic
+620,,Groolaix,Fighting,,Stage 1
+621,,Kaileeby,Dragon,,Basic
+622,,Karpip,Ground,Ghost,Basic
+623,,Karow,Ground,Ghost,Stage 1
+624,,Krurkaiip,Ghost,Rock,Basic
+625,,Krurkaidor,Ghost,Rock,Stage 1
+626,,Koudby,Normal,,Basic
+627,,Blukoette,Normal,Flying,Basic
+628,,Blukoack,Normal,Flying,Stage 1
+629,,Quopuo,Ghost,Flying,Basic
+630,,Quopuster,Ghost,Flying,Stage 1
+631,,Drulling,Fire,,Basic
+632,,Choutip,Bug,Rock,Basic
+633,,Bouseeling,Ghost,Dragon,Basic
+634,,Bouseeack,Ghost,Dragon,Stage 1
+635,,Bouseeaurus,Ghost,Dragon,Stage 2
+636,,Rymiby,Bug,Fire,Basic
+637,,Rymister,Bug,Fire,Stage 1
+638,,Mygira,Rock,Fighting,Legendary
+639,,Clumyax,Rock,Fighting,Legendary
+640,,Myseax,Grass,Fighting,Legendary
+641,,Speedoth,Flying,,Legendary
+642,,Sturkeeeus,Electric,Flying,Legendary
+643,,Hupooion,Dragon,Fire,Legendary
+644,,Krooltion,Dragon,Electric,Legendary
+645,,Toumbion,Ground,Flying,Legendary
+646,,Groopoth,Dragon,Ice,Legendary
+647,,Vydeax,Water,Fighting,Legendary
+648,,Claiskouara,Normal,Psychic,Legendary
+649,,Brogiara,Bug,Rock,Legendary
+650,,Gurling,Grass,,Basic
+651,,Gurlo,Grass,,Stage 1
+652,,Gurgon,Grass,Fighting,Stage 2
+653,,Mubip,Fire,,Basic
+654,,Mubry,Fire,,Stage 1
+655,,Mubumbra,Fire,Psychic,Stage 2
+656,,Gookling,Water,,Basic
+657,,Gookbert,Water,,Stage 1
+658,,Gookgon,Water,Ghost,Stage 2
+659,,Thailtpip,Normal,,Basic
+660,,Thailtdor,Normal,Ground,Stage 1
+661,,Grezby,Normal,Flying,Basic
+662,,Grezry,Fire,Flying,Stage 1
+663,,Grezthorn,Fire,Flying,Stage 2
+664,,Theemling,Bug,,Basic
+665,,Theemack,Bug,,Stage 1
+666,,Theemax,Bug,Flying,Stage 2
+667,,Spazling,Fire,Normal,Basic
+668,,Spazow,Fire,Normal,Stage 1
+669,,Steepo,Psychic,,Basic
+670,,Steepow,Psychic,,Stage 1
+671,,Steepax,Psychic,,Stage 2
+672,,Drooskooby,Grass,,Basic
+673,,Drooskooack,Grass,,Stage 1
+674,,Bookkin,Fighting,,Basic
+675,,Bookow,Fighting,Ghost,Stage 1
+676,,Shoskby,Normal,,Basic
+677,,Heezip,Psychic,,Basic
+678,,Heezlo,Psychic,,Stage 1
+679,,Dangypip,Rock,Ghost,Basic
+680,,Dangylo,Rock,Ghost,Stage 1
+681,,Dangygon,Rock,Ghost,Stage 2
+682,,Queskoling,Psychic,,Basic
+683,,Queskobert,Psychic,,Stage 1
+684,,Gruvkin,Psychic,,Basic
+685,,Gruvlo,Psychic,,Stage 1
+686,,Glugoulet,Ghost,Psychic,Basic
+687,,Glugouix,Ghost,Psychic,Stage 1
+688,,Groulo,Rock,Water,Basic
+689,,Groulbert,Rock,Water,Stage 1
+690,,Rogpip,Poison,Water,Basic
+691,,Rogix,Poison,Dragon,Stage 1
+692,,Peenette,Water,,Basic
+693,,Peenix,Water,,Stage 1
+694,,Skyrkuling,Electric,Normal,Basic
+695,,Skyrkury,Electric,Normal,Stage 1
+696,,Stono,Rock,Dragon,Basic
+697,,Stonack,Rock,Dragon,Stage 1
+698,,Boomby,Rock,Ice,Basic
+699,,Boomow,Rock,Ice,Stage 1
+700,,Shaistster,Psychic,,Stage 1
+701,,Fyvao,Fighting,Flying,Basic
+702,,Chooklet,Electric,Psychic,Basic
+703,,Zoovopip,Rock,Psychic,Basic
+704,,Sperkio,Dragon,,Basic
+705,,Sperkidor,Dragon,,Stage 1
+706,,Sperkimox,Dragon,,Stage 2
+707,,Zoulteelet,Rock,Psychic,Basic
+708,,Zungo,Ghost,Grass,Basic
+709,,Zungix,Ghost,Grass,Stage 1
+710,,Thuveeo,Ghost,Grass,Basic
+711,,Thuveeow,Ghost,Grass,Stage 1
+712,,Baizipip,Ice,,Basic
+713,,Baizister,Ice,,Stage 1
+714,,Shyzkin,Flying,Dragon,Basic
+715,,Shyzow,Flying,Dragon,Stage 1
+716,,Snypara,Psychic,,Legendary
+717,,Shabyeus,Ghost,Flying,Legendary
+718,,Skouseus,Dragon,Ground,Legendary
+719,,Spoundooion,Rock,Psychic,Legendary
+720,,Taibira,Psychic,Ghost,Legendary
+721,,Pendeeax,Fire,Water,Legendary
+722,,Kondaiette,Grass,Flying,Basic
+723,,Kondaidor,Grass,Flying,Stage 1
+724,,Kondaithorn,Grass,Ghost,Stage 2
+725,,Troovpip,Fire,,Basic
+726,,Troovster,Fire,,Stage 1
+727,,Troovgon,Fire,Ghost,Stage 2
+728,,Soosko,Water,,Basic
+729,,Sooskster,Water,,Stage 1
+730,,Sooskolith,Water,Psychic,Stage 2
+731,,Zidkin,Normal,Flying,Basic
+732,,Zidow,Normal,Flying,Stage 1
+733,,Zidmox,Normal,Flying,Stage 2
+734,,Zabouling,Normal,,Basic
+735,,Zaboubert,Normal,,Stage 1
+736,,Weltaby,Bug,,Basic
+737,,Weltaster,Bug,Electric,Stage 1
+738,,Weltaumbra,Bug,Electric,Stage 2
+739,,Rouskby,Fighting,,Basic
+740,,Rouskack,Fighting,Ice,Stage 1
+741,,Grimkin,Fire,Flying,Basic
+742,,Bregouip,Bug,Psychic,Basic
+743,,Bregouix,Bug,Psychic,Stage 1
+744,,Shabette,Rock,,Basic
+745,,Shabster,Rock,,Stage 1
+746,,Ploorukin,Water,,Basic
+747,,Fooneeling,Poison,Water,Basic
+748,,Fooneelo,Poison,Water,Stage 1
+749,,Peeltling,Ground,,Basic
+750,,Peeltix,Ground,,Stage 1
+751,,Drypalet,Water,Bug,Basic
+752,,Drypaster,Water,Bug,Stage 1
+753,,Snambypip,Grass,,Basic
+754,,Snambyix,Grass,,Stage 1
+755,,Peesailing,Grass,Psychic,Basic
+756,,Peesairy,Grass,Psychic,Stage 1
+757,,Flimiling,Poison,Fire,Basic
+758,,Flimibert,Poison,Fire,Stage 1
+759,,Wouvouo,Normal,Fighting,Basic
+760,,Wouvouow,Normal,Fighting,Stage 1
+761,,Wekooby,Grass,,Basic
+762,,Wekooack,Grass,,Stage 1
+763,,Wekooaurus,Grass,,Stage 2
+764,,Thuvapip,Psychic,,Basic
+765,,Broolikin,Normal,Psychic,Basic
+766,,Mustlet,Fighting,,Basic
+767,,Chaipooby,Bug,Water,Basic
+768,,Chaipooack,Bug,Water,Stage 1
+769,,Vynaiby,Ghost,Ground,Basic
+770,,Vynairy,Ghost,Ground,Stage 1
+771,,Chirip,Water,,Basic
+772,,Troupouara,Normal,,Legendary
+773,,Troupouion,Normal,,Legendary
+774,,Glesto,Rock,Flying,Basic
+775,,Bryleekin,Normal,,Basic
+776,,Lotekin,Fire,Dragon,Basic
+777,,Trousukin,Electric,Rock,Basic
+778,,Pulo,Ghost,Psychic,Basic
+779,,Soozip,Water,Psychic,Basic
+780,,Humooo,Normal,Dragon,Basic
+781,,Braipo,Ghost,Grass,Basic
+782,,Temuby,Dragon,,Basic
+783,,Temulo,Dragon,Fighting,Stage 1
+784,,Temuax,Dragon,Fighting,Stage 2
+785,,Dymuara,Electric,Psychic,Legendary
+786,,Vastiira,Psychic,,Legendary
+787,,Pyrkoth,Grass,Psychic,Legendary
+788,,Shyvion,Water,Psychic,Legendary
+789,,Saltion,Psychic,,Legendary
+790,,Saltara,Psychic,,Legendary
+791,,Saltax,Psychic,Rock,Legendary
+792,,Saltoth,Psychic,Ghost,Legendary
+793,,Noogeeby,Rock,Poison,Basic
+794,,Rougeeip,Bug,Fighting,Basic
+795,,Stoumbby,Bug,Fighting,Basic
+796,,Shouloling,Electric,,Basic
+797,,Quistopip,Rock,Flying,Basic
+798,,Plameekin,Grass,Rock,Basic
+799,,Mulaiip,Ghost,Dragon,Basic
+800,,Plobeus,Psychic,,Legendary
+801,,Hoosiira,Rock,Psychic,Legendary
+802,,Plookara,Fighting,Ghost,Legendary
+803,,Kymbo,Poison,,Basic
+804,,Kymbry,Poison,Dragon,Stage 1
+805,,Gruboling,Rock,,Basic
+806,,Drusuip,Fire,Ghost,Basic
+807,,Grityoth,Electric,,Legendary
+808,,Sistaeus,Rock,,Legendary
+809,,Sistaion,Rock,,Legendary
+810,,Styraio,Grass,,Basic
+811,,Styraiix,Grass,,Stage 1
+812,,Styraiaurus,Grass,,Stage 2
+813,,Snavpip,Fire,,Basic
+814,,Snavbert,Fire,,Stage 1
+815,,Snavaurus,Fire,,Stage 2
+816,,Flibeelet,Water,,Basic
+817,,Flibeebert,Water,,Stage 1
+818,,Flibeeard,Water,,Stage 2
+819,,Loumuette,Normal,,Basic
+820,,Loumuack,Normal,,Stage 1
+821,,Lootiette,Flying,,Basic
+822,,Lootibert,Flying,,Stage 1
+823,,Lootiaurus,Flying,Rock,Stage 2
+824,,Drako,Bug,,Basic
+825,,Draklo,Bug,Psychic,Stage 1
+826,,Drakaurus,Bug,Psychic,Stage 2
+827,,Cleerkpip,Ghost,,Basic
+828,,Cleerkdor,Ghost,,Stage 1
+829,,Komeekin,Grass,,Basic
+830,,Komeelo,Grass,,Stage 1
+831,,Chainooling,Normal,,Basic
+832,,Chainoolo,Normal,,Stage 1
+833,,Gleelao,Water,,Basic
+834,,Gleelaow,Water,Rock,Stage 1
+835,,Faiblet,Electric,,Basic
+836,,Faibster,Electric,,Stage 1
+837,,Vubyette,Rock,,Basic
+838,,Vubyry,Rock,Fire,Stage 1
+839,,Vubyumbra,Rock,Fire,Stage 2
+840,,Flouto,Grass,Dragon,Basic
+841,,Floutster,Grass,Dragon,Stage 1
+842,,Floutack,Grass,Dragon,Stage 1
+843,,Flatpip,Ground,,Basic
+844,,Flatack,Ground,,Stage 1
+845,,Trailooling,Flying,Water,Basic
+846,,Momblet,Water,,Basic
+847,,Mombow,Water,,Stage 1
+848,,Zooskaio,Electric,Poison,Basic
+849,,Zooskaibert,Electric,Poison,Stage 1
+850,,Gromby,Fire,Bug,Basic
+851,,Gromdor,Fire,Bug,Stage 1
+852,,Pukuip,Fighting,,Basic
+853,,Pukury,Fighting,,Stage 1
+854,,Thostkin,Ghost,,Basic
+855,,Thostdor,Ghost,,Stage 1
+856,,Zemboukin,Psychic,,Basic
+857,,Zemboudor,Psychic,,Stage 1
+858,,Zembouumbra,Psychic,,Stage 2
+859,,Woumby,Ghost,Psychic,Basic
+860,,Woumix,Ghost,Psychic,Stage 1
+861,,Woumgon,Ghost,Psychic,Stage 2
+862,,Snoorkeethorn,Ghost,Normal,Stage 2
+863,,Meneow,Rock,,Stage 1
+864,,Golelo,Ghost,,Stage 1
+865,,Leeteeack,Fighting,,Stage 1
+866,,Kouskaurus,Ice,Psychic,Stage 2
+867,,Binglo,Ground,Ghost,Stage 1
+868,,Trabby,Psychic,,Basic
+869,,Trabix,Psychic,,Stage 1
+870,,Skeleby,Fighting,,Basic
+871,,Groomooling,Electric,,Basic
+872,,Quepouette,Ice,Bug,Basic
+873,,Quepouix,Ice,Bug,Stage 1
+874,,Dyvouette,Rock,,Basic
+875,,Grapoip,Ice,,Basic
+876,,Brymbaip,Psychic,Normal,Basic
+877,,Greroupip,Electric,Ghost,Basic
+878,,Viltpip,Rock,,Basic
+879,,Viltix,Rock,,Stage 1
+880,,Batip,Electric,Dragon,Basic
+881,,Glaidling,Electric,Ice,Basic
+882,,Fingo,Water,Dragon,Basic
+883,,Blimbykin,Water,Ice,Basic
+884,,Trooskiling,Rock,Dragon,Basic
+885,,Nivette,Dragon,Ghost,Basic
+886,,Nivix,Dragon,Ghost,Stage 1
+887,,Nivax,Dragon,Ghost,Stage 2
+888,,Toobaioth,Psychic,,Legendary
+889,,Papyion,Fighting,,Legendary
+890,,Kireira,Poison,Dragon,Legendary
+891,,Quooltira,Fighting,,Legendary
+892,,Quooltara,Fighting,Ghost,Legendary
+893,,Doukeus,Ghost,Grass,Legendary
+894,,Goosara,Electric,,Legendary
+895,,Stooskara,Dragon,,Legendary
+896,,Touzooax,Ice,,Legendary
+897,,Snaiskoara,Ghost,,Legendary
+898,,Tilaieus,Psychic,Grass,Legendary
+899,,Draneeix,Normal,Psychic,Stage 1
+900,,Fludack,Bug,Rock,Stage 1
+901,,Flupaiolith,Ground,Normal,Stage 2
+902,,Kesster,Water,Ghost,Stage 1
+903,,Ryvoudor,Fighting,Poison,Stage 1
+904,,Loostoster,Ghost,Poison,Stage 1
+905,,Skurira,Psychic,Flying,Legendary
+906,,Stenkin,Grass,,Basic
+907,,Stenster,Grass,,Stage 1
+908,,Stenolith,Grass,Ghost,Stage 2
+909,,Taivo,Fire,,Basic
+910,,Taivdor,Fire,,Stage 1
+911,,Taivumbra,Fire,Ghost,Stage 2
+912,,Snirling,Water,,Basic
+913,,Snirster,Water,,Stage 1
+914,,Snirolith,Water,Fighting,Stage 2
+915,,Planaiby,Normal,,Basic
+916,,Planaibert,Normal,,Stage 1
+917,,Glenalet,Bug,,Basic
+918,,Glenalo,Bug,,Stage 1
+919,,Fleltiling,Bug,,Basic
+920,,Fleltiry,Bug,Ghost,Stage 1
+921,,Roubling,Electric,,Basic
+922,,Roubry,Electric,Fighting,Stage 1
+923,,Roubard,Electric,Fighting,Stage 2
+924,,Snarkoolet,Normal,,Basic
+925,,Snarkoolo,Normal,,Stage 1
+926,,Staingailing,Psychic,,Basic
+927,,Staingailo,Psychic,,Stage 1
+928,,Snytyette,Grass,Normal,Basic
+929,,Snytyster,Grass,Normal,Stage 1
+930,,Snytygon,Grass,Normal,Stage 2
+931,,Brineette,Normal,Flying,Basic
+932,,Treevlet,Rock,,Basic
+933,,Treevow,Rock,,Stage 1
+934,,Treevaurus,Rock,,Stage 2
+935,,Quaidpip,Fire,,Basic
+936,,Quaidix,Fire,Psychic,Stage 1
+937,,Quaidbert,Fire,Ghost,Stage 1
+938,,Trousklet,Electric,,Basic
+939,,Trouskbert,Electric,,Stage 1
+940,,Bourkoolet,Electric,Flying,Basic
+941,,Bourkoory,Electric,Flying,Stage 1
+942,,Webkin,Ghost,,Basic
+943,,Weblo,Ghost,,Stage 1
+944,,Glostpip,Poison,Normal,Basic
+945,,Glostow,Poison,Normal,Stage 1
+946,,Kimette,Grass,Ghost,Basic
+947,,Kimry,Grass,Ghost,Stage 1
+948,,Chainette,Ground,Grass,Basic
+949,,Chainack,Ground,Grass,Stage 1
+950,,Thotling,Rock,,Basic
+951,,Gago,Grass,,Basic
+952,,Gagow,Grass,Fire,Stage 1
+953,,Drolteeby,Bug,,Basic
+954,,Drolteelo,Bug,Psychic,Stage 1
+955,,Quarby,Psychic,,Basic
+956,,Quarry,Psychic,,Stage 1
+957,,Totpip,Psychic,Rock,Basic
+958,,Totbert,Psychic,Rock,Stage 1
+959,,Totumbra,Psychic,Rock,Stage 2
+960,,Nymulet,Water,,Basic
+961,,Nymubert,Water,,Stage 1
+962,,Setolet,Flying,Ghost,Basic
+963,,Snyngby,Water,,Basic
+964,,Snynglo,Water,,Stage 1
+965,,Noodip,Rock,Poison,Basic
+966,,Noodster,Rock,Poison,Stage 1
+967,,Shiskin,Dragon,Normal,Basic
+968,,Kallet,Rock,,Basic
+969,,Glookip,Rock,Poison,Basic
+970,,Glookack,Rock,Poison,Stage 1
+971,,Fleeto,Ghost,,Basic
+972,,Fleetow,Ghost,,Stage 1
+973,,Dypaling,Flying,Fighting,Basic
+974,,Houngeekin,Ice,,Basic
+975,,Houngeelo,Ice,,Stage 1
+976,,Droogkin,Water,Psychic,Basic
+977,,Cliskiby,Water,,Basic
+978,,Spoorkkin,Dragon,Water,Basic
+979,,Fonguard,Fighting,Ghost,Stage 2
+980,,Masery,Poison,Ground,Stage 1
+981,,Saidry,Normal,Psychic,Stage 1
+982,,Woseedor,Normal,,Stage 1
+983,,Krurkaiolith,Ghost,Rock,Stage 2
+984,,Laraby,Ground,Fighting,Basic
+985,,Glandette,Psychic,,Basic
+986,,Ratip,Grass,Ghost,Basic
+987,,Soutpip,Ghost,Psychic,Basic
+988,,Weeto,Bug,Fighting,Basic
+989,,Keezlet,Electric,Ground,Basic
+990,,Bongpip,Ground,Rock,Basic
+991,,Vonkin,Ice,Water,Basic
+992,,Dazette,Fighting,Electric,Basic
+993,,Choutyling,Ghost,Flying,Basic
+994,,Blaiskouo,Fire,Poison,Basic
+995,,Pleevo,Rock,Electric,Basic
+996,,Spungette,Dragon,Ice,Basic
+997,,Spungdor,Dragon,Ice,Stage 1
+998,,Spungaurus,Dragon,Ice,Stage 2
+999,,Quurkette,Ghost,,Basic
+1000,,Quurkix,Rock,Ghost,Stage 1
+1001,,Pigira,Ghost,Grass,Legendary
+1002,,Trounoth,Ghost,Ice,Legendary
+1003,,Plileus,Ghost,Ground,Legendary
+1004,,Lateeion,Ghost,Fire,Legendary
+1005,,Zirooette,Dragon,Ghost,Basic
+1006,,Spousepip,Psychic,Fighting,Basic
+1007,,Wumbeus,Fighting,Dragon,Legendary
+1008,,Bliskioth,Electric,Dragon,Legendary
+1009,,Cloupette,Water,Dragon,Basic
+1010,,Vubling,Grass,Psychic,Basic
+1011,,Floutbert,Grass,Dragon,Stage 1
+1012,,Drymoupip,Grass,Ghost,Basic
+1013,,Drymouow,Grass,Ghost,Stage 1
+1014,,Quorion,Poison,Fighting,Legendary
+1015,,Spaigeeoth,Poison,Psychic,Legendary
+1016,,Trambaax,Poison,Psychic,Legendary
+1017,,Seendoth,Grass,,Legendary
+1018,,Trooskiow,Rock,Dragon,Stage 1
+1019,,Floutaurus,Grass,Dragon,Stage 2
+1020,,Vylby,Fire,Dragon,Basic
+1021,,Trenekin,Electric,Dragon,Basic
+1022,,Cheezip,Rock,Psychic,Basic
+1023,,Breltip,Rock,Psychic,Basic
+1024,,Sheerkeeus,Normal,,Legendary
+1025,,Wailion,Poison,Ghost,Legendary
