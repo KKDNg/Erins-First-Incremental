@@ -1,8 +1,8 @@
-name: Build (tests every push; phone apps on request)
+name: Phone apps (on request)
+
+# The tests for every push run in pages.yml ("Website").
 
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -19,12 +19,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-      - name: Test
+      - name: Test the rules
         working-directory: rust
         run: cargo test --release
-      - name: Pacing
+      - name: Let the bot play the game (stops here if it finds a problem)
         working-directory: rust
-        run: cargo run --release --example pace
+        run: |
+          set -o pipefail
+          cargo run --release --example bot | tee -a "$GITHUB_STEP_SUMMARY"
 
   android:
     name: Android APK (debug)

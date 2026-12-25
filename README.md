@@ -11,7 +11,7 @@ Personal project, not for public release.
 ## Folders
 
 - `images/`: every picture in the game: creatures, type icons, and space for skills and other art (see `images/README.md`)
-- `rust/`: game rules in Rust (GDExtension via [godot-rust](https://godot-rust.github.io)), with tests and a pacing bot
+- `rust/`: game rules in Rust (GDExtension via [godot-rust](https://godot-rust.github.io)), with tests and a bot that plays the game (its latest report: `docs/BOT_REPORT.md`)
 - `godot/`: the Godot project: screens, animation, touch, saving to the phone
 - `data/`: creature list (real names), type chart, the original made-up names
 - `docs/`: building, handover and roadmap
