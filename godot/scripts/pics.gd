@@ -115,6 +115,8 @@ static func _download(url: String, done: Callable) -> void:
 	if _host == null:
 		return
 	var req := HTTPRequest.new()
+	# The browser already unzips gzip responses; letting Godot try again fails on the website.
+	req.accept_gzip = false
 	_host.add_child(req)
 	req.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 		req.queue_free()
