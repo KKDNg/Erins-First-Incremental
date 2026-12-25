@@ -1,0 +1,5 @@
+.godot/
+bin/*
+!bin/.gitkeep
+*.import
+export/
