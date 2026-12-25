@@ -91,6 +91,9 @@ jobs:
           ls -la ../export/web
           ls ../export/web | grep -q "thumplings.web.wasm"
 
+      - name: Add creature pictures (downloaded by the game as needed)
+        run: python3 tools/web_pics.py godot/pics export/web/pics
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: export/web

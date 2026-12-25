@@ -63,7 +63,7 @@ var rows: Array = []  # one Dictionary of controls per type
 func _ready() -> void:
 	theme = _make_theme()
 	_build()
-	Pics.scan()
+	Pics.setup(self, _on_picture_ready)
 	_load()
 	_refresh_monster()
 	_refresh_strip()
@@ -575,9 +575,12 @@ func _refresh_monster() -> void:
 	var types := game.monster_types()
 	var main := game.type_colour(types[0])
 	var second := game.type_colour(types[1]) if types.size() > 1 else main
-	var pic := Pics.get_picture(game.monster_dex_number())
+	var dex := game.monster_dex_number()
+	var pic := Pics.get_picture(dex)
 	creature.set_creature(main, second, types.size() > 1, game.monster_stage(), game.monster_family(), game.monster_is_boss(), pic)
-	creature.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pic and pic.get_width() <= 160 else CanvasItem.TEXTURE_FILTER_LINEAR
+	_set_filter(pic)
+	# Website: fetch the next creature's picture while this one is on screen.
+	Pics.prefetch(dex % 1025 + 1)
 	scenery.set_tint(main)
 	place_label.text = "%s  ·  Zone %d" % [PLACES[types[0]], game.zone()]
 	name_label.text = "%s, Zone %d" % [game.monster_name(), game.zone()]
@@ -593,6 +596,21 @@ func _refresh_monster() -> void:
 		chip.add_child(_label(game.type_name(t), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3))
 		chips.add_child(chip)
 	_refresh_rows()
+
+
+func _set_filter(pic: Texture2D) -> void:
+	creature.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pic and pic.get_width() <= 160 else CanvasItem.TEXTURE_FILTER_LINEAR
+
+
+## A downloaded picture arrived (website). Swap it in if it belongs to the creature on screen.
+func _on_picture_ready(dex: int) -> void:
+	var current := game.monster_dex_number()
+	if dex != 0 and dex != current:
+		return
+	var pic := Pics.get_picture(current)
+	if pic:
+		creature.set_picture(pic)
+		_set_filter(pic)
 
 
 func _refresh_strip() -> void:
