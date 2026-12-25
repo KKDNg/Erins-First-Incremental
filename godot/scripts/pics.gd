@@ -1,14 +1,44 @@
 class_name Pics
-## Your own creature pictures, from the res://pics folder.
-## The first number in a file name is its Pokédex number: 1.png, 001.png and 25-name.png all work.
+## Your own creature pictures, from the godot/pics folder.
+## The first number in a file name is its Pokédex number: 1.png, 0001.webp and 25-name.png all work.
 ## If two files share a number, the one named with just the number wins.
+##
+## Desktop and phone builds pack the pictures into the game (res://pics).
+## The website does not, so the first load stays small: the Pages workflow copies them next to the
+## game as pics/0001.webp ... with pics/manifest.json, and each one downloads when its creature appears.
 
 const DIR := "res://pics"
 const EXTENSIONS := ["png", "webp", "jpg", "jpeg", "svg"]
 
-static var _paths := {}
-static var _cache := {}
+static var _paths := {}  # dex number -> res:// path (packed builds) or file name (website)
+static var _cache := {}  # dex number -> Texture2D
+static var _pending := {}  # dex number -> true while downloading
 static var _scanned := false
+static var _host: Node = null
+static var _on_ready := Callable()
+static var _base_url := ""
+
+
+static func is_web() -> bool:
+	return OS.has_feature("web")
+
+
+## Call once from the main scene. `on_ready(dex_number)` is called when a downloaded picture arrives
+## (and with 0 when the website's picture list has loaded).
+static func setup(host: Node, on_ready: Callable) -> void:
+	_host = host
+	_on_ready = on_ready
+	if is_web():
+		_scanned = true
+		_base_url = str(JavaScriptBridge.eval("new URL('.', document.baseURI).href", true))
+		_download(_base_url + "pics/manifest.json", func(body: PackedByteArray) -> void:
+			var data = JSON.parse_string(body.get_string_from_utf8())
+			if typeof(data) == TYPE_DICTIONARY:
+				for k in data:
+					_paths[int(k)] = String(data[k])
+			_notify(0))
+	else:
+		scan()
 
 
 static func scan() -> void:
@@ -17,7 +47,6 @@ static func scan() -> void:
 	_scanned = true
 	var files := PackedStringArray()
 	if ResourceLoader.has_method("list_directory"):
-		# Godot 4.4+: lists imported resources correctly in exported games too.
 		files = ResourceLoader.list_directory(DIR)
 	elif DirAccess.dir_exists_absolute(DIR):
 		files = DirAccess.get_files_at(DIR)
@@ -46,13 +75,55 @@ static func count() -> int:
 	return _paths.size()
 
 
-## Picture for a Pokédex number, or null to use the drawing.
+## Picture for a Pokédex number, or null to use the drawing for now.
+## On the website this starts a download and returns null; on_ready fires when it arrives.
 static func get_picture(dex_number: int) -> Texture2D:
 	if not _scanned:
 		scan()
+	if _cache.has(dex_number):
+		return _cache[dex_number]
 	if not _paths.has(dex_number):
 		return null
-	if not _cache.has(dex_number):
-		var tex: Texture2D = load(_paths[dex_number]) as Texture2D
-		_cache[dex_number] = tex
-	return _cache[dex_number]
+	if is_web():
+		prefetch(dex_number)
+		return null
+	var tex: Texture2D = load(_paths[dex_number]) as Texture2D
+	_cache[dex_number] = tex
+	return tex
+
+
+## Website only: start downloading a picture ahead of time (does nothing elsewhere).
+static func prefetch(dex_number: int) -> void:
+	if not is_web() or _cache.has(dex_number) or _pending.has(dex_number) or not _paths.has(dex_number):
+		return
+	_pending[dex_number] = true
+	var file: String = _paths[dex_number]
+	_download(_base_url + "pics/" + file, func(body: PackedByteArray) -> void:
+		_pending.erase(dex_number)
+		var img := Image.new()
+		var err := ERR_FILE_UNRECOGNIZED
+		match file.get_extension().to_lower():
+			"webp": err = img.load_webp_from_buffer(body)
+			"png": err = img.load_png_from_buffer(body)
+			"jpg", "jpeg": err = img.load_jpg_from_buffer(body)
+		if err == OK:
+			_cache[dex_number] = ImageTexture.create_from_image(img)
+			_notify(dex_number))
+
+
+static func _download(url: String, done: Callable) -> void:
+	if _host == null:
+		return
+	var req := HTTPRequest.new()
+	_host.add_child(req)
+	req.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+		req.queue_free()
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+			done.call(body))
+	if req.request(url) != OK:
+		req.queue_free()
+
+
+static func _notify(dex_number: int) -> void:
+	if _on_ready.is_valid():
+		_on_ready.call(dex_number)

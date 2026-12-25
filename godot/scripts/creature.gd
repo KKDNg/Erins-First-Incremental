@@ -43,6 +43,12 @@ func set_creature(main: Color, second: Color, two_types: bool, stage_: int, fami
 	queue_redraw()
 
 
+## Swap in a picture without restarting the appear animation (used when a download finishes).
+func set_picture(pic: Texture2D) -> void:
+	picture = pic
+	queue_redraw()
+
+
 func hit() -> void:
 	_hit = 0.15
 
@@ -97,6 +103,8 @@ func _draw() -> void:
 		var fit := minf(r * 2.3 / tex_size.x, r * 2.3 / tex_size.y)
 		var w := tex_size * fit
 		draw_texture_rect(picture, Rect2(Vector2(-w.x * 0.5, -w.y), w), false)
+		if big:
+			_draw_crown(Vector2(0, -w.y - r * 0.12), r * 0.3)
 		return
 
 	var centre := Vector2(0, -r)
