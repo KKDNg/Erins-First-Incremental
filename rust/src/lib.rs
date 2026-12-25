@@ -89,7 +89,7 @@ impl IncrementalGame {
     }
 
     /// Events since the last call, oldest first. Each is a dictionary with a "kind" key:
-    /// spawned, killed (gold, boss), zone_opened (zone), type_opened (type), boss_failed (auto_was_on), doubled (type).
+    /// spawned, hit (damage), killed (gold, boss), zone_opened (zone), type_opened (type), boss_failed (auto_was_on), doubled (type).
     #[func]
     fn take_events(&mut self) -> Array<VarDictionary> {
         let mut out = Array::new();
@@ -98,6 +98,10 @@ impl IncrementalGame {
             match e {
                 Event::Spawned => {
                     d.set("kind", "spawned");
+                }
+                Event::Hit(damage) => {
+                    d.set("kind", "hit");
+                    d.set("damage", damage);
                 }
                 Event::Killed { gold, boss } => {
                     d.set("kind", "killed");

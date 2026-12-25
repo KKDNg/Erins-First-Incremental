@@ -27,6 +27,10 @@ pub const GOLD_DIV: f64 = 10.0;
 pub const KILLS_NEEDED: u32 = 10;
 /// Seconds to beat a Big creature.
 pub const BOSS_TIME: f64 = 30.0;
+/// Damage lands as one hit of your full DPS every this many seconds.
+pub const HIT_EVERY: f64 = 1.0;
+/// Seconds after a monster appears until the first hit (it has just popped in by then).
+pub const FIRST_HIT: f64 = 0.25;
 /// Seconds a defeated monster stays on screen before the next one appears.
 pub const DEATH_TIME: f64 = 0.35;
 /// A "no effect" hit (0x) still deals this fraction, so no zone can wall the player completely.
@@ -200,6 +204,9 @@ pub struct Monster {
     pub timer: f64,
     /// Above 0 while the defeat animation plays.
     pub dead: f64,
+    /// Seconds until the next hit lands.
+    #[serde(default)]
+    pub next_hit: f64,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -214,6 +221,8 @@ pub struct Stats {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Spawned,
+    /// A hit landed; holds the damage, which is always your current DPS.
+    Hit(f64),
     Killed { gold: f64, boss: bool },
     /// The player passed a zone for the first time; holds the new highest zone.
     ZoneOpened(u32),
@@ -354,14 +363,16 @@ impl Game {
         self.dps_against(data, sp)
     }
 
+    /// Rounded to a whole number, so the DPS label, the damage number and the HP drop always agree.
     fn dps_against(&self, data: &Data, sp: usize) -> f64 {
-        BASE_DPS + (0..TYPES).map(|i| self.type_dps(i) * data.effectiveness(i, sp)).sum::<f64>()
+        let types: f64 = (0..TYPES).map(|i| self.type_dps(i) * data.effectiveness(i, sp)).sum();
+        (BASE_DPS + types).round()
     }
 
     pub fn spawn(&mut self, data: &Data, ev: &mut Vec<Event>) {
         let z = self.zone;
         let boss = is_boss(z);
-        let hp = hp_base(z) * if boss { 10.0 } else { 1.0 };
+        let hp = (hp_base(z) * if boss { 10.0 } else { 1.0 }).ceil();
         let gold = (hp / GOLD_DIV).ceil().max(1.0);
         self.monster = Some(Monster {
             hp,
@@ -371,6 +382,7 @@ impl Game {
             sp: data.dex_of(z),
             timer: if boss { BOSS_TIME } else { 0.0 },
             dead: 0.0,
+            next_hit: FIRST_HIT,
         });
         ev.push(Event::Spawned);
     }
@@ -382,6 +394,7 @@ impl Game {
             return;
         }
         m.hp -= dmg;
+        ev.push(Event::Hit(dmg));
         if m.hp <= 0.0 {
             m.hp = 0.0;
             m.dead = DEATH_TIME;
@@ -435,8 +448,14 @@ impl Game {
             }
             return;
         }
-        let dps = self.dps(data);
-        self.hit(dps * dt, ev);
+        let m = self.monster.as_mut().unwrap();
+        m.next_hit -= dt;
+        // The small margin keeps rounding errors in the countdown from delaying a hit by a frame.
+        if m.next_hit <= 1e-9 {
+            m.next_hit += HIT_EVERY;
+            let dps = self.dps(data);
+            self.hit(dps, ev);
+        }
         let m = self.monster.as_mut().unwrap();
         if m.dead == 0.0 && m.boss {
             m.timer -= dt;
@@ -466,10 +485,10 @@ impl Game {
     pub fn offline_gold(&self, data: &Data, seconds: f64) -> f64 {
         let s = seconds.clamp(0.0, 24.0 * 3600.0);
         let z = self.zone;
-        let hp = hp_base(z);
+        let hp = hp_base(z).ceil();
         let sp = data.dex_of(z);
         let dps = self.dps_against(data, sp);
-        let kill_time = hp / dps + DEATH_TIME;
+        let kill_time = FIRST_HIT + ((hp / dps).ceil() - 1.0) * HIT_EVERY + DEATH_TIME;
         let gold = (hp / GOLD_DIV).ceil().max(1.0) * self.gold_mult();
         (s / kill_time).floor() * gold
     }
@@ -615,6 +634,56 @@ mod tests {
         assert_eq!(g.highest, 2);
         assert!(ev.contains(&Event::ZoneOpened(2)));
         assert!(g.gold > 0.0);
+    }
+
+    #[test]
+    fn one_hit_a_second_of_exactly_the_dps() {
+        let d = data();
+        let mut g = Game::default();
+        let mut ev = vec![];
+        g.levels[0] = 1; // 1 base + 1 from Normal
+        assert_eq!(g.dps(&d), 2.0);
+        g.spawn(&d, &mut ev);
+        let mut seen = vec![];
+        for _ in 0..240 {
+            g.step(&d, 1.0 / 60.0, &mut ev);
+            let hp = g.monster.as_ref().unwrap().hp;
+            if seen.last() != Some(&hp) {
+                seen.push(hp);
+            }
+        }
+        // 10 HP at the start, then 4 hits in 4 seconds
+        assert_eq!(seen, vec![10.0, 8.0, 6.0, 4.0, 2.0]);
+        assert_eq!(ev.iter().filter(|e| **e == Event::Hit(2.0)).count(), 4);
+    }
+
+    #[test]
+    fn a_big_creature_takes_30_hits_before_time_runs_out() {
+        let d = data();
+        let mut g = Game::default();
+        g.zone = 10;
+        g.highest = 10;
+        let mut ev = vec![];
+        g.spawn(&d, &mut ev);
+        while !ev.iter().any(|e| matches!(e, Event::BossFailed { .. })) {
+            g.step(&d, 1.0 / 60.0, &mut ev);
+        }
+        assert_eq!(ev.iter().filter(|e| matches!(e, Event::Hit(_))).count(), 30);
+    }
+
+    #[test]
+    fn hp_and_damage_are_whole_numbers() {
+        let d = data();
+        let mut g = Game::default();
+        let mut ev = vec![];
+        g.highest = 200;
+        g.levels = [3; TYPES];
+        for z in 1..=60 {
+            g.zone = z;
+            g.spawn(&d, &mut ev);
+            assert_eq!(g.monster.as_ref().unwrap().hp.fract(), 0.0);
+            assert_eq!(g.dps(&d).fract(), 0.0);
+        }
     }
 
     #[test]
