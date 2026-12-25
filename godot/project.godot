@@ -35,5 +35,6 @@ environment/defaults/default_clear_color=Color(0.165, 0.11, 0.07, 1)
 
 texture={
 "compress/mode": 1,
-"compress/lossy_quality": 0.85
+"compress/lossy_quality": 0.85,
+"mipmaps/generate": true
 }

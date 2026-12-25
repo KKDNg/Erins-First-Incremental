@@ -107,6 +107,7 @@ static func prefetch(dex_number: int) -> void:
 			"png": err = img.load_png_from_buffer(body)
 			"jpg", "jpeg": err = img.load_jpg_from_buffer(body)
 		if err == OK:
+			img.generate_mipmaps()  # so it stays smooth in the heroes list
 			_cache[dex_number] = ImageTexture.create_from_image(img)
 			_notify(dex_number))
 

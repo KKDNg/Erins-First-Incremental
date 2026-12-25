@@ -6,6 +6,7 @@ The website and phone builds on GitHub run it by themselves.
 
 images/creatures  -> godot/pics/0001.webp ...   first number in the name = Pokédex number (1 to 1025)
 images/types      -> godot/types/fire.png ...   file name = type name
+images/other      -> godot/other/trainer.png    only trainer.png is used so far
 
 If two files are for the same creature or type, a newly added PNG/JPG beats an existing WebP,
 so dropping 25.png next to 0025.webp is enough to replace it.
@@ -77,6 +78,11 @@ def main() -> int:
     out = fresh(ROOT / "godot/types", "*.png")
     for name, f in types.items():
         shrink(Image.open(f), TYPE_PX).save(out / f"{name}.png")
+    # Optional picture for the Trainer, the first hero
+    out = fresh(ROOT / "godot/other", "*.png")
+    for f in sorted((ROOT / "images/other").glob("*")):
+        if f.stem.lower() == "trainer" and f.suffix.lower() in EXTS:
+            shrink(Image.open(f), TYPE_PX).save(out / "trainer.png")
     print(f"{len(creatures)} creatures and {len(types)} types copied into the game")
     for name in odd1 + odd2:
         print(f"skipped (name not recognised): {name}")

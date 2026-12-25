@@ -54,13 +54,10 @@ impl IncrementalGame {
         self.game.step(&self.data, dt, &mut self.events);
     }
 
-    /// Buy levels of a type. `q` is how many; 0 or less means as many as you can afford.
+    /// Buy levels of hero `i`. `q` is how many; 0 or less means as many as you can afford.
     #[func]
     fn buy(&mut self, i: i64, q: i64) -> bool {
-        match ok_type(i) {
-            Some(i) => self.game.buy(i, qty(q), &mut self.events),
-            None => false,
-        }
+        self.ok_hero(i).is_some_and(|i| self.game.buy(i, qty(q), &mut self.events))
     }
 
     #[func]
@@ -89,7 +86,8 @@ impl IncrementalGame {
     }
 
     /// Events since the last call, oldest first. Each is a dictionary with a "kind" key:
-    /// spawned, hit (damage), killed (gold, boss), zone_opened (zone), type_opened (type), boss_failed (auto_was_on), doubled.
+    /// spawned, hit (damage), killed (gold, boss), zone_opened (zone), hero_joined (number),
+    /// hero_evolved (from, number), skill_unlocked (type), boss_failed (auto_was_on), doubled (number).
     #[func]
     fn take_events(&mut self) -> Array<VarDictionary> {
         let mut out = Array::new();
@@ -112,16 +110,26 @@ impl IncrementalGame {
                     d.set("kind", "zone_opened");
                     d.set("zone", z as i64);
                 }
-                Event::TypeOpened(i) => {
-                    d.set("kind", "type_opened");
-                    d.set("type", i as i64);
-                }
                 Event::BossFailed { auto_was_on } => {
                     d.set("kind", "boss_failed");
                     d.set("auto_was_on", auto_was_on);
                 }
-                Event::Doubled => {
+                Event::Doubled(number) => {
                     d.set("kind", "doubled");
+                    d.set("number", number as i64);
+                }
+                Event::HeroJoined(number) => {
+                    d.set("kind", "hero_joined");
+                    d.set("number", number as i64);
+                }
+                Event::HeroEvolved { from, to } => {
+                    d.set("kind", "hero_evolved");
+                    d.set("from", from as i64);
+                    d.set("number", to as i64);
+                }
+                Event::SkillUnlocked(t) => {
+                    d.set("kind", "skill_unlocked");
+                    d.set("type", t as i64);
                 }
             }
             out.push(&d);
@@ -224,69 +232,118 @@ impl IncrementalGame {
         self.data.dex[self.data.dex_of(z.max(1) as u32)].types[0] as i64
     }
 
-    // ----- types (the "heroes") -----
+    // ----- types -----
 
     #[func]
     fn type_count(&self) -> i64 {
         TYPES as i64
     }
     #[func]
-    fn type_name(&self, i: i64) -> GString {
-        GString::from(ok_type(i).map_or("", |i| rules::TYPE_NAMES[i]))
+    fn type_name(&self, t: i64) -> GString {
+        GString::from(ok_type(t).map_or("", |t| rules::TYPE_NAMES[t]))
     }
     #[func]
-    fn type_colour(&self, i: i64) -> Color {
-        Color::from_html(ok_type(i).map_or("#888888", |i| rules::TYPE_COLOURS[i])).unwrap_or(Color::GRAY)
+    fn type_colour(&self, t: i64) -> Color {
+        Color::from_html(ok_type(t).map_or("#888888", |t| rules::TYPE_COLOURS[t])).unwrap_or(Color::GRAY)
+    }
+
+    // ----- type skills -----
+
+    #[func]
+    fn skill_unlocked(&self, t: i64) -> bool {
+        ok_type(t).is_some_and(|t| self.game.skill_unlocked(t))
+    }
+    /// Start a type's boost. False if it is locked or recharging.
+    #[func]
+    fn use_skill(&mut self, t: i64) -> bool {
+        ok_type(t).is_some_and(|t| self.game.use_skill(t))
+    }
+    /// Seconds of boost left (0 when it is not running).
+    #[func]
+    fn skill_time_left(&self, t: i64) -> f64 {
+        ok_type(t).map_or(0.0, |t| self.game.skills[t].on)
+    }
+    /// Seconds until it can be used again (0 when it is ready).
+    #[func]
+    fn skill_wait(&self, t: i64) -> f64 {
+        ok_type(t).map_or(0.0, |t| self.game.skills[t].wait)
     }
     #[func]
-    fn type_level(&self, i: i64) -> i64 {
-        ok_type(i).map_or(0, |i| self.game.levels[i] as i64)
+    fn skill_duration(&self) -> f64 {
+        rules::SKILL_TIME
+    }
+    /// Let skills recharge for time spent away.
+    #[func]
+    fn pass_skill_time(&mut self, seconds: f64) {
+        self.game.pass_skill_time(seconds.max(0.0));
+    }
+
+    // ----- heroes, by position 0 (the Trainer) to hero_count() - 1 -----
+
+    #[func]
+    fn hero_count(&self) -> i64 {
+        self.game.heroes.len() as i64
+    }
+    /// Positions in the order to list them: highest Pokédex number first, the Trainer last.
+    #[func]
+    fn hero_order(&self) -> PackedInt32Array {
+        let mut order: Vec<i32> = (0..self.game.heroes.len() as i32).collect();
+        order.sort_by_key(|&i| std::cmp::Reverse(self.game.heroes[i as usize].number));
+        order.into_iter().collect()
+    }
+    /// Pokédex number, 0 for the Trainer.
+    #[func]
+    fn hero_number(&self, i: i64) -> i64 {
+        self.ok_hero(i).map_or(0, |i| self.game.heroes[i].number as i64)
+    }
+    /// Name for a Pokédex number (0: the Trainer).
+    #[func]
+    fn name_of(&self, number: i64) -> GString {
+        let c = u32::try_from(number).ok().filter(|&n| n as usize <= self.data.dex.len()).and_then(|n| self.data.creature(n));
+        GString::from(c.map_or(rules::TRAINER_NAME, |c| c.name.as_str()))
     }
     #[func]
-    fn type_is_open(&self, i: i64) -> bool {
-        ok_type(i).is_some_and(|i| self.game.is_open(i))
+    fn hero_types(&self, i: i64) -> PackedInt32Array {
+        self.ok_hero(i)
+            .and_then(|i| self.data.creature(self.game.heroes[i].number))
+            .map_or_else(PackedInt32Array::new, |c| c.types.iter().map(|&t| t as i32).collect())
     }
     #[func]
-    fn type_unlock_zone(&self, i: i64) -> i64 {
-        ok_type(i).map_or(0, |i| rules::unlock_zone(i) as i64)
+    fn hero_level(&self, i: i64) -> i64 {
+        self.ok_hero(i).map_or(0, |i| self.game.heroes[i].level as i64)
     }
-    /// Damage per second before effectiveness.
+    /// Damage per second before effectiveness, with upgrades and running skills.
     #[func]
-    fn type_dps(&self, i: i64) -> f64 {
-        ok_type(i).map_or(0.0, |i| self.game.type_dps(i))
+    fn hero_dps(&self, i: i64) -> f64 {
+        self.ok_hero(i).map_or(0.0, |i| self.game.hero_dps(&self.data, i))
     }
-    /// Damage a level adds, before effectiveness (for "+N per second" labels).
+    /// Damage a level adds, before effectiveness.
     #[func]
-    fn type_next_level_gain(&self, i: i64) -> f64 {
-        ok_type(i).map_or(0.0, |i| self.game.next_level_gain(i))
+    fn hero_next_level_gain(&self, i: i64) -> f64 {
+        self.ok_hero(i).map_or(0.0, |i| self.game.next_level_gain(&self.data, i))
     }
-    /// How well the type hits the current monster: 2, 4, 1, 0.5, 0.25...
+    /// How well the hero hits the current monster: 2, 4, 1, 0.5, 0.25...
     #[func]
-    fn type_effectiveness(&self, i: i64) -> f64 {
-        ok_type(i).map_or(1.0, |i| self.data.effectiveness(i, self.sp()))
+    fn hero_effectiveness(&self, i: i64) -> f64 {
+        self.ok_hero(i).map_or(1.0, |i| self.data.hero_effectiveness(self.game.heroes[i].number, self.sp()))
     }
-    /// Levels of all types added up. Prices and damage doubling both follow this.
+    /// Price of buying `q` levels (0 or less: as many as affordable).
     #[func]
-    fn total_level(&self) -> i64 {
-        self.game.total_level() as i64
-    }
-    /// Price of buying `q` levels of any one type (0 or less: as many as affordable).
-    #[func]
-    fn level_price(&self, q: i64) -> f64 {
-        self.game.bulk(qty(q)).1
+    fn hero_price(&self, i: i64, q: i64) -> f64 {
+        self.ok_hero(i).map_or(0.0, |i| self.game.bulk(i, qty(q)).1)
     }
     /// Number of levels `q` would buy (useful for Max).
     #[func]
-    fn levels_for(&self, q: i64) -> i64 {
-        self.game.bulk(qty(q)).0 as i64
+    fn hero_levels_for(&self, i: i64, q: i64) -> i64 {
+        self.ok_hero(i).map_or(0, |i| self.game.bulk(i, qty(q)).0 as i64)
     }
-    /// True once after loading a save from before the shared price, whose levels were refunded.
+    /// True once after loading a save from before creatures were heroes, whose gold was given back.
     #[func]
     fn take_refunded(&mut self) -> bool {
         std::mem::take(&mut self.game.refunded)
     }
 
-    // ----- upgrades: 7 per type -----
+    // ----- upgrades: 7 per hero, none for the Trainer -----
 
     #[func]
     fn upgrade_count(&self) -> i64 {
@@ -297,27 +354,35 @@ impl IncrementalGame {
         rules::UPGRADE_LEVELS.get(k as usize).map_or(0, |&l| l as i64)
     }
     #[func]
-    fn upgrade_price(&self, k: i64) -> f64 {
-        if (0..7).contains(&k) { self.game.upgrade_price(k as usize) } else { 0.0 }
+    fn hero_has_upgrades(&self, i: i64) -> bool {
+        self.ok_hero(i).is_some_and(|i| self.game.heroes[i].has_upgrades())
+    }
+    #[func]
+    fn upgrade_price(&self, i: i64, k: i64) -> f64 {
+        self.ok_upgrade(i, k).map_or(0.0, |(i, k)| self.game.heroes[i].upgrade_price(k))
     }
     #[func]
     fn upgrade_text(&self, i: i64, k: i64) -> GString {
-        match (ok_type(i), (0..7).contains(&k)) {
-            (Some(i), true) => GString::from(rules::upgrade_text(i, k as usize).as_str()),
-            _ => GString::new(),
-        }
+        let Some((i, k)) = self.ok_upgrade(i, k) else { return GString::new() };
+        let c = self.data.creature(self.game.heroes[i].number);
+        let text = match rules::upgrade(c.map_or(0, |c| c.family), k) {
+            rules::Upgrade::Own(x) => format!("{} hits {x} times as hard", c.map_or(rules::TRAINER_NAME, |c| &c.name)),
+            rules::Upgrade::All(x) => format!("every hero does {:.0}% more damage", x * 100.0),
+            rules::Upgrade::Gold(x) => format!("{:.0}% more gold", x * 100.0),
+        };
+        GString::from(text.as_str())
     }
     #[func]
     fn upgrade_owned(&self, i: i64, k: i64) -> bool {
-        ok_type(i).is_some_and(|i| (0..7).contains(&k) && self.game.owns(i, k as usize))
+        self.ok_upgrade(i, k).is_some_and(|(i, k)| self.game.heroes[i].owns(k))
     }
     #[func]
     fn upgrade_affordable(&self, i: i64, k: i64) -> bool {
-        ok_type(i).is_some_and(|i| (0..7).contains(&k) && self.game.can_buy_upgrade(i, k as usize))
+        self.ok_upgrade(i, k).is_some_and(|(i, k)| self.game.can_buy_upgrade(i, k))
     }
     #[func]
     fn buy_upgrade(&mut self, i: i64, k: i64) -> bool {
-        ok_type(i).is_some_and(|i| (0..7).contains(&k) && self.game.buy_upgrade(i, k as usize))
+        self.ok_upgrade(i, k).is_some_and(|(i, k)| self.game.buy_upgrade(i, k))
     }
 
     // ----- saving -----
@@ -329,7 +394,7 @@ impl IncrementalGame {
     /// Load a save. Returns false (and keeps the current game) if the text is not a valid save.
     #[func]
     fn load_json(&mut self, s: GString) -> bool {
-        match Game::from_json(&s.to_string()) {
+        match Game::from_json(&self.data, &s.to_string()) {
             Some(g) => {
                 self.game = g;
                 self.events.clear();
@@ -360,6 +425,14 @@ impl IncrementalGame {
 }
 
 impl IncrementalGame {
+    fn ok_hero(&self, i: i64) -> Option<usize> {
+        usize::try_from(i).ok().filter(|&i| i < self.game.heroes.len())
+    }
+
+    fn ok_upgrade(&self, i: i64, k: i64) -> Option<(usize, usize)> {
+        self.ok_hero(i).filter(|_| (0..7).contains(&k)).map(|i| (i, k as usize))
+    }
+
     fn sp(&self) -> usize {
         self.game.monster.as_ref().map_or_else(|| self.data.dex_of(self.game.zone), |m| m.sp)
     }
