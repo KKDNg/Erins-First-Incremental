@@ -1,16 +1,28 @@
 extends Control
-## The game screen. Builds the layout, sends taps and purchases to the Rust ThumpGame node,
-## and animates what it reports back. Portrait phone layout: the stage on top, the types below.
+## The game screen, laid out like Clicker Heroes: gold and the types list on the left, a skills
+## column in the middle, the creature on the right. On tall screens (phones held upright) the
+## creature goes on top and the list below. Game rules live in the Rust ThumpGame node.
 
 const SAVE_PATH := "user://save.json"
 const QTYS := [1, 10, 25, 100, 0]  # 0 = Max
 const QTY_LABELS := ["x1", "x10", "x25", "x100", "Max"]
-const INK := Color("#1d1533")
-const SOFT_INK := Color("#5a5070")
-const PAPER := Color("#f4effe")
-const CARD := Color("#ffffff")
-const ACCENT := Color("#7b5cf0")
-const GOLD := Color("#f2b705")
+
+const FRAME := Color("#2a1c12")
+const FRAME_EDGE := Color("#d9a441")
+const PARCHMENT := Color("#fbe7b8")
+const ROW := Color("#f9d98a")
+const ROW_EDGE := Color("#c8922e")
+const INK := Color("#3b2410")
+const SOFT_INK := Color("#7a5a35")
+const BLUE := Color("#3aa0e8")
+const BLUE_EDGE := Color("#1d5f99")
+const GOLD := Color("#ffcc33")
+const GREEN := Color("#4caf50")
+
+## Place names for the scenery, by the creature's main type.
+const PLACES := ["Meadow Road", "Cinder Flats", "Brine Shore", "Thunder Ridge", "Greenmeadow", "Frost Hollow",
+	"Dojo Steps", "Murk Bog", "Dune Sea", "Sky Ledge", "Dream Garden", "Hive Woods", "Grumble Caves",
+	"Hushwood", "Wyrm Peak"]
 
 @onready var game: ThumpGame = $Game
 
@@ -19,28 +31,31 @@ var _save_timer := 0.0
 var _row_timer := 0.0
 var _paused_at := 0.0
 
+var layout: BoxContainer
+var left: VBoxContainer
+var skills: VBoxContainer
 # Stage
 var stage: Control
-var sky: TextureRect
-var ground: Panel
+var scenery: Control
 var creature: Control
+var place_label: Label
 var name_label: Label
 var chips: HBoxContainer
-var sub_label: Label
+var progress_label: Label
 var hp_bar: ProgressBar
 var hp_label: Label
 var timer_bar: ProgressBar
-var gold_label: Label
-var rate_label: Label
 var auto_button: Button
 var strip: HBoxContainer
 var fx_layer: Control
 var toast_panel: PanelContainer
 var toast_label: Label
 var hint_label: Label
-var layout: BoxContainer
-var panel: PanelContainer
-# Panel
+# Left side
+var gold_label: Label
+var dps_label: Label
+var tap_label: Label
+var best_label: Label
 var qty_buttons: Array[Button] = []
 var rows: Array = []  # one Dictionary of controls per type
 
@@ -55,21 +70,25 @@ func _ready() -> void:
 	_refresh_rows()
 
 
-# ---------------------------------------------------------------- layout
+# ---------------------------------------------------------------- styles
 
 func _make_theme() -> Theme:
 	var t := Theme.new()
-	t.default_font_size = 24
+	t.default_font_size = 22
 	t.set_color("font_color", "Label", INK)
-	t.set_color("font_color", "Button", INK)
-	t.set_color("font_hover_color", "Button", INK)
-	t.set_color("font_pressed_color", "Button", INK)
-	t.set_color("font_disabled_color", "Button", Color(INK, 0.4))
-	t.set_stylebox("normal", "Button", _box(Color("#ece6fb"), 14))
-	t.set_stylebox("hover", "Button", _box(Color("#e2d9fa"), 14))
-	t.set_stylebox("pressed", "Button", _box(Color("#d4c7f7"), 14))
-	t.set_stylebox("disabled", "Button", _box(Color("#f1eef7"), 14))
+	t.set_color("font_color", "Button", Color.WHITE)
+	t.set_color("font_hover_color", "Button", Color.WHITE)
+	t.set_color("font_pressed_color", "Button", Color.WHITE)
+	t.set_color("font_disabled_color", "Button", Color(1, 1, 1, 0.55))
+	t.set_color("font_outline_color", "Button", Color(0, 0, 0, 0.35))
+	t.set_constant("outline_size", "Button", 3)
+	t.set_stylebox("normal", "Button", _box(Color("#8a5a2b"), 10, Color("#4d3015"), 2))
+	t.set_stylebox("hover", "Button", _box(Color("#9c6833"), 10, Color("#4d3015"), 2))
+	t.set_stylebox("pressed", "Button", _box(Color("#704822"), 10, Color("#4d3015"), 2))
+	t.set_stylebox("disabled", "Button", _box(Color("#6b5643"), 10, Color("#4d3015"), 2))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_stylebox("panel", "TooltipPanel", _box(Color("#1a110b"), 8, FRAME_EDGE, 2))
+	t.set_color("font_color", "TooltipLabel", Color.WHITE)
 	return t
 
 
@@ -77,55 +96,84 @@ func _box(col: Color, radius: int, border := Color.TRANSPARENT, border_w := 0) -
 	var b := StyleBoxFlat.new()
 	b.bg_color = col
 	b.set_corner_radius_all(radius)
-	b.content_margin_left = 12
-	b.content_margin_right = 12
-	b.content_margin_top = 8
-	b.content_margin_bottom = 8
+	b.content_margin_left = 10
+	b.content_margin_right = 10
+	b.content_margin_top = 6
+	b.content_margin_bottom = 6
 	if border_w > 0:
 		b.border_color = border
 		b.set_border_width_all(border_w)
 	return b
 
 
-func _label(text: String, size_: int, col := INK, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+func _label(text: String, size_: int, col := INK, align := HORIZONTAL_ALIGNMENT_LEFT, outline := 0) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size_)
 	l.add_theme_color_override("font_color", col)
 	l.horizontal_alignment = align
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if outline > 0:
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
+		l.add_theme_constant_override("outline_size", outline)
 	return l
 
 
+func _style_button(b: Button, col: Color, edge: Color) -> void:
+	b.add_theme_stylebox_override("normal", _box(col, 10, edge, 3))
+	b.add_theme_stylebox_override("hover", _box(col.lightened(0.1), 10, edge, 3))
+	b.add_theme_stylebox_override("pressed", _box(col.darkened(0.15), 10, edge, 3))
+	b.add_theme_stylebox_override("disabled", _box(col.lerp(Color("#8b8b8b"), 0.6), 10, edge.lerp(Color("#555555"), 0.6), 3))
+
+
+# ---------------------------------------------------------------- layout
+
 func _build() -> void:
 	var bg := ColorRect.new()
-	bg.color = PAPER
+	bg.color = FRAME
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
-	var safe := MarginContainer.new()
-	safe.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var top_inset := _safe_top()
-	safe.add_theme_constant_override("margin_top", top_inset)
-	add_child(safe)
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 8)
+	margin.add_theme_constant_override("margin_top", 8 + _safe_top())
+	add_child(margin)
 
 	layout = BoxContainer.new()
-	layout.add_theme_constant_override("separation", 0)
-	safe.add_child(layout)
+	layout.add_theme_constant_override("separation", 8)
+	margin.add_child(layout)
 
-	_build_stage(layout)
-	_build_panel(layout)
+	_build_left()
+	_build_skills()
+	_build_stage()
 	get_viewport().size_changed.connect(_fit_layout)
 	_fit_layout()
 
 
-## Tall screens (phones): stage on top, types below. Wide screens (computers): types on the right,
-## like Clicker Heroes.
+## Wide screens: list left, skills middle, creature right (like Clicker Heroes).
+## Tall screens: creature on top, list below, skills hidden.
 func _fit_layout() -> void:
-	var s := get_viewport_rect().size
-	var wide := s.x > s.y * 1.1
+	var win := get_window().size
+	var wide := win.x > win.y * 1.05
+	# Keep text a readable size: design for 1280x720 sideways, 720x1280 upright.
+	var base := Vector2i(1280, 720) if wide else Vector2i(720, 1280)
+	if get_window().content_scale_size != base:
+		get_window().content_scale_size = base
 	layout.vertical = not wide
-	stage.size_flags_stretch_ratio = 1.6 if wide else 1.15
-	panel.custom_minimum_size = Vector2(minf(820.0, s.x * 0.38), 0) if wide else Vector2.ZERO
+	if wide:
+		layout.move_child(left, 0)
+		layout.move_child(skills, 1)
+		layout.move_child(stage, 2)
+		left.size_flags_stretch_ratio = 1.0
+		stage.size_flags_stretch_ratio = 1.15
+	else:
+		layout.move_child(stage, 0)
+		layout.move_child(left, 1)
+		stage.size_flags_stretch_ratio = 1.0
+		left.size_flags_stretch_ratio = 1.1
+	skills.visible = wide
 
 
 func _safe_top() -> int:
@@ -135,112 +183,254 @@ func _safe_top() -> int:
 	var screen := DisplayServer.screen_get_size()
 	if screen.y <= 0 or safe.position.y <= 0:
 		return 0
-	# Convert device pixels to our 720-wide canvas.
 	return int(safe.position.y * get_viewport_rect().size.y / float(screen.y))
 
 
-func _build_stage(parent: Control) -> void:
+func _build_left() -> void:
+	left = VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 6)
+	layout.add_child(left)
+
+	# Gold bar
+	var gold_box := PanelContainer.new()
+	gold_box.add_theme_stylebox_override("panel", _box(Color("#140c07"), 12, FRAME_EDGE, 3))
+	left.add_child(gold_box)
+	var gh := HBoxContainer.new()
+	gh.alignment = BoxContainer.ALIGNMENT_CENTER
+	gh.add_theme_constant_override("separation", 12)
+	gold_box.add_child(gh)
+	var coin := Panel.new()
+	coin.custom_minimum_size = Vector2(40, 40)
+	coin.add_theme_stylebox_override("panel", _box(GOLD, 20, Color("#b8860b"), 4))
+	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	gh.add_child(coin)
+	gold_label = _label("0", 44, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 6)
+	gh.add_child(gold_label)
+
+	# Tabs and buy amount
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
+	left.add_child(tabs)
+	var tab := Button.new()
+	tab.text = "Types"
+	tab.custom_minimum_size = Vector2(120, 46)
+	tab.toggle_mode = true
+	tab.button_pressed = true
+	_style_button(tab, Color("#c07a2c"), Color("#5c3612"))
+	tabs.add_child(tab)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.add_child(spacer)
+	for i in QTYS.size():
+		var b := Button.new()
+		b.text = QTY_LABELS[i]
+		b.custom_minimum_size = Vector2(64, 46)
+		b.add_theme_font_size_override("font_size", 18)
+		b.pressed.connect(func() -> void:
+			qty_index = i
+			_refresh_rows())
+		tabs.add_child(b)
+		qty_buttons.append(b)
+
+	# Parchment area: totals line, then the list
+	var sheet := PanelContainer.new()
+	sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var sb := _box(PARCHMENT, 12, FRAME_EDGE, 3)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sheet.add_theme_stylebox_override("panel", sb)
+	left.add_child(sheet)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 6)
+	sheet.add_child(sv)
+
+	var totals := HBoxContainer.new()
+	sv.add_child(totals)
+	var tl := VBoxContainer.new()
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tl.add_theme_constant_override("separation", -4)
+	totals.add_child(tl)
+	dps_label = _label("", 20)
+	tap_label = _label("", 20)
+	tl.add_child(dps_label)
+	tl.add_child(tap_label)
+	best_label = _label("", 20, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	best_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	totals.add_child(best_label)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sv.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 6)
+	scroll.add_child(list)
+	for i in game.type_count():
+		rows.append(_build_row(list, i))
+
+
+func _build_row(parent: Control, i: int) -> Dictionary:
+	var colour := game.type_colour(i)
+	var card := PanelContainer.new()
+	var cb := _box(ROW, 10, ROW_EDGE, 2)
+	cb.content_margin_left = 6
+	cb.content_margin_right = 6
+	card.add_theme_stylebox_override("panel", cb)
+	parent.add_child(card)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	card.add_child(h)
+
+	var buy := Button.new()
+	buy.custom_minimum_size = Vector2(140, 84)
+	buy.add_theme_font_size_override("font_size", 20)
+	_style_button(buy, BLUE, BLUE_EDGE)
+	buy.pressed.connect(func() -> void: _on_buy(i))
+	buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(buy)
+
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_theme_constant_override("separation", 2)
+	h.add_child(mid)
+	var top := HBoxContainer.new()
+	mid.add_child(top)
+	var name_l := _label(game.type_name(i), 22, Color("#6a2c91"))
+	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(name_l)
+	var level_l := _label("", 24, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	top.add_child(level_l)
+	var detail := _label("", 17, SOFT_INK)
+	mid.add_child(detail)
+	var ups := HBoxContainer.new()
+	ups.add_theme_constant_override("separation", 4)
+	mid.add_child(ups)
+	var up_buttons: Array[Button] = []
+	for k in game.upgrade_count():
+		var u := Button.new()
+		u.custom_minimum_size = Vector2(44, 40)
+		u.add_theme_font_size_override("font_size", 14)
+		u.tooltip_text = "Level %d: %s" % [game.upgrade_level(k), game.upgrade_text(i, k)]
+		u.pressed.connect(func() -> void: _on_upgrade(i, k))
+		ups.add_child(u)
+		up_buttons.append(u)
+
+	var badge := Panel.new()
+	badge.custom_minimum_size = Vector2(72, 72)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	badge.add_theme_stylebox_override("panel", _box(colour, 36, colour.darkened(0.4), 3))
+	h.add_child(badge)
+	var letter := _label(game.type_name(i).left(1), 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 4)
+	letter.set_anchors_preset(Control.PRESET_FULL_RECT)
+	letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.add_child(letter)
+
+	return {"card": card, "buy": buy, "level": level_l, "detail": detail, "ups": ups, "up_buttons": up_buttons}
+
+
+func _build_skills() -> void:
+	skills = VBoxContainer.new()
+	skills.custom_minimum_size = Vector2(60, 0)
+	skills.add_theme_constant_override("separation", 6)
+	skills.alignment = BoxContainer.ALIGNMENT_CENTER
+	layout.add_child(skills)
+	for k in 9:
+		var slot := Panel.new()
+		slot.custom_minimum_size = Vector2(60, 60)
+		slot.add_theme_stylebox_override("panel", _box(Color("#3d2a1a"), 10, Color("#6b4a2b"), 2))
+		slot.tooltip_text = "Skill slot: skills arrive in a later update"
+		skills.add_child(slot)
+		var q := _label("?", 26, Color(1, 1, 1, 0.25), HORIZONTAL_ALIGNMENT_CENTER)
+		q.set_anchors_preset(Control.PRESET_FULL_RECT)
+		q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		slot.add_child(q)
+
+
+func _build_stage() -> void:
 	stage = Control.new()
-	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stage.size_flags_stretch_ratio = 1.15
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.clip_contents = true
 	stage.mouse_filter = Control.MOUSE_FILTER_STOP
 	stage.gui_input.connect(_on_stage_input)
-	parent.add_child(stage)
+	layout.add_child(stage)
 
-	sky = TextureRect.new()
-	sky.set_anchors_preset(Control.PRESET_FULL_RECT)
-	sky.stretch_mode = TextureRect.STRETCH_SCALE
-	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.add_child(sky)
-
-	ground = Panel.new()
-	ground.anchor_left = -0.1
-	ground.anchor_right = 1.1
-	ground.anchor_top = 0.72
-	ground.anchor_bottom = 1.2
-	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.add_child(ground)
+	scenery = preload("res://scripts/scenery.gd").new()
+	scenery.set_anchors_preset(Control.PRESET_FULL_RECT)
+	stage.add_child(scenery)
 
 	creature = preload("res://scripts/creature.gd").new()
-	creature.anchor_left = 0.18
-	creature.anchor_right = 0.82
-	creature.anchor_top = 0.37
-	creature.anchor_bottom = 0.84
+	creature.anchor_left = 0.22
+	creature.anchor_right = 0.78
+	creature.anchor_top = 0.24
+	creature.anchor_bottom = 0.74
 	stage.add_child(creature)
 
 	var top := VBoxContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 20
-	top.offset_right = -20
-	top.offset_top = 12
+	top.offset_top = 6
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_theme_constant_override("separation", 6)
+	top.add_theme_constant_override("separation", 2)
 	stage.add_child(top)
-
-	var bar := HBoxContainer.new()
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(bar)
-	var money := VBoxContainer.new()
-	money.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	money.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	money.add_theme_constant_override("separation", -4)
-	bar.add_child(money)
-	gold_label = _label("0", 44, INK)
-	money.add_child(gold_label)
-	rate_label = _label("", 20, SOFT_INK)
-	money.add_child(rate_label)
-	auto_button = Button.new()
-	auto_button.toggle_mode = true
-	auto_button.text = "Auto"
-	auto_button.custom_minimum_size = Vector2(120, 56)
-	auto_button.toggled.connect(func(on: bool) -> void:
-		game.set_auto_advance(on)
-		_refresh_auto())
-	bar.add_child(auto_button)
-
+	var strip_box := PanelContainer.new()
+	strip_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	strip_box.add_theme_stylebox_override("panel", _box(Color("#5a3a1e"), 14, FRAME_EDGE, 3))
+	top.add_child(strip_box)
 	strip = HBoxContainer.new()
 	strip.alignment = BoxContainer.ALIGNMENT_CENTER
 	strip.add_theme_constant_override("separation", 6)
-	top.add_child(strip)
-
-	name_label = _label("", 36, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	top.add_child(name_label)
-	chips = HBoxContainer.new()
-	chips.alignment = BoxContainer.ALIGNMENT_CENTER
-	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(chips)
-	sub_label = _label("", 20, SOFT_INK, HORIZONTAL_ALIGNMENT_CENTER)
-	top.add_child(sub_label)
+	strip_box.add_child(strip)
+	place_label = _label("", 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 6)
+	top.add_child(place_label)
 
 	var bottom := VBoxContainer.new()
 	bottom.anchor_left = 0.12
 	bottom.anchor_right = 0.88
 	bottom.anchor_top = 1.0
 	bottom.anchor_bottom = 1.0
-	bottom.offset_top = -78
-	bottom.offset_bottom = -14
+	bottom.offset_top = -200
+	bottom.offset_bottom = -10
+	bottom.alignment = BoxContainer.ALIGNMENT_END
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom.add_theme_constant_override("separation", 6)
+	bottom.add_theme_constant_override("separation", 2)
 	stage.add_child(bottom)
+	name_label = _label("", 28, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 6)
+	bottom.add_child(name_label)
+	chips = HBoxContainer.new()
+	chips.alignment = BoxContainer.ALIGNMENT_CENTER
+	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(chips)
+	hp_label = _label("", 26, Color("#ff4d4d"), HORIZONTAL_ALIGNMENT_CENTER, 6)
+	bottom.add_child(hp_label)
+	hp_bar = _bar(Color("#e03a3a"), 22)
+	bottom.add_child(hp_bar)
 	timer_bar = _bar(Color("#ffb020"), 10)
 	bottom.add_child(timer_bar)
-	hp_bar = _bar(Color("#ef4f6c"), 34)
-	bottom.add_child(hp_bar)
-	hp_label = _label("", 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	hp_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hp_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.45))
-	hp_label.add_theme_constant_override("outline_size", 4)
-	hp_bar.add_child(hp_label)
+	progress_label = _label("", 18, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 4)
+	bottom.add_child(progress_label)
 
-	hint_label = _label("Tap to attack!", 26, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	hint_label.anchor_left = 0.25
-	hint_label.anchor_right = 0.75
-	hint_label.anchor_top = 0.8
-	hint_label.anchor_bottom = 0.8
-	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	auto_button = Button.new()
+	auto_button.toggle_mode = true
+	auto_button.custom_minimum_size = Vector2(120, 50)
+	auto_button.anchor_left = 1.0
+	auto_button.anchor_right = 1.0
+	auto_button.offset_left = -132
+	auto_button.offset_right = -12
+	auto_button.offset_top = 130
+	auto_button.offset_bottom = 180
+	auto_button.toggled.connect(func(on: bool) -> void:
+		game.set_auto_advance(on)
+		_refresh_auto())
+	stage.add_child(auto_button)
+
+	hint_label = _label("Tap the creature to attack!", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 6)
+	hint_label.anchor_left = 0.1
+	hint_label.anchor_right = 0.9
+	hint_label.anchor_top = 0.24
+	hint_label.anchor_bottom = 0.24
 	stage.add_child(hint_label)
 
 	fx_layer = Control.new()
@@ -249,13 +439,11 @@ func _build_stage(parent: Control) -> void:
 	stage.add_child(fx_layer)
 
 	toast_panel = PanelContainer.new()
-	toast_panel.add_theme_stylebox_override("panel", _box(Color(INK, 0.92), 16))
+	toast_panel.add_theme_stylebox_override("panel", _box(Color(0.08, 0.05, 0.03, 0.92), 12, FRAME_EDGE, 2))
 	toast_panel.anchor_left = 0.08
 	toast_panel.anchor_right = 0.92
-	toast_panel.anchor_top = 1.0
-	toast_panel.anchor_bottom = 1.0
-	toast_panel.offset_top = -150
-	toast_panel.offset_bottom = -96
+	toast_panel.anchor_top = 0.3
+	toast_panel.anchor_bottom = 0.3
 	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_panel.visible = false
 	stage.add_child(toast_panel)
@@ -271,7 +459,10 @@ func _bar(col: Color, h: int) -> ProgressBar:
 	b.max_value = 1.0
 	b.step = 0.0
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_theme_stylebox_override("background", _box(Color(0, 0, 0, 0.18), h / 2))
+	var back := _box(Color(0, 0, 0, 0.55), h / 2, Color("#1a1a1a"), 2)
+	back.content_margin_top = 0
+	back.content_margin_bottom = 0
+	b.add_theme_stylebox_override("background", back)
 	var fill := _box(col, h / 2)
 	fill.content_margin_top = 0
 	fill.content_margin_bottom = 0
@@ -279,122 +470,14 @@ func _bar(col: Color, h: int) -> ProgressBar:
 	return b
 
 
-func _build_panel(parent: Control) -> void:
-	panel = PanelContainer.new()
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var pb := _box(PAPER, 0)
-	pb.content_margin_left = 14
-	pb.content_margin_right = 14
-	pb.content_margin_top = 12
-	pb.content_margin_bottom = 12
-	panel.add_theme_stylebox_override("panel", pb)
-	parent.add_child(panel)
-
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	panel.add_child(col)
-
-	var head := HBoxContainer.new()
-	col.add_child(head)
-	var title := _label("Types", 30)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
-	for i in QTYS.size():
-		var b := Button.new()
-		b.text = QTY_LABELS[i]
-		b.custom_minimum_size = Vector2(76, 52)
-		b.add_theme_font_size_override("font_size", 20)
-		b.pressed.connect(func() -> void:
-			qty_index = i
-			_refresh_rows())
-		head.add_child(b)
-		qty_buttons.append(b)
-
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 10)
-	scroll.add_child(list)
-
-	for i in game.type_count():
-		rows.append(_build_row(list, i))
-
-
-func _build_row(parent: Control, i: int) -> Dictionary:
-	var colour := game.type_colour(i)
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _box(CARD, 18))
-	parent.add_child(card)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	card.add_child(v)
-
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 12)
-	v.add_child(h)
-
-	var badge := Panel.new()
-	badge.custom_minimum_size = Vector2(64, 64)
-	badge.add_theme_stylebox_override("panel", _box(colour, 16))
-	h.add_child(badge)
-	var letter := _label(game.type_name(i).left(1), 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	letter.set_anchors_preset(Control.PRESET_FULL_RECT)
-	letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	badge.add_child(letter)
-
-	var info := VBoxContainer.new()
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_theme_constant_override("separation", 0)
-	h.add_child(info)
-	var line1 := HBoxContainer.new()
-	info.add_child(line1)
-	var name_l := _label(game.type_name(i), 26)
-	line1.add_child(name_l)
-	var tag := _label("", 18, SOFT_INK)
-	tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line1.add_child(tag)
-	var detail := _label("", 18, SOFT_INK)
-	info.add_child(detail)
-
-	var buy := Button.new()
-	buy.custom_minimum_size = Vector2(150, 72)
-	buy.add_theme_font_size_override("font_size", 20)
-	buy.pressed.connect(func() -> void: _on_buy(i))
-	h.add_child(buy)
-
-	var ups := HBoxContainer.new()
-	ups.add_theme_constant_override("separation", 6)
-	v.add_child(ups)
-	var up_buttons: Array[Button] = []
-	for k in game.upgrade_count():
-		var u := Button.new()
-		u.custom_minimum_size = Vector2(0, 48)
-		u.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		u.add_theme_font_size_override("font_size", 16)
-		u.tooltip_text = game.upgrade_text(i, k)
-		u.pressed.connect(func() -> void: _on_upgrade(i, k))
-		ups.add_child(u)
-		up_buttons.append(u)
-
-	return {"card": card, "badge": badge, "tag": tag, "detail": detail, "buy": buy, "ups": ups, "up_buttons": up_buttons, "name": name_l}
-
-
 # ---------------------------------------------------------------- input
 
 func _on_stage_input(e: InputEvent) -> void:
-	var pressed := false
-	var pos := Vector2.ZERO
-	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-		pressed = true
-		pos = e.position
-	if not pressed:
+	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
 		return
 	if game.monster_is_dead():
 		return
+	var pos: Vector2 = e.position
 	var d := game.tap()
 	if d > 0.0:
 		hint_label.visible = false
@@ -407,9 +490,8 @@ func _on_stage_input(e: InputEvent) -> void:
 func _on_buy(i: int) -> void:
 	if game.buy(i, QTYS[qty_index]):
 		var card: PanelContainer = rows[i]["card"]
-		var tw := create_tween()
-		card.modulate = Color(1.15, 1.15, 0.85)
-		tw.tween_property(card, "modulate", Color.WHITE, 0.3)
+		card.modulate = Color(1.2, 1.2, 1.0)
+		create_tween().tween_property(card, "modulate", Color.WHITE, 0.3)
 		_handle_events()
 		_refresh_rows()
 
@@ -468,23 +550,25 @@ func _handle_events() -> void:
 
 func _update_hud() -> void:
 	gold_label.text = game.format_number(game.gold())
-	rate_label.text = "%s DPS  ·  %s per tap" % [game.format_number(game.dps()), game.format_number(game.tap_damage())]
+	dps_label.text = "%s DPS" % game.format_number(game.dps())
+	tap_label.text = "%s tap damage" % game.format_number(game.tap_damage())
+	best_label.text = "Best zone %d" % game.highest_zone()
 	var hp := game.monster_hp()
 	var mx := game.monster_max_hp()
 	hp_bar.value = clampf(hp / mx, 0.0, 1.0) if mx > 0.0 else 0.0
 	hp_label.text = "%s HP" % game.format_number(ceilf(hp))
 	var z := game.zone()
 	if game.monster_is_boss():
-		var left := game.boss_time_left()
+		var left_s := game.boss_time_left()
 		timer_bar.visible = true
-		timer_bar.value = left / game.boss_time_total()
-		sub_label.text = "Zone %d  ·  %.1f seconds" % [z, left]
+		timer_bar.value = left_s / game.boss_time_total()
+		progress_label.text = "%.1f seconds left" % left_s
 	else:
 		timer_bar.visible = false
 		if z == game.highest_zone():
-			sub_label.text = "Zone %d  ·  %d of %d defeated" % [z, game.kills(), game.kills_needed()]
+			progress_label.text = "%d of %d defeated" % [game.kills(), game.kills_needed()]
 		else:
-			sub_label.text = "Zone %d  ·  farming" % z
+			progress_label.text = "Farming"
 
 
 func _refresh_monster() -> void:
@@ -494,29 +578,20 @@ func _refresh_monster() -> void:
 	var pic := Pics.get_picture(game.monster_dex_number())
 	creature.set_creature(main, second, types.size() > 1, game.monster_stage(), game.monster_family(), game.monster_is_boss(), pic)
 	creature.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pic and pic.get_width() <= 160 else CanvasItem.TEXTURE_FILTER_LINEAR
-	name_label.text = game.monster_name()
+	scenery.set_tint(main)
+	place_label.text = "%s  ·  Zone %d" % [PLACES[types[0]], game.zone()]
+	name_label.text = "%s, Zone %d" % [game.monster_name(), game.zone()]
 	for c in chips.get_children():
 		c.queue_free()
 	for t in types:
 		var chip := PanelContainer.new()
-		var sb := _box(game.type_colour(t), 12)
-		sb.content_margin_top = 2
-		sb.content_margin_bottom = 2
+		var sb := _box(game.type_colour(t), 10, game.type_colour(t).darkened(0.4), 2)
+		sb.content_margin_top = 1
+		sb.content_margin_bottom = 1
 		chip.add_theme_stylebox_override("panel", sb)
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		chip.add_child(_label(game.type_name(t), 18, Color.WHITE))
+		chip.add_child(_label(game.type_name(t), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3))
 		chips.add_child(chip)
-	# Scenery follows the creature's main type.
-	var g := Gradient.new()
-	g.set_color(0, main.lerp(Color.WHITE, 0.82))
-	g.set_color(1, main.lerp(Color.WHITE, 0.55))
-	var gt := GradientTexture2D.new()
-	gt.gradient = g
-	gt.fill_from = Vector2(0, 0)
-	gt.fill_to = Vector2(0, 1)
-	sky.texture = gt
-	var gb := _box(main.lerp(Color("#3d6b35"), 0.45), 400)
-	ground.add_theme_stylebox_override("panel", gb)
 	_refresh_rows()
 
 
@@ -525,48 +600,46 @@ func _refresh_strip() -> void:
 		c.queue_free()
 	var z := game.zone()
 	var hz := game.highest_zone()
-	var first := maxi(1, z - 3)
+	var first := maxi(1, z - 2)
 	var prev := Button.new()
-	prev.text = "‹"
-	prev.custom_minimum_size = Vector2(44, 64)
+	prev.text = "◀"
+	prev.custom_minimum_size = Vector2(48, 58)
 	prev.disabled = z <= 1
+	_style_button(prev, Color("#e8a317"), Color("#7a4d0a"))
 	prev.pressed.connect(func() -> void: _on_zone(z - 1))
 	strip.add_child(prev)
-	for n in range(first, first + 7):
+	for n in range(first, first + 5):
 		var b := Button.new()
 		b.text = ("★" if game.is_boss_zone(n) else "") + str(n)
-		b.custom_minimum_size = Vector2(72, 64)
+		b.custom_minimum_size = Vector2(70, 58)
 		b.add_theme_font_size_override("font_size", 20)
-		var col := game.type_colour(game.zone_main_type(n)).lerp(Color.WHITE, 0.35)
+		var col := game.type_colour(game.zone_main_type(n)).darkened(0.25)
 		if n == z:
-			b.add_theme_stylebox_override("normal", _box(Color.WHITE, 14, INK, 3))
-			b.add_theme_stylebox_override("hover", _box(Color.WHITE, 14, INK, 3))
+			_style_button(b, col.lightened(0.25), GOLD)
+			b.add_theme_stylebox_override("normal", _box(col.lightened(0.25), 10, GOLD, 4))
 		elif n > hz:
 			b.disabled = true
-			b.add_theme_stylebox_override("disabled", _box(Color(col, 0.35), 14))
+			b.add_theme_stylebox_override("disabled", _box(Color(col.darkened(0.5), 0.8), 10, Color("#3a2a1a"), 2))
 		else:
-			b.add_theme_stylebox_override("normal", _box(col, 14))
-			b.add_theme_stylebox_override("hover", _box(col.lightened(0.1), 14))
+			_style_button(b, col, col.darkened(0.45))
 		b.pressed.connect(func() -> void: _on_zone(n))
 		strip.add_child(b)
 	var next := Button.new()
-	next.text = "›"
-	next.custom_minimum_size = Vector2(44, 64)
+	next.text = "▶"
+	next.custom_minimum_size = Vector2(48, 58)
 	next.disabled = z >= hz
+	_style_button(next, Color("#e8a317"), Color("#7a4d0a"))
 	next.pressed.connect(func() -> void: _on_zone(z + 1))
 	strip.add_child(next)
 	_refresh_auto()
 
 
 func _refresh_auto() -> void:
-	auto_button.set_pressed_no_signal(game.auto_advance())
 	var on := game.auto_advance()
-	auto_button.add_theme_stylebox_override("normal", _box(Color("#2fb36a") if on else Color("#ece6fb"), 14))
-	auto_button.add_theme_stylebox_override("pressed", _box(Color("#2fb36a"), 14))
-	auto_button.add_theme_stylebox_override("hover", _box(Color("#36c476") if on else Color("#e2d9fa"), 14))
-	auto_button.add_theme_color_override("font_color", Color.WHITE if on else INK)
-	auto_button.add_theme_color_override("font_pressed_color", Color.WHITE)
-	auto_button.add_theme_color_override("font_hover_color", Color.WHITE if on else INK)
+	auto_button.set_pressed_no_signal(on)
+	var col := GREEN if on else Color("#8a5a2b")
+	for s in ["normal", "pressed", "hover"]:
+		auto_button.add_theme_stylebox_override(s, _box(col if s != "hover" else col.lightened(0.1), 12, col.darkened(0.45), 3))
 	auto_button.text = "Auto on" if on else "Auto off"
 
 
@@ -575,8 +648,7 @@ func _refresh_rows() -> void:
 		return
 	for i in qty_buttons.size():
 		var sel := i == qty_index
-		qty_buttons[i].add_theme_stylebox_override("normal", _box(INK if sel else Color("#ece6fb"), 14))
-		qty_buttons[i].add_theme_color_override("font_color", Color.WHITE if sel else INK)
+		_style_button(qty_buttons[i], Color("#c07a2c") if sel else Color("#6b4a2b"), Color("#3a2410"))
 	var q: int = QTYS[qty_index]
 	var gold := game.gold()
 	for i in rows.size():
@@ -585,26 +657,25 @@ func _refresh_rows() -> void:
 		var lvl := game.type_level(i)
 		var card: PanelContainer = r["card"]
 		var buy: Button = r["buy"]
-		card.modulate.a = 1.0 if open else 0.55
+		card.modulate = Color(1, 1, 1, 1.0) if open else Color(0.75, 0.7, 0.65, 0.8)
 		if not open:
-			r["tag"].text = ""
+			r["level"].text = ""
 			r["detail"].text = "Unlocks after zone %d" % game.type_unlock_zone(i)
-			buy.text = "Locked"
+			buy.text = "LOCKED"
 			buy.disabled = true
 			r["ups"].visible = false
 			continue
 		var eff := game.type_effectiveness(i)
-		r["tag"].text = "  " + _eff_text(eff)
-		r["tag"].add_theme_color_override("font_color", _eff_colour(eff))
+		r["level"].text = "Lvl %d" % lvl
 		if lvl == 0:
-			r["detail"].text = "Not trained yet  ·  +%s DPS a level" % game.format_number(game.type_next_level_gain(i))
+			r["detail"].text = "%s  ·  +%s DPS a level" % [_eff_text(eff), game.format_number(game.type_next_level_gain(i))]
 		else:
-			r["detail"].text = "Level %d  ·  %s DPS" % [lvl, game.format_number(game.type_dps(i) * eff)]
+			r["detail"].text = "%s  ·  %s DPS" % [_eff_text(eff), game.format_number(game.type_dps(i) * eff)]
+		r["detail"].add_theme_color_override("font_color", _eff_colour(eff))
 		var n := game.type_levels_for(i, q)
 		var price := game.type_price(i, q)
-		buy.text = "%s\n%s gold" % [("Train" if lvl == 0 else "Level up") + ("" if n == 1 else " x%d" % n), game.format_number(price)]
+		buy.text = "%s\n%s" % [("HIRE" if lvl == 0 else "LVL UP") + ("" if n == 1 else " x%d" % n), game.format_number(price)]
 		buy.disabled = price > gold
-		var any_shown := false
 		var ups: Array[Button] = r["up_buttons"]
 		for k in ups.size():
 			var u := ups[k]
@@ -612,49 +683,45 @@ func _refresh_rows() -> void:
 			var reached := lvl >= game.upgrade_level(k)
 			if owned:
 				u.text = "✓"
-				u.disabled = true
-				u.add_theme_stylebox_override("disabled", _box(game.type_colour(i).lerp(Color.WHITE, 0.55), 12))
+				u.disabled = false
+				_style_button(u, GREEN, GREEN.darkened(0.45))
 			elif reached:
 				u.text = game.format_number(game.upgrade_price(k))
 				u.disabled = not game.upgrade_affordable(i, k)
-				u.add_theme_stylebox_override("normal", _box(GOLD.lerp(Color.WHITE, 0.4), 12))
+				_style_button(u, game.type_colour(i), GOLD if not u.disabled else game.type_colour(i).darkened(0.4))
 			else:
-				u.text = "Lv %d" % game.upgrade_level(k)
+				u.text = str(game.upgrade_level(k))
 				u.disabled = true
-				u.remove_theme_stylebox_override("disabled")
-			any_shown = any_shown or lvl >= 1
-		r["ups"].visible = any_shown
+				u.add_theme_stylebox_override("disabled", _box(Color("#a08a6a"), 10, Color("#6b5a40"), 2))
+		r["ups"].visible = lvl >= 1
 
 
 func _eff_text(e: float) -> String:
 	if e >= 4.0:
-		return "super effective x4"
+		return "Super effective x4"
 	if e >= 2.0:
-		return "super effective x2"
+		return "Super effective x2"
 	if e <= 0.25:
-		return "barely works x0.25"
+		return "Barely works x0.25"
 	if e < 1.0:
-		return "not very effective x%s" % str(e)
-	return "normal damage"
+		return "Not very effective x%s" % str(e)
+	return "Normal damage"
 
 
 func _eff_colour(e: float) -> Color:
 	if e >= 2.0:
-		return Color("#1e9e57")
+		return Color("#1e7e3e")
 	if e < 1.0:
-		return Color("#c0392b")
+		return Color("#b3261e")
 	return SOFT_INK
 
 
 # ---------------------------------------------------------------- effects
 
 func _float_text(text: String, at: Vector2, col: Color, size_: int) -> void:
-	var l := _label(text, size_, col, HORIZONTAL_ALIGNMENT_CENTER)
-	l.add_theme_color_override("font_outline_color", Color(INK, 0.8))
-	l.add_theme_constant_override("outline_size", 6)
-	l.position = at - Vector2(60, 20)
-	l.size = Vector2(120, 40)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := _label(text, size_, col, HORIZONTAL_ALIGNMENT_CENTER, 6)
+	l.position = at - Vector2(80, 20)
+	l.size = Vector2(160, 40)
 	fx_layer.add_child(l)
 	var tw := create_tween().set_parallel()
 	tw.tween_property(l, "position:y", l.position.y - 90, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -678,7 +745,7 @@ func _spark(at: Vector2) -> void:
 
 
 func _coins(gold: float, big: bool) -> void:
-	var from := creature.position + creature.size * Vector2(0.5, 0.6)
+	var from := creature.position + creature.size * Vector2(0.5, 0.75)
 	var to := gold_label.global_position - fx_layer.global_position + Vector2(20, 20)
 	var n := 10 if big else 5
 	for i in n:
@@ -692,7 +759,7 @@ func _coins(gold: float, big: bool) -> void:
 		var tw := create_tween()
 		tw.tween_property(c, "position", hop, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_interval(0.1 + i * 0.03)
-		tw.tween_property(c, "position", to, 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(c, "position", to, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_callback(c.queue_free)
 	_float_text("+" + game.format_number(gold), from + Vector2(0, -40), GOLD, 28)
 
