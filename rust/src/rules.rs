@@ -44,7 +44,7 @@ pub const TRAINER_DAMAGE: f64 = 1.0;
 /// A hero's first level costs this many kills' worth of gold from the zone where it joins.
 pub const HERO_COST_KILLS: f64 = 5.0;
 /// A hero's damage per level is DAMAGE_SCALE * cost^DAMAGE_POWER. The power is below 1 so progress
-/// slows down over time. Tuned with `cargo run --release --example pace`.
+/// slows down over time. Tuned with the bot: `cargo run --release --example bot`.
 pub const DAMAGE_SCALE: f64 = 0.6;
 pub const DAMAGE_POWER: f64 = 0.8;
 
@@ -507,15 +507,16 @@ impl Game {
         self.dps_against(data, sp)
     }
 
+    /// Damage per second against creature `sp`.
     /// Rounded to a whole number, so the DPS label, the damage number and the HP drop always agree.
-    fn dps_against(&self, data: &Data, sp: usize) -> f64 {
-        let heroes: f64 = self.heroes.iter().map(|h| self.own_dps(data, h) * data.hero_effectiveness(h.number, sp)).sum();
-        (BASE_DPS + heroes * self.all_mult(data)).round()
+    pub fn dps_against(&self, data: &Data, sp: usize) -> f64 {
+        self.exact_dps_against(data, sp).round()
     }
 
-    /// Whether your damage is enough to beat the Big creature at `zone` in time (used by the pacing bots).
-    pub fn can_beat_boss_at(&self, data: &Data, zone: u32) -> bool {
-        self.dps_against(data, data.dex_of(zone)) * (BOSS_TIME / HIT_EVERY) >= (hp_base(zone) * 10.0).ceil()
+    /// The same before rounding, to compare small improvements.
+    pub fn exact_dps_against(&self, data: &Data, sp: usize) -> f64 {
+        let heroes: f64 = self.heroes.iter().map(|h| self.own_dps(data, h) * data.hero_effectiveness(h.number, sp)).sum();
+        BASE_DPS + heroes * self.all_mult(data)
     }
 
     // ----- fighting -----
@@ -620,6 +621,25 @@ impl Game {
         }
     }
 
+    /// Seconds until the next thing happens (a hit, a spawn, a timer or skill running out).
+    /// Stepping by exactly this much plays the game correctly and very fast; the bot uses it.
+    pub fn next_moment(&self) -> f64 {
+        let Some(m) = &self.monster else { return 0.0 };
+        if m.dead > 0.0 {
+            return m.dead;
+        }
+        let mut t = m.next_hit;
+        if m.boss {
+            t = t.min(m.timer);
+        }
+        for s in &self.skills {
+            if s.on > 0.0 {
+                t = t.min(s.on);
+            }
+        }
+        t.max(0.0)
+    }
+
     pub fn go_zone(&mut self, data: &Data, z: u32, ev: &mut Vec<Event>) {
         let z = z.clamp(1, self.highest);
         if z != self.zone {
@@ -628,13 +648,18 @@ impl Game {
         }
     }
 
+    /// Gold and seconds per kill when farming normal monsters in `zone` with your current damage.
+    pub fn farm(&self, data: &Data, zone: u32) -> (f64, f64) {
+        let hp = hp_base(zone).ceil();
+        let dps = self.dps_against(data, data.dex_of(zone));
+        let gold = ((hp / GOLD_DIV).ceil().max(1.0) * self.gold_mult(data)).round();
+        (gold, FIRST_HIT + ((hp / dps).ceil() - 1.0) * HIT_EVERY + DEATH_TIME)
+    }
+
     /// Gold earned while away: current DPS against normal monsters in this zone, capped at 24 hours.
     pub fn offline_gold(&self, data: &Data, seconds: f64) -> f64 {
         let s = seconds.clamp(0.0, 24.0 * 3600.0);
-        let hp = hp_base(self.zone).ceil();
-        let dps = self.dps_against(data, data.dex_of(self.zone));
-        let kill_time = FIRST_HIT + ((hp / dps).ceil() - 1.0) * HIT_EVERY + DEATH_TIME;
-        let gold = ((hp / GOLD_DIV).ceil().max(1.0) * self.gold_mult(data)).round();
+        let (gold, kill_time) = self.farm(data, self.zone);
         (s / kill_time).floor() * gold
     }
 

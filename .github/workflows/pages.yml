@@ -24,6 +24,23 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  rules:
+    name: Tests and the bot
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Test the rules
+        working-directory: rust
+        run: cargo test --release
+      - name: Let the bot play the game (stops here if it finds a problem)
+        working-directory: rust
+        run: |
+          set -o pipefail
+          cargo run --release --example bot | tee -a "$GITHUB_STEP_SUMMARY"
+
   build:
     name: Build web version
     runs-on: ubuntu-latest
@@ -105,7 +122,8 @@ jobs:
 
   deploy:
     name: Publish to GitHub Pages
-    needs: build
+    # A game that fails its tests or breaks the bot is never published.
+    needs: [rules, build]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

@@ -1,6 +1,7 @@
 //! Godot side of the Rust code: a `IncrementalGame` node that the Godot scenes talk to.
 //! The rules live in `rules.rs`; this file only translates between them and Godot.
 
+pub mod bot;
 pub mod rules;
 
 use godot::prelude::*;

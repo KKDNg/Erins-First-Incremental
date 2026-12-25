@@ -85,5 +85,6 @@ Without it the game still runs, with drawn placeholders and letters in place of 
 ## Tests
 
     cd rust && cargo test --release          # rules
-    cd rust && cargo run --release --example pace   # how fast a bot reaches zones
+    cd rust && cargo run --release --example bot             # the bot plays the game and reports problems and times (under a minute)
+    cd rust && cargo run --release --example bot -- --save   # the same, and saves the report as the one to compare with next time
     cd godot && godot --path . --resolution 720x1280 --script res://tests/screenshots.gd -- /tmp   # screenshots
