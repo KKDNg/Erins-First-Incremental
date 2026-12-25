@@ -7,3 +7,4 @@ pics/*
 !pics/README.md
 types/*
 !types/README.md
+other/

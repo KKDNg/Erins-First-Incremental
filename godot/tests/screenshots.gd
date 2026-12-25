@@ -27,6 +27,14 @@ func _shot(name: String) -> void:
 	print("saved ", name)
 
 
+func _jump(g: Node, zone: int) -> void:
+	var d := JSON.parse_string(g.save_json()) as Dictionary
+	d["zone"] = zone
+	d["highest"] = maxi(zone, int(d["highest"]))
+	d["monster"] = null
+	g.load_json(JSON.stringify(d))
+
+
 func _run() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -48,52 +56,65 @@ func _run() -> void:
 	await _shot("02_fighting")
 
 	var g = main.game
-	g.add_gold(5000)
-	g.buy(0, 20)
-	await _frames(5)
-	await _shot("03_bought")
-
-	# Jump ahead: a Big creature with several types open
-	g.add_gold(1e9)
-	for i in 3:
-		g.buy(i, 30)
-	g.buy_upgrade(0, 0)
-	g.buy_upgrade(0, 1)
-	var data := JSON.parse_string(g.save_json()) as Dictionary
-	data["highest"] = 40
-	data["zone"] = 40
-	data["monster"] = null
-	g.load_json(JSON.stringify(data))
-	await _frames(5)
-	main._refresh_strip()
-	main._refresh_rows()
-	await _frames(20)
-	await _shot("04_big_creature")
-
-	# The zone strip must follow auto advance: beat zone 40 and check it moves on to 41.
-	g.add_gold(1e13)
-	for i in 4:
-		g.buy(i, 0)
-	for i in 600:
+	# Beat Big Bulbasaur, Ivysaur, Venusaur and Charmander for real, one after another.
+	for z in [10, 20, 30, 40]:
+		g.add_gold(1e12)
+		g.buy(0, 0)
+		_jump(g, z)
+		for i in 400:
+			await process_frame
+			if g.highest_zone() > z:
+				break
+		await _frames(3)
+		var names := []
+		for i in g.hero_order():
+			names.append(g.name_of(g.hero_number(i)))
+		print("beat zone ", z, ": heroes ", names, " | message: ", main.toast_label.text.replace("\n", " / "))
+		if z == 10:
+			await _frames(20)
+			await _shot("03_joined")
+	# The zone strip must follow auto advance.
+	for i in 200:
 		await process_frame
 		if g.zone() > 40:
 			break
 	await _frames(2)
 	print("zone ", g.zone(), " strip drawn for ", main._strip_zone, " -> ", "OK" if g.zone() == main._strip_zone and g.zone() > 40 else "MISMATCH")
-	await _shot("05_after_boss")
 
-	# A save from before the shared price must come back with its gold and a message.
-	var old := JSON.parse_string(g.save_json()) as Dictionary
-	old["version"] = 1
-	old["levels"] = [320, 310, 300, 290, 280, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-	old["gold"] = 1000
+	# Level the heroes, then press skills: Grass is unlocked, Water is not.
+	g.add_gold(1e13)
+	for i in g.hero_count():
+		g.buy(i, 25)
+		g.buy_upgrade(i, 0)
+	await _frames(3)
+	var dps_before: float = g.dps()
+	main._on_skill(4)
+	print("Grass skill: DPS ", g.format_number(dps_before), " -> ", g.format_number(g.dps()), " | ", main.toast_label.text)
+	main._on_skill(2)
+	print("Water skill: ", main.toast_label.text)
+	main._on_skill(1)
+	g.pass_skill_time(40)
+	main._on_skill(1)
+	print("Fire again: ", main.toast_label.text)
+	main._on_skill(7)
+	await _frames(40)
+	await _shot("04_heroes")
+	_jump(g, 40)
+	await _frames(20)
+	await _shot("05_big")
+
+	# A save from when types were the heroes must come back with heroes, gold and a message.
+	var old := {"version": 1, "zone": 48, "highest": 49, "kills": 3, "gold": 1000.0, "auto_advance": true, "monster": null,
+		"levels": [320, 310, 300, 290, 280, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "upgrades": [3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+		"stats": {"taps": 0, "kills": 1, "bosses": 4, "gold_earned": 5.0, "seconds": 9.0}}
 	var f := FileAccess.open("user://save.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify({"game": JSON.stringify(old), "saved_at": Time.get_unix_time_from_system()}))
 	f.close()
 	main._load()
+	main._rebuild_rows()
 	await _frames(20)
-	print("old save: total level ", g.total_level(), ", gold ", g.format_number(g.gold()), ", Max buys ", g.levels_for(0), ", message shown ", main.toast_panel.visible)
-	await _shot("06_refund")
+	print("old save: ", g.hero_count(), " heroes, gold ", g.format_number(g.gold()), ", zone ", g.zone(), ", message shown ", main.toast_panel.visible)
+	await _shot("06_old_save")
 
 	print("errors check done")
 	quit()
