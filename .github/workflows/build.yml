@@ -83,6 +83,11 @@ jobs:
           EOF
           keytool -genkeypair -v -keystore ~/debug.keystore -storepass android -alias androiddebugkey \
             -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Copy pictures from images/ into the game
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 tools/sync_images.py
+
       - name: Smoke test (game starts, no script errors)
         working-directory: godot
         run: |

@@ -75,7 +75,12 @@ A free Apple ID lets the app run on your phone for 7 days before it needs reinst
 
 ## Your own creature pictures
 
-Put pictures in `godot/pics/`, named by Pokédex number (`1.png`, `001.png`, `25-name.png`). They are packed into the app when you export. Numbers without a picture use the drawn placeholder.
+All pictures live in `images/` (see `images/README.md`). `tools/sync_images.py` shrinks them and copies them into `godot/pics` and `godot/types`, which are not in git. GitHub does this on every build. On your own computer, run it before opening the project and after changing a picture:
+
+    pip install pillow
+    python3 tools/sync_images.py
+
+Without it the game still runs, with drawn placeholders and letters in place of the pictures.
 
 ## Tests
 

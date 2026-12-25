@@ -75,6 +75,11 @@ jobs:
           curl -sL -o t.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
           unzip -q t.tpz && mv templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/ && rm -r t.tpz templates
 
+      - name: Copy pictures from images/ into the game
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 tools/sync_images.py
+
       - name: Smoke test (game starts, no script errors)
         working-directory: godot
         run: |

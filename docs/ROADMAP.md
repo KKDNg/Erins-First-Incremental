@@ -14,7 +14,7 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] 1,025 creatures in Pokédex order, one per 10 zones, Big creature with a 30-second timer
 - [x] Auto advance, zone strip, step back and auto off when a Big creature wins
 - [x] Saves on the phone, gold while away (24 h cap)
-- [x] Placeholder creatures drawn by type and family; the owner's own pictures from `godot/pics/`
+- [x] Placeholder creatures drawn by type and family; the owner's own pictures from `images/`
 - [x] GitHub Actions: tests, Android debug APK, iOS Rust library
 
 ## Next: port the rest of the web version

@@ -33,7 +33,19 @@ func _run() -> void:
 	await _frames(10)
 	await _shot("01_start")
 
-	await _frames(150)
+	# The damage numbers must match the DPS label.
+	main.game.add_gold(5)
+	main.game.buy(0, 1)
+	for i in 400:
+		await process_frame
+		if main._hit_timer == 0.0 and main.fx_layer.get_child_count() > 0:
+			var texts := []
+			for c in main.fx_layer.get_children():
+				if c is Label:
+					texts.append(c.text)
+			if texts.size() > 0:
+				print("damage number ", texts[-1], " / label ", main.dps_label.text)
+				break
 	await _shot("02_fighting")
 
 	var g = main.game
