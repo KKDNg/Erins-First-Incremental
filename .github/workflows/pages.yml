@@ -47,12 +47,14 @@ jobs:
       - name: Build Rust library (web and Linux)
         working-directory: rust
         run: |
-          cargo +nightly build -Zbuild-std --release --target wasm32-unknown-emscripten
+          cargo +nightly build -Zbuild-std=std,panic_abort --release --target wasm32-unknown-emscripten
           cargo build --release
           mkdir -p ../godot/bin
           cp target/wasm32-unknown-emscripten/release/thumplings.wasm ../godot/bin/thumplings.web.wasm
           cp target/release/libthumplings.so ../godot/bin/libthumplings.linux.x86_64.so
           ls -la ../godot/bin
+          # Godot's web player has no WebAssembly exception support: fail early if the library needs it.
+          if strings ../godot/bin/thumplings.web.wasm | grep -q "__cpp_exception"; then echo "wasm imports __cpp_exception"; exit 1; fi
 
       - name: Cache Godot and export templates
         id: godot-cache

@@ -1,10 +1,12 @@
-# Only used for the web build: cargo +nightly build -Zbuild-std --release --target wasm32-unknown-emscripten
+# Only used for the web build: cargo +nightly build -Zbuild-std=std,panic_abort --release --target wasm32-unknown-emscripten
 # Settings from the godot-rust book (web export, no threads).
 [target.wasm32-unknown-emscripten]
 rustflags = [
     "-C", "link-args=-g -sSIDE_MODULE=2",
     "-Zlink-native-libraries=no",
     "-Cllvm-args=-enable-emscripten-cxx-exceptions=0",
-    # Godot's web player is built without WebAssembly exceptions; newer Rust nightlies turn them on by default.
-    "-Zemscripten-wasm-eh=false",
+    # Godot's web player is built without WebAssembly exceptions, so the web build must not use them:
+    # panics abort instead of unwinding (std is rebuilt that way with -Zbuild-std=std,panic_abort).
+    "-Cpanic=abort",
+    "-Ctarget-feature=-exception-handling",
 ]
