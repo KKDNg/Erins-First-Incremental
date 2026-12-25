@@ -97,14 +97,14 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -p ../export
-          ~/godot/godot --headless --path . --export-debug "Android" ../export/erins_first_incremental.apk 2>&1 | tail -20
+          ~/godot/godot --headless --path . --export-debug "Android" ../export/erins-first-incremental.apk 2>&1 | tail -20
           ls -la ../export
-          test -s ../export/erins_first_incremental.apk
-          unzip -l ../export/erins_first_incremental.apk | grep "lib/arm64-v8a/liberins_first_incremental"
+          test -s ../export/erins-first-incremental.apk
+          unzip -l ../export/erins-first-incremental.apk | grep "lib/arm64-v8a/liberins_first_incremental"
       - uses: actions/upload-artifact@v4
         with:
           name: erins-first-incremental-android-apk
-          path: export/erins_first_incremental.apk
+          path: export/erins-first-incremental.apk
           retention-days: 30
 
   ios-library:

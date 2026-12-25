@@ -2,7 +2,7 @@
 
 A Clicker Heroes style incremental game built with **Godot 4.7** and **Rust**.
 
-**Play it: https://kkdng.github.io/erins_first_incremental/** (works on computers and phones)
+**Play it: https://kkdng.github.io/Erins-First-Incremental/** (works on computers and phones)
 
 1,025 creatures arrive in Pokédex order, one per 10 zones, with a Big timed version on every 10th zone. The 15 types are your "heroes": level the ones that are super effective against the creature in front of you.
 

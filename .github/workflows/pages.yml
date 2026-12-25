@@ -1,7 +1,7 @@
 name: Website
 
 # Builds the Godot + Rust game for the web and publishes it to GitHub Pages:
-# https://kkdng.github.io/erins_first_incremental/
+# https://kkdng.github.io/Erins-First-Incremental/
 
 on:
   push:

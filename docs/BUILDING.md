@@ -9,7 +9,7 @@ Godot finds the Rust library through `godot/erins_first_incremental.gdextension`
 
 ## The website (GitHub Pages)
 
-Every push to `main` runs `.github/workflows/pages.yml`, which publishes https://kkdng.github.io/erins_first_incremental/:
+Every push to `main` runs `.github/workflows/pages.yml`, which publishes https://kkdng.github.io/Erins-First-Incremental/:
 
 1. Builds the Rust rules for the web (`wasm32-unknown-emscripten`, Rust nightly, Emscripten 4.0.11 to match Godot 4.7.1).
 2. Checks the game starts without script errors.
@@ -24,7 +24,7 @@ Web build gotchas, already handled in `rust/.cargo/config.toml` and `rust/Cargo.
 
 `.github/workflows/build.yml` runs the Rust tests on every push. Its phone jobs run only when started by hand (Actions → Build → Run workflow):
 
-1. **Android APK (debug)**: builds the Rust library for Android, checks the game starts, and exports `erins_first_incremental.apk`.
+1. **Android APK (debug)**: builds the Rust library for Android, checks the game starts, and exports `erins-first-incremental.apk`.
 2. **iOS Rust library**: builds `liberins_first_incremental.ios.dylib` on a Mac runner.
 
 Download results from the repo's **Actions** tab → latest run → **Artifacts**. Install the APK on an Android phone by opening it there (allow installs from that source when asked). The debug APK is signed with a throwaway debug key, which is fine for your own phone.
