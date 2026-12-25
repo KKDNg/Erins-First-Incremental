@@ -16,6 +16,7 @@ Personal project, not for public release.
 - `data/`: creature list (real names), type chart, the original made-up names
 - `godot/types/`: type icons (15 in use, Dark/Steel/Fairy/Stellar kept for later)
 - `art/types/`: 512px PNG versions of the type icons
+- `images/`: drop new pictures here for Claude to add to the game (see `images/README.md`)
 - `docs/`: building, handover and roadmap
 - `web/`: the earlier single-file web version, kept as a reference for features still to port
 
