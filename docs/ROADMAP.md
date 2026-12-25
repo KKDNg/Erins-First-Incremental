@@ -38,3 +38,11 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 
 - [ ] Port the game data spreadsheet so creatures and rules can be edited without code
 - [ ] Achievements and a stats screen
+- [ ] Add Steel, Dark and Fairy as types 16 to 18, if wanted
+- [ ] Try it: keep 1 of 3 random perks after each restart
+- [ ] A share picture of your progress
+- [ ] A daily challenge that is the same for everyone
+
+## Left out on purpose
+
+Anything the owner has not asked for. Clans, mercenaries, relics and the second prestige layer from Clicker Heroes are not in.
