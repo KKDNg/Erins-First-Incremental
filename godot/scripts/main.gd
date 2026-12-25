@@ -273,7 +273,6 @@ func _build_left() -> void:
 
 
 func _build_row(parent: Control, i: int) -> Dictionary:
-	var colour := game.type_colour(i)
 	var card := PanelContainer.new()
 	var cb := _box(ROW, 10, ROW_EDGE, 2)
 	cb.content_margin_left = 6
@@ -318,17 +317,34 @@ func _build_row(parent: Control, i: int) -> Dictionary:
 		ups.add_child(u)
 		up_buttons.append(u)
 
-	var badge := Panel.new()
-	badge.custom_minimum_size = Vector2(72, 72)
+	var badge := _type_icon(i, 72)
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	badge.add_theme_stylebox_override("panel", _box(colour, 36, colour.darkened(0.4), 3))
 	h.add_child(badge)
-	var letter := _label(game.type_name(i).left(1), 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 4)
+
+	return {"card": card, "buy": buy, "level": level_l, "detail": detail, "ups": ups, "up_buttons": up_buttons}
+
+
+## The owner's icon for type `i` (godot/types/<name>.svg), or a coloured letter if it is missing.
+func _type_icon(i: int, px: int) -> Control:
+	var path := "res://types/%s.svg" % game.type_name(i).to_lower()
+	if ResourceLoader.exists(path):
+		var r := TextureRect.new()
+		r.texture = load(path)
+		r.custom_minimum_size = Vector2(px, px)
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return r
+	var colour := game.type_colour(i)
+	var badge := Panel.new()
+	badge.custom_minimum_size = Vector2(px, px)
+	badge.add_theme_stylebox_override("panel", _box(colour, px / 2, colour.darkened(0.4), 3))
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var letter := _label(game.type_name(i).left(1), int(px * 0.47), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 4)
 	letter.set_anchors_preset(Control.PRESET_FULL_RECT)
 	letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	badge.add_child(letter)
-
-	return {"card": card, "buy": buy, "level": level_l, "detail": detail, "ups": ups, "up_buttons": up_buttons}
+	return badge
 
 
 func _build_skills() -> void:
@@ -588,12 +604,18 @@ func _refresh_monster() -> void:
 		c.queue_free()
 	for t in types:
 		var chip := PanelContainer.new()
-		var sb := _box(game.type_colour(t), 10, game.type_colour(t).darkened(0.4), 2)
-		sb.content_margin_top = 1
-		sb.content_margin_bottom = 1
+		var sb := _box(game.type_colour(t), 14, game.type_colour(t).darkened(0.4), 2)
+		sb.content_margin_left = 3
+		sb.content_margin_top = 2
+		sb.content_margin_bottom = 2
 		chip.add_theme_stylebox_override("panel", sb)
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		chip.add_child(_label(game.type_name(t), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3))
+		var ch := HBoxContainer.new()
+		ch.add_theme_constant_override("separation", 5)
+		ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(ch)
+		ch.add_child(_type_icon(t, 24))
+		ch.add_child(_label(game.type_name(t), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3))
 		chips.add_child(chip)
 	_refresh_rows()
 

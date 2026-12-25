@@ -101,8 +101,8 @@ pub const TYPE_NAMES: [&str; TYPES] = [
     "Flying", "Psychic", "Bug", "Rock", "Ghost", "Dragon",
 ];
 pub const TYPE_COLOURS: [&str; TYPES] = [
-    "#9c958a", "#ef6a2c", "#2f8fe0", "#e9b710", "#43a047", "#3fb8cc", "#c0392b", "#9b4fc4",
-    "#b8913b", "#6f8ef0", "#e64883", "#7fa61a", "#9a8248", "#6c5b9e", "#5b48d6",
+    "#828282", "#e4613e", "#3099e1", "#dfbc28", "#439837", "#47c8c8", "#e49021", "#9354cb",
+    "#a4733c", "#74aad0", "#e96c8c", "#9f9f28", "#a9a481", "#6f4570", "#576fbc",
 ];
 
 /// One creature in Pokédex order.
@@ -554,7 +554,7 @@ mod tests {
     fn data_loads() {
         let d = data();
         assert_eq!(d.dex.len(), 1025);
-        assert_eq!(d.dex[0].name, "Snizkin");
+        assert_eq!(d.dex[0].name, "Bulbasaur");
         assert_eq!(d.dex[0].types, vec![4, 7]); // Grass / Poison
     }
 
@@ -572,7 +572,8 @@ mod tests {
         assert_eq!(d.dex_of(1), 0);
         assert_eq!(d.dex_of(10), 0);
         assert_eq!(d.dex_of(11), 1);
-        assert_eq!(d.display_name(10), "Big Snizkin");
+        assert_eq!(d.display_name(10), "Big Bulbasaur");
+        assert_eq!(d.dex[24].name, "Pikachu");
         assert_eq!(d.lap_of(10251), 1);
         assert!(d.display_name(10251).starts_with("Elder "));
     }

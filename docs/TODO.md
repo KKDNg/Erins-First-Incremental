@@ -4,10 +4,12 @@ Last updated: 2026-12-25. Claude shows this list at the end of each finished tas
 
 ## Done
 - [x] Owner's creature images: all 1,025 in the game and on the website (2026-12-25)
+- [x] Real Pokémon names for all creatures (2026-12-25)
+- [x] Owner's type icons on the type rows and creature chips (2026-12-25)
+- [x] Deleted the leftover packing file from Downloads\Monsters
 
-## Now
-- [ ] Decide: switch creature names to the real Pokémon names, now that the pictures are official art?
-- [ ] Owner: delete `thumplings-pics.tar` from Downloads\Monsters (a packing file Claude made; Claude cannot delete files there)
+## Later (owner's ideas)
+- [ ] Dark, Steel, Fairy (and Stellar) as extra types unlocked through prestige or transcendence (icons already in godot/types)
 
 ## Later (owner asked to be reminded)
 - [ ] Ascension: souls from primal Big creatures and levels, +10% damage per soul (progress stalls around zone 108 without it)
