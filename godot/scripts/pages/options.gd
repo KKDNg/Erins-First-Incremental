@@ -160,7 +160,7 @@ func _web_window(title: String, text: String, asks: bool) -> void:
 		box.style.cssText = 'background:#fbe7b8;border:4px solid #d9a441;border-radius:14px;padding:18px;width:min(560px,90vw);box-sizing:border-box;color:#3b2410';
 		var p = document.createElement('p'); p.textContent = title; p.style.cssText = 'margin:0 0 10px;font-size:17px';
 		var area = document.createElement('textarea'); area.value = text; area.id = 'erin-code'; area.readOnly = !asks;
-		area.style.cssText = 'width:100%;height:170px;box-sizing:border-box;font:13px monospace;border-radius:8px;border:2px solid #c8922e;padding:8px;user-select:text;-webkit-user-select:text';
+		area.style.cssText = 'width:100%%;height:170px;box-sizing:border-box;font:13px monospace;border-radius:8px;border:2px solid #c8922e;padding:8px;user-select:text;-webkit-user-select:text';
 		var row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:10px';
 		function button(name, colour, act) {
 			var b = document.createElement('button'); b.textContent = name; b.id = 'erin-' + name.toLowerCase().replace(/ /g, '-');
