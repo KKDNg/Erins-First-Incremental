@@ -683,6 +683,9 @@ pub struct Hero {
     pub mega: bool,
     #[serde(skip)]
     pub away: bool,
+    /// Eggs its family hatched from.
+    #[serde(skip)]
+    pub eggs: u32,
     /// Has had Pokérus.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub virus: bool,
@@ -713,6 +716,7 @@ impl Hero {
             party_boost: 1.0,
             mega: false,
             away: false,
+            eggs: 0,
             virus: false,
             ability: None,
             first_cost: 0.0,
@@ -778,6 +782,7 @@ impl Hero {
     pub fn raw_at(&self, level: u32) -> f64 {
         self.damage * level as f64 * level_mult(level) * self.mult * (1.0 + SHINY_BOOST * self.shiny as f64) 
             * self.party_boost
+            * (1.0 + EGG_BOOST * self.eggs as f64)
             * if self.mega { MEGA_BOOST } else { 1.0 }
             * if self.virus { VIRUS_BOOST } else { 1.0 }
             * if self.away { 0.0 } else { 1.0 }
@@ -855,6 +860,13 @@ pub struct Stats {
     pub gifts: u32,
     #[serde(default)]
     pub jobs: u32,
+    /// Who's That Pokémon: right and wrong answers, and right ones in a row.
+    #[serde(default)]
+    pub answers: u32,
+    #[serde(default)]
+    pub wrong: u32,
+    #[serde(default)]
+    pub streak: u32,
 }
 
 /// What happened during a tick, for the screens to animate.
@@ -872,6 +884,8 @@ pub enum Event {
     /// The Big creature just beaten carried this many Battle Points. They wait for the next ascension.
     PointsFound(f64),
     GiftArrived,
+    /// Who's That Pokémon is ready.
+    QuizNear,
     GiftOpened(Gift),
     /// The monsters on this job are back.
     JobDone(usize),
@@ -1007,6 +1021,15 @@ pub struct Game {
     pub medals: Vec<u32>,
     #[serde(default)]
     pub hall: Vec<Fame>,
+    /// Families that hatched from Eggs, one entry for each Egg.
+    #[serde(default)]
+    pub eggs: Vec<u32>,
+    /// Seconds until the next Who's That Pokémon; 0 while one waits.
+    #[serde(default = "first_quiz")]
+    pub quiz_wait: f64,
+    /// Seconds since you came to the Big creature that stands in the way now.
+    #[serde(default)]
+    pub stuck: f64,
     /// Highest zone ever reached, in all ascensions.
     #[serde(default)]
     pub best_ever: u32,
@@ -1052,6 +1075,10 @@ fn first_random() -> u32 {
     0x9e37_79b9
 }
 
+fn first_quiz() -> f64 {
+    QUIZ_WAIT / 2.0
+}
+
 fn first_gift() -> f64 {
     GIFT_WAIT
 }
@@ -1072,6 +1099,7 @@ impl Default for Game {
             party_boost: 1.0,
             mega: false,
             away: false,
+            eggs: 0,
             virus: false,
             ability: None,
             first_cost: TRAINER_COST,
@@ -1114,6 +1142,9 @@ impl Default for Game {
             partner: None,
             medals: vec![],
             hall: vec![],
+            eggs: vec![],
+            quiz_wait: first_quiz(),
+            stuck: 0.0,
             best_ever: 1,
             virus_left: 0.0,
             tower: 0,
@@ -1228,6 +1259,7 @@ impl Game {
             None => {
                 let mut h = Hero::new(data, number);
                 h.shiny = self.times_shiny(c.family);
+                h.eggs = self.eggs_of(c.family);
                 self.heroes.push(h);
                 ev.push(Event::HeroJoined(number));
             }
@@ -1323,6 +1355,8 @@ impl Game {
             tower: old.tower,
             medals: old.medals,
             hall: old.hall,
+            eggs: old.eggs,
+            quiz_wait: old.quiz_wait,
             weather: old.weather,
             weather_left: old.weather_left,
             gifts: old.gifts,
@@ -1406,7 +1440,8 @@ impl Game {
 
     /// Full HP of a zone's creature.
     pub fn zone_hp(&self, data: &Data, zone: u32) -> f64 {
-        (data.hp_base(zone) * if is_boss(zone) { data.boss_hp(zone) * self.big_mult() } else { 1.0 }).ceil()
+        let tired = if zone == self.highest { self.tired() } else { 0.0 };
+        (data.hp_base(zone) * if is_boss(zone) { data.boss_hp(zone) * self.big_mult() * (1.0 - tired) } else { 1.0 }).ceil()
     }
 
     pub fn team_hp(&self, data: &Data, r: usize, who: usize) -> Vec<f64> {
@@ -2054,6 +2089,7 @@ impl Game {
         self.highest += 1;
         self.best_ever = self.best_ever.max(self.highest);
         self.kills = 0;
+        self.stuck = 0.0;
         ev.push(Event::ZoneOpened(self.highest));
         let r = data.region_of(self.highest);
         if r > data.region_of(self.highest - 1) {
@@ -2312,6 +2348,7 @@ impl Game {
         g.show_party();
         g.plate = g.plate.min(TYPES - 1);
         for h in &mut g.heroes {
+            h.eggs = data.creature(h.number).map_or(0, |c| g.eggs.iter().filter(|&&f| f == c.family).count() as u32);
             h.shiny = data.creature(h.number).map_or(0, |c| g.shinies.iter().filter(|&&f| f == c.family).count() as u32);
             h.known.retain(|&m| (m as usize) < data.moves.len());
             h.refresh(data);

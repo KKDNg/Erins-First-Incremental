@@ -139,7 +139,7 @@ func show_medals() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_theme_constant_override("v_separation", 4)
 	v.add_child(grid)
 	for k in game.medal_kinds():
 		var d := game.medal(k)
@@ -155,7 +155,7 @@ func show_medals() -> void:
 		h.add_child(medal)
 		var t := VBoxContainer.new()
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t.add_theme_constant_override("separation", -4)
+		t.add_theme_constant_override("separation", -5)
 		h.add_child(t)
 		t.add_child(m._label("%s %s" % [d["name"], LEVELS[have]], 17, m.INK))
 		var what: Label = m._label(d["what"], 12, m.SOFT_INK)

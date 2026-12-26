@@ -9,11 +9,15 @@
 //!   can in the games.
 //! - Mystery gifts: one every 5 to 10 minutes; at most three wait for you.
 //! - Poké Jobs: three on offer. Up to three monsters go away for some hours and bring back gold or Battle Points.
+//! - Eggs: some long jobs bring one instead. It hatches into the family of a creature you know, which does 25% more
+//!   damage for good.
+//! - Who's That Pokémon: every now and then a shadow to name. Right answers pay gold, more the longer the streak.
+//! - Tired Big ones: a Big creature you are stuck at loses 1% of its HP every hour, up to 60%, so no wall lasts for weeks.
 //! - Pokédex: every creature whose Big version you ever beat gives the whole team 1% more damage, for good.
 //! - Pokérus: one win in 21,845 (as in the games) gives a party member 50% more damage until you ascend.
 //! - Partner: a starter you choose for every journey. All monsters of its type do 50% more damage until you ascend.
 //! - Key items: every Champion gives one, for good, with something from the games of that region (`KEY_ITEMS`).
-//! - Medals: goals in thirteen kinds, for good; each adds 2% gold. Hall of Fame: who was in the party at every Champion.
+//! - Medals: goals in sixteen kinds, for good; each adds 2% gold. Hall of Fame: who was in the party at every Champion.
 //! - Battle Tower: from the first Champion on. Every floor is beaten once, for good, and pays Battle Points.
 
 use crate::rules::*;
@@ -119,6 +123,9 @@ pub struct Job {
     pub length: usize,
     /// Pays Battle Points instead of gold.
     pub points: bool,
+    /// Pays an Egg instead.
+    #[serde(default)]
+    pub egg: bool,
     /// Which name it has (the screens choose the words).
     pub name: u32,
     /// Who is on it (places in the list of heroes), and how much they are worth, from 0 to 1. Nobody: it is on offer.
@@ -127,6 +134,24 @@ pub struct Job {
     /// Seconds until they are back.
     pub left: f64,
 }
+
+/// One in this many long jobs (the last length) is at the Day Care and brings an Egg. What an Egg adds to its family's
+/// damage.
+pub const EGG_ODDS: u32 = 3;
+pub const EGG_BOOST: f64 = 0.25;
+
+/// Who's That Pokémon: seconds until the next one (up to twice as many), and seconds of gold for a right answer. Every
+/// right answer in a row adds QUIZ_STREAK of that, up to QUIZ_MOST times.
+pub const QUIZ_WAIT: f64 = 600.0;
+pub const QUIZ_GOLD: f64 = 120.0;
+pub const QUIZ_STREAK: f64 = 0.1;
+pub const QUIZ_MOST: u32 = 10;
+/// It starts once this many are registered: there have to be some to choose from.
+pub const QUIZ_FROM: u32 = 8;
+
+/// How much of its HP a Big creature loses per hour you are stuck at it, and the most it can lose.
+pub const TIRED: f64 = 0.01;
+pub const TIRED_MOST: f64 = 0.6;
 
 /// Every registered creature adds this to the whole team's damage. They add up.
 pub const DEX_BONUS: f64 = 0.01;
@@ -140,6 +165,8 @@ pub const VIRUS_SPREAD: f64 = 1.0 / 300.0;
 
 /// The Battle Tower counts as one more region with one trainer.
 pub const TOWER: usize = REGIONS;
+/// And a roaming legendary as one more, where the screens ask about battles.
+pub const ROAMER: usize = REGIONS + 1;
 /// The first floor is as hard as a gym in this zone, and each floor is this many zones further.
 pub const TOWER_ZONE: u32 = 1510;
 pub const TOWER_STEP: u32 = 40;
@@ -157,7 +184,7 @@ pub const KEY_ITEMS: [(&str, &str); REGIONS] = [
     ("Key Stone", "One Monster At A Time Can Mega Evolve"),
     ("Roaming Map", "Roaming Legendaries Come Twice As Often"),
     ("Weather Radar", "Weather Boosts Its Types By 100%"),
-    ("Poke Radar", "x2 Shiny Chance"),
+    ("Poké Radar", "x2 Shiny Chance"),
     ("Dream Mist", "Mystery Gifts Come Twice As Often"),
     ("Mega Ring", "Two Monsters At A Time Can Mega Evolve"),
     ("Z-Power Ring", "Type Skills Triple The Damage"),
@@ -170,7 +197,7 @@ pub const DYNAMAX: f64 = 3.0;
 pub const TERA_PARTY: f64 = 5.0;
 
 /// Medals: what they are for, and the goals.
-pub const MEDALS: [(&str, &str, &[f64]); 13] = [
+pub const MEDALS: [(&str, &str, &[f64]); 16] = [
     ("Explorer", "Best Zone", &[100.0, 500.0, 1510.0, 2510.0, 3860.0, 4930.0, 6490.0, 7210.0, 8090.0, 9050.0, 10250.0]),
     ("Fighter", "Wins", &[1e3, 1e4, 1e5, 1e6, 1e8, 1e10, 1e12]),
     ("Collector", "Badges, Ribbons And Trophies", &[1.0, 8.0, 13.0, 26.0, 52.0, 78.0, 117.0]),
@@ -184,6 +211,9 @@ pub const MEDALS: [(&str, &str, &[f64]); 13] = [
     ("Banker", "Gold Earned", &[1e6, 1e20, 1e50, 1e100, 1e150, 1e200, 1e250]),
     ("Old Hand", "Hours Played", &[1.0, 10.0, 100.0, 1000.0, 5000.0]),
     ("Team Player", "Monsters On Your Team", &[10.0, 50.0, 100.0, 250.0, 500.0]),
+    ("Breeder", "Eggs Hatched", &[1.0, 10.0, 50.0, 200.0]),
+    ("Professor", "Shadows Named", &[1.0, 10.0, 50.0, 250.0, 1000.0]),
+    ("Genius", "Shadows Named In A Row", &[3.0, 10.0, 25.0]),
 ];
 pub const MEDAL_GOLD: f64 = 0.02;
 
@@ -279,6 +309,16 @@ impl Game {
                 }
             }
         }
+        if self.registered(data) >= QUIZ_FROM && self.quiz_wait > 0.0 {
+            self.quiz_wait -= dt;
+            if self.quiz_wait <= 1e-9 {
+                self.quiz_wait = 0.0;
+                ev.push(Event::QuizNear);
+            }
+        }
+        if is_boss(self.highest) && self.kills == 0 {
+            self.stuck += dt;
+        }
         self.offer_jobs(data);
         for k in 0..self.jobs.len() {
             let j = &mut self.jobs[k];
@@ -310,6 +350,9 @@ impl Game {
         }
         for j in self.jobs.iter().filter(|j| !j.team.is_empty() && j.left > 0.0) {
             t = t.min(j.left);
+        }
+        if self.quiz_wait > 0.0 {
+            t = t.min(self.quiz_wait);
         }
         t
     }
@@ -432,8 +475,9 @@ impl Game {
         let types: Vec<usize> = self.heroes.iter().filter_map(|h| data.creature(h.number)).flat_map(|c| c.types.iter().copied()).collect();
         let wants = if types.is_empty() { 0 } else { types[self.random() as usize % types.len()] };
         let length = self.random() as usize % JOB_HOURS.len();
-        let points = self.highest > BP_ZONE as u32 && length > 0 && self.random() % 2 == 0;
-        Job { wants, length, points, name: self.random() % 1000, team: vec![], worth: 0.0, left: 0.0 }
+        let egg = length + 1 == JOB_HOURS.len() && self.random() % EGG_ODDS == 0;
+        let points = !egg && self.highest > BP_ZONE as u32 && length > 0 && self.random() % 2 == 0;
+        Job { wants, length, points, egg, name: self.random() % 1000, team: vec![], worth: 0.0, left: 0.0 }
     }
 
     /// Who would go: the ones with the right type first, and of those the ones you miss least. Nobody from the party.
@@ -477,24 +521,97 @@ impl Game {
         true
     }
 
-    /// They are back: take what they brought, and a new job takes its place. Returns the gold and the points.
-    pub fn finish_job(&mut self, data: &Data, k: usize) -> Option<(f64, f64)> {
+    /// An Egg hatches: a family with this type (if you know one) does more damage for good. Returns the creature: the
+    /// family's first form.
+    pub fn hatch(&mut self, data: &Data, type_: usize) -> u32 {
+        let known = self.registered(data).max(1);
+        let fits = |n: &u32| data.dex[*n as usize - 1].types.contains(&type_);
+        let mut all: Vec<u32> = (1..=known).filter(fits).collect();
+        if all.is_empty() {
+            all = (1..=known).collect();
+        }
+        let family = data.dex[all[self.random() as usize % all.len()] as usize - 1].family;
+        self.eggs.push(family);
+        for h in self.heroes.iter_mut().filter(|h| data.creature(h.number).is_some_and(|c| c.family == family)) {
+            h.eggs += 1;
+        }
+        // Its first form: the one that evolves from nobody
+        (1..=data.dex.len() as u32).find(|&n| data.dex[n as usize - 1].family == family && data.dex[n as usize - 1].evolves_from == 0).unwrap_or(all[0])
+    }
+
+    pub fn eggs_of(&self, family: u32) -> u32 {
+        self.eggs.iter().filter(|&&f| f == family).count() as u32
+    }
+
+    /// They are back: take what they brought, and a new job takes its place. Returns the gold, the points, and who
+    /// hatched (or 0).
+    pub fn finish_job(&mut self, data: &Data, k: usize) -> Option<(f64, f64, u32)> {
         let j = self.jobs.get(k).filter(|j| !j.team.is_empty() && j.left <= 0.0)?;
-        let (points, worth) = (j.points, j.worth);
+        let (points, worth, egg, wants) = (j.points, j.worth, j.egg, j.wants);
         self.stats.jobs += 1;
         let pay = self.job_pay(data, k, worth);
-        let got = if points {
-            (0.0, self.find_points(pay.max(1.0)))
+        let got = if egg {
+            (0.0, 0.0, self.hatch(data, wants))
+        } else if points {
+            (0.0, self.find_points(pay.max(1.0)), 0)
         } else {
             let gold = pay.max(1.0);
             self.gold += gold;
             self.stats.gold_earned += gold;
-            (gold, 0.0)
+            (gold, 0.0, 0)
         };
         let new = self.new_job(data);
         self.jobs[k] = new;
         self.show_party();
         Some(got)
+    }
+
+    // ----- Who's That Pokémon -----
+
+    /// The one to guess and three wrong ones, in a random order, or None if it is not time yet. Asking again gives the
+    /// same question.
+    pub fn quiz(&self, data: &Data) -> Option<(u32, [u32; 4])> {
+        let known = self.registered(data);
+        if known < QUIZ_FROM || self.quiz_wait > 0.0 {
+            return None;
+        }
+        let mut luck = (self.stats.answers + self.stats.wrong + 1).wrapping_mul(0x9e37_79b9) ^ known | 1;
+        for _ in 0..3 {
+            next_random(&mut luck);
+        }
+        let mut all: Vec<u32> = vec![];
+        while all.len() < 4 {
+            let n = 1 + next_random(&mut luck) % known;
+            if !all.contains(&n) {
+                all.push(n);
+            }
+        }
+        let right = all[next_random(&mut luck) as usize % 4];
+        Some((right, [all[0], all[1], all[2], all[3]]))
+    }
+
+    /// Answer it. Returns whether it was right and the gold it pays.
+    pub fn answer_quiz(&mut self, data: &Data, number: u32) -> Option<(bool, f64)> {
+        let (right, _) = self.quiz(data)?;
+        self.quiz_wait = QUIZ_WAIT * (1.0 + share(self.random()));
+        if number != right {
+            self.stats.wrong += 1;
+            self.stats.streak = 0;
+            return Some((false, 0.0));
+        }
+        let gold = self.treasure(data, QUIZ_GOLD * (1.0 + QUIZ_STREAK * self.stats.streak.min(QUIZ_MOST) as f64)).max(1.0);
+        self.stats.answers += 1;
+        self.stats.streak += 1;
+        self.gold += gold;
+        self.stats.gold_earned += gold;
+        Some((true, gold))
+    }
+
+    // ----- tired Big ones -----
+
+    /// How much of its HP the Big creature you have not beaten yet has lost, from 0 to TIRED_MOST.
+    pub fn tired(&self) -> f64 {
+        if is_boss(self.highest) && self.kills == 0 { (self.stuck / 3600.0 * TIRED).min(TIRED_MOST) } else { 0.0 }
     }
 
     // ----- Pokédex -----
@@ -551,22 +668,50 @@ impl Game {
 
     /// Fill the party with the strongest monsters against the creature in front of you.
     pub fn best_party(&mut self, data: &Data) -> bool {
+        let sp = self.monster.as_ref().map_or_else(|| data.dex_of(self.zone), |m| m.sp);
+        let big = self.monster.as_ref().is_some_and(|m| m.boss);
+        self.best_party_against(data, &[(sp as u32 + 1, 1.0)], big)
+    }
+
+    /// The same against several (Pokédex number, and how much each one matters).
+    pub fn best_party_against(&mut self, data: &Data, foes: &[(u32, f64)], big: bool) -> bool {
         if self.busy() {
             return false;
         }
         self.party.clear();
         self.show_party();
-        let sp = self.monster.as_ref().map_or_else(|| data.dex_of(self.zone), |m| m.sp);
-        let eff = std::array::from_fn(|t| data.effectiveness(t, sp));
-        let b = self.boosts(data);
+        let b = Boosts { big, ..self.boosts(data) };
+        let effs: Vec<([f64; TYPES], f64)> = foes.iter().map(|&(n, w)| (std::array::from_fn(|t| data.effectiveness(t, n as usize - 1)), w)).collect();
         let mut all: Vec<(f64, usize)> = (1..self.heroes.len())
             .filter(|&i| self.heroes[i].level > 0 && !self.heroes[i].away)
-            .map(|i| (self.heroes[i].raw() * self.heroes[i].type_factor(data, &eff) * self.heroes[i].boost_factor(data, &b), i))
+            .map(|i| {
+                let h = &self.heroes[i];
+                (h.raw() * h.boost_factor(data, &b) * effs.iter().map(|(e, w)| h.type_factor(data, e) * w).sum::<f64>(), i)
+            })
             .collect();
         all.sort_by(|a, b| b.0.total_cmp(&a.0));
         self.party = all.iter().take(PARTY).map(|x| x.1).collect();
         self.show_party();
         !self.party.is_empty()
+    }
+
+    /// Everyone in a battle you could start: a trainer's team, the next floor of the tower (region TOWER), or the roaming
+    /// legendary (region ROAMER). With the HP of each.
+    pub fn foes(&self, data: &Data, r: usize, who: usize) -> Vec<(u32, f64)> {
+        if r == ROAMER {
+            let full = self.plain_dps(data) * ROAM_HP * self.big_mult();
+            return self.roamer.iter().map(|x| (x.number, x.left * if x.max > 0.0 { x.max } else { full })).collect();
+        }
+        self.opponents(data, r, who)
+    }
+
+    /// About how many seconds your party needs for them without any skills.
+    pub fn seconds_for(&self, data: &Data, foes: &[(u32, f64)]) -> f64 {
+        let mut calm = self.clone();
+        calm.skills = [Skill::default(); SKILLS];
+        calm.x_attack = 0.0;
+        let b = calm.boosts(data).against_big();
+        foes.iter().map(|&(n, hp)| (hp / calm.average_dps(data, n as usize - 1, &b)).max(APPEAR)).sum()
     }
 
     // ----- upgrades all at once -----
@@ -627,7 +772,10 @@ impl Game {
             9 => s.jobs as f64,
             10 => s.gold_earned,
             11 => s.seconds / 3600.0,
-            _ => self.heroes.len() as f64 - 1.0,
+            12 => self.heroes.len() as f64 - 1.0,
+            13 => self.eggs.len() as f64,
+            14 => s.answers as f64,
+            _ => s.streak as f64,
         }
     }
 
@@ -914,7 +1062,7 @@ mod tests {
         run(&mut g, &d, 1.0);
         assert_eq!(g.jobs.len(), JOBS);
         g.toggle_party(1);
-        g.jobs[0] = Job { wants: 1, length: 2, points: false, name: 0, team: vec![], worth: 0.0, left: 0.0 };
+        g.jobs[0] = Job { wants: 1, length: 2, points: false, egg: false, name: 0, team: vec![], worth: 0.0, left: 0.0 };
         let team = g.job_team(&d, 0);
         let fire = |i: usize| d.dex[g.heroes[i].number as usize - 1].types.contains(&1);
         assert!(team.len() == 3 && !team.contains(&1) && !team.contains(&0));
@@ -936,7 +1084,7 @@ mod tests {
         assert!(got.0 > 0.0 && g.gold == gold + got.0 && g.jobs[0].team.is_empty());
         // Points that wait are not lost by ascending
         g.highest = 401;
-        g.jobs[1] = Job { wants: 1, length: 2, points: true, name: 0, team: vec![2], worth: 1.0, left: 0.0 };
+        g.jobs[1] = Job { wants: 1, length: 2, points: true, egg: false, name: 0, team: vec![2], worth: 1.0, left: 0.0 };
         let waiting = g.bp_waiting();
         assert!(g.ascend() && g.bp >= waiting + 1.0 && g.jobs.is_empty() && g.megas.is_empty());
     }
@@ -981,6 +1129,34 @@ mod tests {
         assert!(near(with(6).0, 1.5), "skills");
         assert!(near(with(7).0, 3.0) && near(with(7).1, 1.0), "the first of the party");
         assert!(near(with(8).0, 5.0 / 3.0) && near(with(8).1, 5.0 / 3.0), "the whole party");
+    }
+
+    #[test]
+    fn the_estimate_is_close_to_the_real_fight() {
+        let d = Data::load();
+        let mut g = after(&d, 30);
+        g.heroes.iter_mut().for_each(|h| h.level = 100);
+        let foes = g.foes(&d, 0, 1); // Misty
+        assert_eq!(foes.iter().map(|f| f.0).collect::<Vec<_>>(), [120, 121]);
+        let alone = g.seconds_for(&d, &foes);
+        assert!(g.best_party_against(&d, &foes, true) && g.party.len() == PARTY);
+        let best = g.seconds_for(&d, &foes);
+        assert!(best < alone / 2.0);
+        // Make it a fight of about 30 seconds, and fight it
+        let level = |g: &mut Game, x: f64| g.heroes.iter_mut().for_each(|h| h.damage *= x);
+        level(&mut g, best / 30.0);
+        g.highest = 341;
+        let about = g.seconds_for(&d, &foes);
+        assert!(g.challenge(&d, 0, 1, &mut vec![]));
+        let start = g.stats.seconds;
+        while g.battle.is_some() {
+            g.step(&d, g.next_moment(&d), &mut vec![]);
+        }
+        let took = g.stats.seconds - start - BATTLE_INTRO;
+        assert!(g.has_badge(0, 1) && (took / about - 1.0).abs() < 0.15, "{took} against {about}");
+        assert_eq!(g.foes(&d, TOWER, 0), d.tower_team(1));
+        g.roamer = Some(Roamer { number: 150, left: 0.5, max: 1000.0 });
+        assert_eq!(g.foes(&d, ROAMER, 0), [(150, 500.0)]);
     }
 
     #[test]
@@ -1037,6 +1213,85 @@ mod tests {
                 assert!(sum(&t) <= best * (1.0 + 1e-9) || t.weather_from().is_some());
             }
         }
+    }
+
+    #[test]
+    fn eggs_make_a_family_stronger_for_good() {
+        let d = Data::load();
+        let mut g = after(&d, 40);
+        run(&mut g, &d, 1.0);
+        for k in 0..200 {
+            let mut t = g.clone();
+            t.random = 7919 * (k + 1);
+            let baby = t.hatch(&d, 1);
+            let c = &d.dex[baby as usize - 1];
+            assert!(c.evolves_from == 0 && c.family == t.eggs[0]);
+            assert!(d.dex[..40].iter().any(|x| x.family == c.family && x.types.contains(&1)), "a Fire family: {}", c.name);
+        }
+        g.jobs[0] = Job { wants: 1, length: 2, points: false, egg: true, name: 0, team: vec![1], worth: 1.0, left: 0.0 };
+        let was: Vec<f64> = (0..g.heroes.len()).map(|i| g.hero_dps(&d, i)).collect();
+        let got = g.finish_job(&d, 0).unwrap();
+        assert!(got.2 > 0 && got.0 == 0.0 && g.eggs.len() == 1);
+        for i in 1..g.heroes.len() {
+            let same = d.dex[g.heroes[i].number as usize - 1].family == g.eggs[0];
+            assert!((g.hero_dps(&d, i) / was[i] - if same { 1.25 } else { 1.0 }).abs() < 1e-9);
+        }
+        assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().heroes, g.heroes);
+        g.ascend();
+        assert_eq!(g.eggs.len(), 1, "for good");
+        for n in 1..=9 {
+            g.recruit(&d, n, &mut vec![]);
+        }
+        g.show_party();
+        assert!(g.heroes.iter().all(|h| (h.eggs == 1) == d.creature(h.number).is_some_and(|c| c.family == g.eggs[0])));
+    }
+
+    #[test]
+    fn whos_that_pokemon() {
+        let d = Data::load();
+        let mut g = after(&d, 5);
+        run(&mut g, &d, 3.0 * QUIZ_WAIT);
+        assert!(g.quiz(&d).is_none(), "too few to choose from");
+        let mut g = after(&d, 60);
+        let ev = run(&mut g, &d, 3.0 * QUIZ_WAIT);
+        assert_eq!(ev.iter().filter(|e| **e == Event::QuizNear).count(), 1, "it waits for you");
+        let (mut last, mut seen) = (0.0, std::collections::BTreeSet::new());
+        for k in 0..12 {
+            g.quiz_wait = 0.0;
+            let (right, all) = g.quiz(&d).unwrap();
+            assert!(all.contains(&right) && g.quiz(&d) == Some((right, all)) && all.iter().all(|&n| n <= 60));
+            seen.insert(right);
+            let gold = g.gold;
+            let (ok, pay) = g.answer_quiz(&d, right).unwrap();
+            assert!(ok && g.gold == gold + pay && (pay > last || k > QUIZ_MOST) && g.answer_quiz(&d, right).is_none());
+            last = pay;
+        }
+        assert!(seen.len() > 6 && g.stats.streak == 12 && g.stats.answers == 12);
+        g.quiz_wait = 0.0;
+        let (right, all) = g.quiz(&d).unwrap();
+        let wrong = *all.iter().find(|&&n| n != right).unwrap();
+        assert!(g.answer_quiz(&d, wrong) == Some((false, 0.0)) && g.stats.streak == 0);
+    }
+
+    #[test]
+    fn a_big_one_gets_tired_when_you_are_stuck() {
+        let d = Data::load();
+        let mut g = after(&d, 9);
+        g.heroes.iter_mut().for_each(|h| h.level = 0);
+        (g.highest, g.zone, g.kills) = (100, 99, 0);
+        let full = g.zone_hp(&d, 100);
+        run(&mut g, &d, 10.0 * 3600.0);
+        assert!((g.tired() - 0.1).abs() < 1e-6 && (g.zone_hp(&d, 100) / full - 0.9).abs() < 1e-6);
+        g.come_back(&d, 30.0 * 86400.0);
+        assert!((g.zone_hp(&d, 100) / full - 1.0 + TIRED_MOST).abs() < 1e-6, "not more than that");
+        assert_eq!(g.zone_hp(&d, 90), (d.hp_base(90) * BOSS_HP).ceil(), "only that one");
+        // The next one is fresh
+        g.heroes[0].level = 1;
+        g.heroes[0].damage = 1e30;
+        g.zone = 100;
+        g.spawn(&d, &mut vec![]);
+        run(&mut g, &d, 5.0);
+        assert!(g.highest == 101 && g.stuck == 0.0 && g.zone_hp(&d, 100) == full);
     }
 
     #[test]

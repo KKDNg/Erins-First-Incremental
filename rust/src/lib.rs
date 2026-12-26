@@ -6,7 +6,7 @@ pub mod mechanics;
 pub mod rules;
 
 use godot::prelude::*;
-use mechanics::{AbilityKind, Gift, TOWER, WEATHERS};
+use mechanics::{AbilityKind, Gift, ROAMER, TOWER, WEATHERS};
 use rules::{Data, Event, Game, MoveKind, Qty, CHAMPION, GYMS, REGIONS, SKILLS, TRAINERS, TYPE_REGION};
 
 struct IncrementalExtension;
@@ -155,6 +155,9 @@ impl IncrementalGame {
                 Event::PointsFound(n) => {
                     d.set("kind", "points_found");
                     d.set("points", n);
+                }
+                Event::QuizNear => {
+                    d.set("kind", "quiz_near");
                 }
                 Event::GiftArrived => {
                     d.set("kind", "gift_arrived");
@@ -898,6 +901,7 @@ impl IncrementalGame {
         d.set("type", j.wants as i64);
         d.set("hours", mechanics::JOB_HOURS[j.length] as i64);
         d.set("points", j.points);
+        d.set("egg", j.egg);
         d.set("name", j.name as i64);
         d.set("state", if open { 0i64 } else if j.left > 0.0 { 1 } else { 2 });
         d.set("left", j.left);
@@ -911,11 +915,47 @@ impl IncrementalGame {
     fn send_job(&mut self, k: i64) -> bool {
         usize::try_from(k).is_ok_and(|k| self.game.send_job(&self.data, k))
     }
-    /// Take what they brought: gold and Battle Points.
+    /// Take what they brought: "gold", "points" and "hatched" (a Pokédex number, or 0). Empty if they are not back.
     #[func]
-    fn finish_job(&mut self, k: i64) -> Vector2 {
-        let got = usize::try_from(k).ok().and_then(|k| self.game.finish_job(&self.data, k));
-        got.map_or(Vector2::ZERO, |(_, points)| Vector2::new(1.0, points as f32))
+    fn finish_job(&mut self, k: i64) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        if let Some((gold, points, hatched)) = usize::try_from(k).ok().and_then(|k| self.game.finish_job(&self.data, k)) {
+            d.set("gold", gold);
+            d.set("points", points);
+            d.set("hatched", hatched as i64);
+        }
+        d
+    }
+    /// How many Eggs this creature's family hatched from, and what each adds in percent.
+    #[func]
+    fn eggs_of(&self, number: i64) -> i64 {
+        self.ok_number(number).map_or(0, |n| self.game.eggs_of(self.data.dex[n as usize - 1].family) as i64)
+    }
+    #[func]
+    fn egg_percent(&self) -> i64 {
+        (mechanics::EGG_BOOST * 100.0).round() as i64
+    }
+
+    // ----- Who's That Pokémon, and tired Big ones -----
+
+    /// Four Pokédex numbers to choose from, then the right one. Empty if it is not time yet.
+    #[func]
+    fn quiz(&self) -> PackedInt32Array {
+        self.game.quiz(&self.data).map_or_else(PackedInt32Array::new, |(right, all)| all.iter().chain([&right]).map(|&n| n as i32).collect())
+    }
+    /// The gold for a right answer, or 0.
+    #[func]
+    fn answer_quiz(&mut self, number: i64) -> f64 {
+        self.game.answer_quiz(&self.data, number.max(0) as u32).map_or(0.0, |x| x.1)
+    }
+    #[func]
+    fn quiz_streak(&self) -> i64 {
+        self.game.stats.streak as i64
+    }
+    /// HP the Big creature in the way has lost because you are stuck at it, in percent.
+    #[func]
+    fn tired_percent(&self) -> i64 {
+        (self.game.tired() * 100.0).floor() as i64
     }
     /// How many jobs are done and wait to be collected.
     #[func]
@@ -992,6 +1032,27 @@ impl IncrementalGame {
     #[func]
     fn fight_tower(&mut self) -> bool {
         self.game.fight_tower(&self.data, &mut self.events)
+    }
+
+    // ----- getting ready for a battle: region 0 to 8, 9 for the tower, 10 for a roaming legendary -----
+
+    /// Pokédex numbers of everyone there.
+    #[func]
+    fn foes(&self, r: i64, who: i64) -> PackedInt32Array {
+        self.foes_of(r, who).iter().map(|x| x.0 as i32).collect()
+    }
+    /// About how many seconds your party needs without skills, and how many there are.
+    #[func]
+    fn estimate(&self, r: i64, who: i64) -> Vector2 {
+        let time = if r == ROAMER as i64 { self.game.roam_time() } else { self.game.battle_time(if r == TOWER as i64 { 0 } else { who.max(0) as usize }) };
+        Vector2::new(self.game.seconds_for(&self.data, &self.foes_of(r, who)).min(1e6) as f32, time as f32)
+    }
+    /// Fill the party with the best against them. For the league (`who` = 8) against all five teams.
+    #[func]
+    fn best_party_for(&mut self, r: i64, who: i64) -> bool {
+        let last = if r < REGIONS as i64 && who == GYMS as i64 { CHAMPION as i64 } else { who };
+        let foes: Vec<(u32, f64)> = (who..=last).flat_map(|w| self.foes_of(r, w)).collect();
+        self.game.best_party_against(&self.data, &foes, true)
     }
 
     // ----- the partner -----
@@ -1332,6 +1393,11 @@ impl IncrementalGame {
 
     fn ok_number(&self, n: i64) -> Option<u32> {
         u32::try_from(n).ok().filter(|&n| n >= 1 && n as usize <= self.data.dex.len())
+    }
+
+    fn foes_of(&self, r: i64, who: i64) -> Vec<(u32, f64)> {
+        let special = r == TOWER as i64 || r == ROAMER as i64;
+        if special || ok_trainer(r, who).is_some() { self.game.foes(&self.data, r as usize, who.max(0) as usize) } else { vec![] }
     }
 
     fn families(&self, region: i64) -> Vec<u32> {
