@@ -39,16 +39,21 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Quick start, slow end: a new pace over the year (2026-12-26)
 - [x] "Monsters" instead of "heroes" (2026-12-26)
 - [x] The owner's pictures of all gym leaders and badges, except Alola (2026-12-26)
+- [x] Shinies are treasure chests: ten minutes of gold each (2026-12-26)
+- [x] Every overkilled one has its own shiny roll; each family once per ascension (2026-12-26)
+- [x] Party of 6 (2026-12-26)
+- [x] Four more held items: less boss HP, lower prices, x10 gold chance, fewer wins per zone (2026-12-26)
+- [x] Legendaries as walls and power spikes (2026-12-26)
 - [x] Crowns on every Big Pokémon's head (2026-12-26)
 
 ## Later (owner asked to be reminded)
-- [ ] Treasure chests (idea: roaming legendaries)
 - [ ] Gilds (shinies may replace them)
 - [ ] Same-type bonus for moves (Claude asked, no answer yet)
 - [ ] Mystery gifts
+- [ ] More mechanics to make the game more complex and interactive (ideas: weather, expeditions, roaming legendaries)
 
 ## At the end, when all features are in
-- [ ] One balance pass to a year of perfect play (owner: not after every change)
+- [ ] One balance pass to a year of perfect play, with walls and power spikes (owner: not after every change)
 
 ## Pictures to add (owner)
 - [ ] Elite Four, Champions and Alola's trainers in images/trainers (43 pictures, marked in images/NAMES.md)

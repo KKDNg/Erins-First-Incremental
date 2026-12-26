@@ -114,7 +114,7 @@ impl IncrementalGame {
     }
 
     /// Events since the last call, oldest first. Each is a dictionary with a "kind" key:
-    /// spawned, critical (number, share), killed (gold, boss, count), shiny_appeared (number), shiny_beaten (number, first), zone_opened (zone), hero_joined (number),
+    /// spawned, critical (number, share), killed (gold, boss, count, lucky), shiny_appeared (number), shiny_beaten (number, first), zone_opened (zone), hero_joined (number),
     /// hero_evolved (from, number), skill_unlocked (type), boss_failed (auto_was_on), doubled (number),
     /// gym_opened / battle_started / battle_won (first) / battle_lost (region, who), league_reached (region),
     /// region_opened (region).
@@ -141,7 +141,8 @@ impl IncrementalGame {
                     d.set("number", number as i64);
                     d.set("first", first);
                 }
-                Event::Killed { gold, boss, count } => {
+                Event::Killed { gold, boss, count, lucky } => {
+                    d.set("lucky", lucky);
                     d.set("kind", "killed");
                     d.set("gold", gold);
                     d.set("boss", boss);
@@ -213,7 +214,7 @@ impl IncrementalGame {
     }
     #[func]
     fn kills_needed(&self) -> i64 {
-        rules::KILLS_NEEDED as i64
+        self.game.kills_needed() as i64
     }
     #[func]
     fn auto_advance(&self) -> bool {
@@ -458,7 +459,7 @@ impl IncrementalGame {
     }
     #[func]
     fn move_price(&self, i: i64, m: i64) -> f64 {
-        self.ok_hero(i).map_or(0.0, |k| self.game.heroes[k].move_price(self.move_level(i, m) as u32))
+        self.ok_hero(i).map_or(0.0, |k| self.game.upgrade_price(k, self.move_level(i, m) as u32))
     }
     #[func]
     fn knows_move(&self, i: i64, m: i64) -> bool {
@@ -486,6 +487,27 @@ impl IncrementalGame {
             let [x, y, w] = self.data.crowns[n as usize - 1];
             Vector3::new(x, y, w)
         })
+    }
+
+    // ----- the party -----
+
+    /// The party, as positions in the list of heroes.
+    #[func]
+    fn party(&self) -> PackedInt32Array {
+        self.game.party.iter().map(|&i| i as i32).collect()
+    }
+    #[func]
+    fn party_size(&self) -> i64 {
+        rules::PARTY as i64
+    }
+    #[func]
+    fn party_boost(&self) -> i64 {
+        rules::PARTY_BOOST as i64
+    }
+    /// Put a hero in the party or take it out. False if the party is full, it is the Trainer, or a battle is on.
+    #[func]
+    fn toggle_party(&mut self, i: i64) -> bool {
+        self.ok_hero(i).is_some_and(|i| self.game.toggle_party(i))
     }
 
     // ----- the Trainer's upgrades: one at level 0, then one every 1,000 levels -----
@@ -563,7 +585,11 @@ impl IncrementalGame {
             rules::PLATE => PLATE_NAMES[self.game.plate],
             rules::FOCUS_BAND => "Focus Band",
             rules::POWER_HERB => "Power Herb",
-            _ => "Shiny Charm",
+            rules::SHINY_CHARM => "Shiny Charm",
+            rules::EXPERT_BELT => "Expert Belt",
+            rules::LUCKY_EGG => "Lucky Egg",
+            rules::LUCK_INCENSE => "Luck Incense",
+            _ => "Quick Claw",
         };
         GString::from(name)
     }
@@ -580,7 +606,11 @@ impl IncrementalGame {
             rules::PLATE => format!("+{percent}% {} Damage", rules::TYPE_NAMES[self.game.plate]),
             rules::FOCUS_BAND => format!("+{x:.0}s To Beat Big Ones And Trainers"),
             rules::POWER_HERB => format!("Skills Recharge {x:.0}s Faster"),
-            _ => format!("+{percent}% Shiny Chance"),
+            rules::SHINY_CHARM => format!("+{percent}% Shiny Chance"),
+            rules::EXPERT_BELT => format!("-{percent}% HP For Big Ones And Trainers"),
+            rules::LUCKY_EGG => format!("-{percent}% On All Gold Prices"),
+            rules::LUCK_INCENSE => format!("{percent}% Chance Of x10 Gold"),
+            _ => format!("{x:.0} Fewer Wins Per Zone"),
         };
         GString::from(text.as_str())
     }
@@ -618,6 +648,16 @@ impl IncrementalGame {
 
     // ----- shinies -----
 
+    /// How many times this creature's family was found shiny, in all ascensions.
+    #[func]
+    fn times_shiny(&self, number: i64) -> i64 {
+        self.ok_number(number).map_or(0, |n| self.game.times_shiny(self.data.dex[n as usize - 1].family) as i64)
+    }
+    /// Whether it was found since the last ascension. It cannot be found again before the next one.
+    #[func]
+    fn shiny_found(&self, number: i64) -> bool {
+        self.ok_number(number).is_some_and(|n| self.game.found.contains(&self.data.dex[n as usize - 1].family))
+    }
     /// Whether this creature's family is shiny.
     #[func]
     fn is_shiny(&self, number: i64) -> bool {
@@ -627,7 +667,7 @@ impl IncrementalGame {
     #[func]
     fn shiny_count(&self, region: i64) -> i64 {
         let count = |r: i64| self.families(r).iter().filter(|&&n| self.game.is_shiny(&self.data, n)).count() as i64;
-        if region < 0 { self.game.shinies.len() as i64 } else { count(region) }
+        if region < 0 { self.game.shiny_families() as i64 } else { count(region) }
     }
     /// The final evolution to hunt for every family that can be found shiny in a region.
     #[func]
@@ -652,7 +692,7 @@ impl IncrementalGame {
     /// What all shinies together add to the whole team's damage, in percent.
     #[func]
     fn shiny_boost(&self) -> f64 {
-        (rules::SHINY_TEAM.powi(self.game.shinies.len() as i32) - 1.0) * 100.0
+        (rules::SHINY_TEAM.powi(self.game.shiny_families() as i32) - 1.0) * 100.0
     }
 
     // ----- regions, gyms and leagues -----

@@ -19,9 +19,11 @@
 //!   everyone 25%. The next region opens when the Champion is beaten.
 //! - Overkill: damage left over after a kill goes on to the next creatures of the zone, without a limit.
 //!   It works on Big creatures too once they have been beaten before.
-//! - Shinies: only the Big version of a family's final evolution can be shiny, 1 time in 4,096. It has no time
-//!   limit. Beating it turns its whole evolution family shiny for good: heroes of the family hit twice as hard,
-//!   and the whole team gets 2%.
+//! - Shinies: only the Big version of a family's final evolution can be shiny, 1 time in 4,096, and every overkilled
+//!   one has its own chance. Each family can be found once per ascension. It has no time limit, drops a treasure, and
+//!   turns its family shiny for good: +100% damage every time it is found, and +2% for the whole team once.
+//! - Party: six heroes of your choice do 3 times the damage.
+//! - Legendaries are walls and power spikes: more HP when Big, and much more damage once they join.
 //! - Damage is a straight line: HP falls by your DPS every second, without steps. None is lost between creatures.
 //! - Critical hits: once a second every creature rolls, with its base Speed / 512 as the chance. If it wins, it does
 //!   double damage for that second.
@@ -66,18 +68,14 @@ pub const CRITICAL_ODDS: u32 = 512;
 pub const CRITICAL: f64 = 2.0;
 /// Every creature rolls for a critical hit once in this many seconds.
 pub const CRITICAL_TIME: f64 = 1.0;
-/// However many creatures are beaten at once, at most this many of them count as chances for a shiny. Without this,
-/// every shiny in an old zone would come within a second.
-pub const SHINY_BATCH: f64 = 10.0;
-/// The most chances for a shiny per second.
-pub const SHINY_CHANCES: f64 = SHINY_BATCH / (APPEAR + DEATH_TIME);
 /// At least this many seconds of time away are played out (see `come_back`).
 const PLAYED_OUT: f64 = 3600.0;
-/// Damage of a shiny hero, and the whole team's bonus for every shiny family.
-pub const SHINY_BOOST: f64 = 2.0;
+/// A shiny family's damage: this much more every time it is found (x2, x3, x4...). It can be found once per
+/// ascension. And the whole team's bonus for every family that is shiny at all.
+pub const SHINY_BOOST: f64 = 1.0;
 pub const SHINY_TEAM: f64 = 1.02;
-/// A shiny drops this many times the usual gold.
-pub const SHINY_GOLD: f64 = 100.0;
+/// A shiny is a treasure: as much gold as this many seconds in your best zone pay.
+pub const SHINY_TREASURE: f64 = 600.0;
 /// Seconds a shiny shows itself before anything hits it, so you never miss one.
 pub const SHINY_INTRO: f64 = 2.0;
 
@@ -135,12 +133,28 @@ pub const PLATE: usize = 3;
 pub const FOCUS_BAND: usize = 4;
 pub const POWER_HERB: usize = 5;
 pub const SHINY_CHARM: usize = 6;
-pub const ITEMS: usize = 7;
+pub const EXPERT_BELT: usize = 7;
+pub const LUCKY_EGG: usize = 8;
+pub const LUCK_INCENSE: usize = 9;
+pub const QUICK_CLAW: usize = 10;
+pub const ITEMS: usize = 11;
 /// What a level adds: damage, gold, critical damage, damage of one type, seconds on the timer, seconds off a skill's
-/// recharge, shiny chance.
-pub const ITEM_ADDS: [f64; ITEMS] = [0.10, 0.10, 0.10, 0.20, 1.0, 10.0, 0.25];
+/// recharge, shiny chance, less HP for Big ones and trainers, lower prices, chance of 10 times the gold, fewer wins
+/// needed per zone.
+pub const ITEM_ADDS: [f64; ITEMS] = [0.10, 0.10, 0.10, 0.20, 1.0, 10.0, 0.25, 0.02, 0.02, 0.01, 1.0];
 /// The last level of an item, if it has one.
-pub const ITEM_MAX: [f64; ITEMS] = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::INFINITY, 30.0, 20.0, 20.0];
+pub const ITEM_MAX: [f64; ITEMS] = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::INFINITY, 30.0, 20.0, 20.0, 25.0, 25.0, 25.0, 8.0];
+/// The Luck Incense's lucky wins pay this many times the gold.
+pub const LUCKY_GOLD: f64 = 10.0;
+
+/// Legendaries are walls and power spikes: their Big version has this many times more HP than others, and once they
+/// join they do this many times more damage.
+pub const LEGENDARY_HP: f64 = 2.5;
+pub const LEGENDARY_DAMAGE: f64 = 5.0;
+
+/// Monsters you can put in your party, and what that does to their damage.
+pub const PARTY: usize = 6;
+pub const PARTY_BOOST: f64 = 3.0;
 
 /// Trainer battles in a region: 8 gyms, 4 of the Elite Four and the Champion.
 pub const REGIONS: usize = 9;
@@ -367,6 +381,11 @@ impl Data {
         hp * g.powi((zone - n * PER) as i32)
     }
 
+    /// How many times its zone's HP a Big creature has.
+    pub fn boss_hp(&self, zone: u32) -> f64 {
+        BOSS_HP * if self.dex[self.dex_of(zone)].legendary { LEGENDARY_HP } else { 1.0 }
+    }
+
     /// How often this creature lands a critical hit, from 0 to 1. The Trainer never does.
     pub fn critical_chance(&self, number: u32) -> f64 {
         self.creature(number).map_or(0.0, |c| c.speed as f64 / CRITICAL_ODDS as f64)
@@ -562,8 +581,11 @@ pub struct Hero {
     /// Moves it has learned, as positions in `Data::moves`.
     #[serde(default)]
     pub known: Vec<u16>,
-    #[serde(default)]
-    pub shiny: bool,
+    /// How many times its family was found shiny, and whether it is in the party. `Game` has the originals.
+    #[serde(skip)]
+    pub shiny: u32,
+    #[serde(skip)]
+    pub in_party: bool,
     // Worked out from the above by `refresh`, so damage is quick to add up.
     #[serde(skip)]
     pub first_cost: f64,
@@ -584,7 +606,8 @@ impl Hero {
             joined_as: number,
             level: 0,
             known: vec![],
-            shiny: false,
+            shiny: 0,
+            in_party: false,
             first_cost: 0.0,
             damage: 0.0,
             mult: 1.0,
@@ -599,7 +622,7 @@ impl Hero {
         self.first_cost = d.hero_cost(self.joined_as);
         self.damage = match d.creature(self.number) {
             None => TRAINER_DAMAGE,
-            Some(c) => (DAMAGE_SCALE * d.hero_value(self.joined_as).powf(DAMAGE_POWER) * c.attack / AVERAGE_ATTACK).ceil(),
+            Some(c) => (DAMAGE_SCALE * d.hero_value(self.joined_as).powf(DAMAGE_POWER) * c.attack / AVERAGE_ATTACK * if c.legendary { LEGENDARY_DAMAGE } else { 1.0 }).ceil(),
         };
         (self.mult, self.team_moves, self.gold_moves) = (1.0, 0, 0);
         let Some(c) = d.creature(self.number) else { return };
@@ -648,7 +671,7 @@ impl Hero {
 
     /// The same at another level.
     pub fn raw_at(&self, level: u32) -> f64 {
-        self.damage * level as f64 * level_mult(level) * self.mult * if self.shiny { SHINY_BOOST } else { 1.0 }
+        self.damage * level as f64 * level_mult(level) * self.mult * (1.0 + SHINY_BOOST * self.shiny as f64) * if self.in_party { PARTY_BOOST } else { 1.0 }
     }
 }
 
@@ -716,7 +739,7 @@ pub enum Event {
     /// (a Pokédex number).
     Critical { who: u32, share: f64 },
     /// `count` is above 1 when overkill beat several at once; the gold is for all of them.
-    Killed { gold: f64, boss: bool, count: f64 },
+    Killed { gold: f64, boss: bool, count: f64, lucky: bool },
     ShinyAppeared(u32),
     /// `first` = its family was not shiny yet, and is now.
     ShinyBeaten { number: u32, first: bool },
@@ -798,6 +821,12 @@ pub struct Game {
     /// How many of the Trainer's upgrades are bought. They come one after another.
     #[serde(default)]
     pub trainer_boosts: u32,
+    /// Families found shiny since the last ascension.
+    #[serde(default)]
+    pub found: Vec<u32>,
+    /// The party: places in the list of heroes.
+    #[serde(default)]
+    pub party: Vec<usize>,
     /// Battle Points owned, and all ever earned. The ones waiting for the next ascension are not in here.
     #[serde(default)]
     pub bp: f64,
@@ -835,7 +864,8 @@ impl Default for Game {
             joined_as: TRAINER,
             level: 0,
             known: vec![],
-            shiny: false,
+            shiny: 0,
+            in_party: false,
             first_cost: TRAINER_COST,
             damage: TRAINER_DAMAGE,
             mult: 1.0,
@@ -860,6 +890,8 @@ impl Default for Game {
             monster: None,
             stats: Stats::default(),
             trainer_boosts: 0,
+            found: vec![],
+            party: vec![],
             bp: 0.0,
             bp_earned: 0.0,
             items: vec![0.0; ITEMS],
@@ -898,7 +930,7 @@ impl Game {
 
     /// Levels and total price for buying `q` levels of hero `i` now.
     pub fn bulk(&self, i: usize, q: Qty) -> (u32, f64) {
-        bulk_from(self.heroes[i].cost(), self.gold, q)
+        bulk_from(self.heroes[i].cost() * self.price_mult(), self.gold, q)
     }
 
     pub fn buy(&mut self, i: usize, q: Qty, ev: &mut Vec<Event>) -> bool {
@@ -927,7 +959,7 @@ impl Game {
     pub fn can_learn(&self, data: &Data, i: usize, m: u16) -> bool {
         self.move_level(data, i, m).is_some_and(|level| {
             let h = &self.heroes[i];
-            !h.knows(m) && h.level >= level && self.gold >= h.move_price(level)
+            !h.knows(m) && h.level >= level && self.gold >= self.upgrade_price(i, level)
         })
     }
 
@@ -936,7 +968,7 @@ impl Game {
             return false;
         }
         let level = self.move_level(data, i, m).unwrap();
-        self.gold -= self.heroes[i].move_price(level);
+        self.gold -= self.upgrade_price(i, level);
         self.heroes[i].known.push(m);
         self.heroes[i].refresh(data);
         true
@@ -958,7 +990,7 @@ impl Game {
             }
             None => {
                 let mut h = Hero::new(data, number);
-                h.shiny = self.shinies.contains(&c.family);
+                h.shiny = self.times_shiny(c.family);
                 self.heroes.push(h);
                 ev.push(Event::HeroJoined(number));
             }
@@ -970,7 +1002,7 @@ impl Game {
 
     /// Hero level and price of one of the Trainer's upgrades, counted from 0.
     pub fn trainer_boost(&self, k: u32) -> (u32, f64) {
-        (k * TRAINER_STEP, self.heroes[0].move_price(k * TRAINER_STEP))
+        (k * TRAINER_STEP, self.upgrade_price(0, k * TRAINER_STEP))
     }
 
     pub fn can_buy_trainer_boost(&self) -> bool {
@@ -1092,6 +1124,39 @@ impl Game {
         CRITICAL + self.item(SCOPE_LENS)
     }
 
+    /// HP of Big creatures and trainers' teams, compared with no Expert Belt.
+    pub fn big_mult(&self) -> f64 {
+        1.0 - self.item(EXPERT_BELT)
+    }
+
+    /// Full HP of a zone's creature.
+    pub fn zone_hp(&self, data: &Data, zone: u32) -> f64 {
+        (data.hp_base(zone) * if is_boss(zone) { data.boss_hp(zone) * self.big_mult() } else { 1.0 }).ceil()
+    }
+
+    pub fn team_hp(&self, data: &Data, r: usize, who: usize) -> Vec<f64> {
+        data.team_hp(r, who).into_iter().map(|hp| (hp * self.big_mult()).ceil()).collect()
+    }
+
+    /// All prices in gold, compared with no Lucky Egg.
+    pub fn price_mult(&self) -> f64 {
+        1.0 - self.item(LUCKY_EGG)
+    }
+
+    /// Price of an upgrade that hero `i` learns at `level`.
+    pub fn upgrade_price(&self, i: usize, level: u32) -> f64 {
+        (self.heroes[i].move_price(level) * self.price_mult()).ceil()
+    }
+
+    /// Wins needed to open the next zone.
+    pub fn kills_needed(&self) -> u32 {
+        KILLS_NEEDED - self.item(QUICK_CLAW) as u32
+    }
+
+    fn kills_left(&self) -> f64 {
+        self.kills_needed().saturating_sub(self.kills).max(1) as f64
+    }
+
     /// How many times likelier shinies are.
     pub fn shiny_luck(&self) -> f64 {
         1.0 + self.item(SHINY_CHARM)
@@ -1138,25 +1203,78 @@ impl Game {
         self.random();
     }
 
-    fn roll_shiny(&mut self) -> bool {
-        (self.random() as f64) < self.shiny_luck() * (u32::MAX as f64 + 1.0) / SHINY_ODDS as f64
+    /// Whether at least one of `count` creatures is shiny, each with its own chance.
+    fn roll_shiny(&mut self, count: f64) -> bool {
+        let none = (1.0 - self.shiny_luck() / SHINY_ODDS as f64).powf(count);
+        self.random() as f64 / (u32::MAX as f64 + 1.0) >= none
+    }
+
+    /// Gold for a shiny.
+    pub fn shiny_treasure(&self, data: &Data) -> f64 {
+        let best = if is_boss(self.highest) { self.highest - 1 } else { self.highest };
+        let (gold, time) = self.farm(data, best);
+        (gold / time * SHINY_TREASURE).floor()
     }
 
     pub fn is_shiny(&self, data: &Data, number: u32) -> bool {
         data.creature(number).is_some_and(|c| self.shinies.contains(&c.family))
     }
 
-    /// A shiny was beaten: its whole family turns shiny. False if it already was.
+    /// How many times this family was found, in all ascensions.
+    pub fn times_shiny(&self, family: u32) -> u32 {
+        self.shinies.iter().filter(|&&f| f == family).count() as u32
+    }
+
+    /// How many different families are shiny.
+    pub fn shiny_families(&self) -> usize {
+        let mut all = self.shinies.clone();
+        all.sort_unstable();
+        all.dedup();
+        all.len()
+    }
+
+    /// Whether the next Big one in this zone could be shiny: final evolutions, each family once per ascension.
+    pub fn shiny_possible(&self, data: &Data, zone: u32) -> bool {
+        data.can_be_shiny(zone) && !self.found.contains(&data.dex[data.dex_of(zone)].family)
+    }
+
+    /// The family of this creature turns shiny for good, or stronger if it was already. False if it was found
+    /// since the last ascension.
     pub fn catch_shiny(&mut self, data: &Data, number: u32) -> bool {
         let family = data.dex[number as usize - 1].family;
-        if self.shinies.contains(&family) {
+        if self.found.contains(&family) {
             return false;
         }
+        self.found.push(family);
         self.shinies.push(family);
-        for h in &mut self.heroes {
-            h.shiny |= data.creature(h.number).is_some_and(|c| c.family == family);
+        for h in self.heroes.iter_mut().filter(|h| data.creature(h.number).is_some_and(|c| c.family == family)) {
+            h.shiny += 1;
         }
         true
+    }
+
+    // ----- the party -----
+
+    /// Put a hero in the party or take it out. Not the Trainer, not during a trainer battle, and at most PARTY.
+    pub fn toggle_party(&mut self, i: usize) -> bool {
+        if i == 0 || i >= self.heroes.len() || self.battle.is_some() {
+            return false;
+        }
+        match self.party.iter().position(|&p| p == i) {
+            Some(k) => {
+                self.party.remove(k);
+            }
+            None if self.party.len() < PARTY => self.party.push(i),
+            None => return false,
+        }
+        self.show_party();
+        true
+    }
+
+    pub fn show_party(&mut self) {
+        for (i, h) in self.heroes.iter_mut().enumerate() {
+            h.in_party = self.party.contains(&i);
+        }
     }
 
     /// Go and look for a shiny of this creature's family: fight its Big final evolution again and again. Auto stops.
@@ -1230,7 +1348,7 @@ impl Game {
 
     fn spawn_opponent(&mut self, data: &Data, timer: f64, intro: f64, ev: &mut Vec<Event>) {
         let b = self.battle.unwrap();
-        let hp = data.team_hp(b.region, b.who)[b.mon];
+        let hp = self.team_hp(data, b.region, b.who)[b.mon];
         self.monster = Some(Monster {
             hp,
             max: hp,
@@ -1281,7 +1399,7 @@ impl Game {
         let mut b = self.badge_boosts(data);
         b.all *= self.trainer_mult() * TRAINER_BOOST.powi(self.trainer_boosts as i32) * self.bp_mult();
         b.by_type[self.plate] *= 1.0 + self.item(PLATE);
-        b.all *= SHINY_TEAM.powi(self.shinies.len() as i32);
+        b.all *= SHINY_TEAM.powi(self.shiny_families() as i32);
         b.all *= TEAM_MOVE.powi(self.on_team().map(|h| h.team_moves).sum());
         for t in 0..TYPES {
             if self.skills[t].on > 0.0 {
@@ -1424,10 +1542,10 @@ impl Game {
         self.hp_note = Some((self.highest, data.gold_level(self.highest)));
         let z = self.zone;
         let boss = is_boss(z);
-        let hp = (data.hp_base(z) * if boss { BOSS_HP } else { 1.0 }).ceil();
+        let hp = self.zone_hp(data, z);
         let (shiny, carry) = match self.next.take().filter(|n| n.zone == z) {
             Some(n) => (n.shiny, n.carry),
-            None => (data.can_be_shiny(z) && self.roll_shiny(), 0.0),
+            None => (self.shiny_possible(data, z) && self.roll_shiny(1.0), 0.0),
         };
         let intro = if shiny { SHINY_INTRO } else { 0.0 };
         self.monster = Some(Monster {
@@ -1461,7 +1579,7 @@ impl Game {
         if self.battle.is_none() {
             // Overkill: damage that is left goes on to the next ones, until it runs out or the zone is cleared.
             let most = match (self.zone == self.highest, boss) {
-                (true, false) => (KILLS_NEEDED - self.kills) as f64,
+                (true, false) => self.kills_left(),
                 (true, true) if self.kills == 0 => 1.0, // a Big creature never beaten before
                 _ => f64::INFINITY,
             };
@@ -1469,16 +1587,20 @@ impl Game {
             count = (1.0 + more).min(most);
             if count < most {
                 // A shiny always gets its own entrance: it comes next, untouched.
-                let chances = if data.can_be_shiny(self.zone) { count.min(SHINY_BATCH) as u32 } else { 0 };
-                let shiny = (0..chances).fold(false, |found, _| self.roll_shiny() || found);
+                // Every one of them had its own chance, however many there were.
+                let shiny = !shiny && self.shiny_possible(data, self.zone) && self.roll_shiny(count);
                 self.next = Some(Next { zone: self.zone, shiny, carry: if shiny { 0.0 } else { (left - more * max).max(0.0) } });
             }
         }
-        let gold = each * (count - 1.0) + if shiny { each * SHINY_GOLD } else { each };
+        let lucky = self.item(LUCK_INCENSE) > 0.0 && (self.random() as f64) < self.item(LUCK_INCENSE) * u32::MAX as f64;
+        let mut gold = each * count * if lucky { LUCKY_GOLD } else { 1.0 };
+        if shiny {
+            gold += self.shiny_treasure(data);
+        }
         self.gold += gold;
         self.stats.gold_earned += gold;
         self.stats.kills += count;
-        ev.push(Event::Killed { gold, boss, count });
+        ev.push(Event::Killed { gold, boss, count, lucky });
         if shiny {
             let first = self.catch_shiny(data, number);
             ev.push(Event::ShinyBeaten { number, first });
@@ -1488,7 +1610,7 @@ impl Game {
         }
         if !boss {
             self.kills += count as u32;
-            if self.kills >= KILLS_NEEDED {
+            if self.kills >= self.kills_needed() {
                 self.open_next_zone(data, ev);
             }
         } else if let Some(r) = data.league_after(self.zone).filter(|&r| !self.has_badge(r, CHAMPION)) {
@@ -1631,9 +1753,10 @@ impl Game {
     }
 
     pub fn farm_with(&self, data: &Data, zone: u32, b: &Boosts) -> (f64, f64) {
-        let hp = (data.hp_base(zone) * if is_boss(zone) { BOSS_HP } else { 1.0 }).ceil();
+        let hp = self.zone_hp(data, zone);
         let sp = data.dex_of(zone);
         let gold = (data.gold_for(zone, hp) * self.gold_mult() * self.matchup_gold(data, sp, b)).round().max(1.0);
+        let gold = gold * (1.0 + self.item(LUCK_INCENSE) * (LUCKY_GOLD - 1.0));
         // No damage is ever wasted, so this is exact in the long run.
         (gold, hp / self.average_dps(data, sp, b))
     }
@@ -1673,12 +1796,14 @@ impl Game {
         let (gold, time) = self.farm(data, self.zone);
         let beatable = !is_boss(self.zone) || time <= self.boss_time(); // critical hits usually help out
         let kills = if beatable { (seconds / time).floor() } else { 0.0 };
-        let met = if beatable { kills.min(seconds * SHINY_CHANCES) } else { seconds / self.boss_time() };
-        let shinies = if data.can_be_shiny(self.zone) { met * self.shiny_luck() / SHINY_ODDS as f64 } else { 0.0 };
-        self.earn((kills + shinies * (SHINY_GOLD - 1.0)) * gold, seconds);
+        let met = if beatable { kills } else { seconds / self.boss_time() };
+        self.earn(kills * gold, seconds);
         self.stats.kills += kills;
         let number = data.dex_of(self.zone) as u32 + 1;
-        if self.random() as f64 / (u32::MAX as f64) < 1.0 - (-shinies).exp() && self.catch_shiny(data, number) {
+        if self.shiny_possible(data, self.zone) && self.roll_shiny(met) {
+            let treasure = self.shiny_treasure(data);
+            self.earn(treasure, 0.0);
+            self.catch_shiny(data, number);
             away.shinies.push(number);
         }
     }
@@ -1686,7 +1811,7 @@ impl Game {
     /// Clear the best zone (a normal one) in one go with the current damage, for the bot. Returns the seconds it takes.
     pub fn sweep_zone(&mut self, data: &Data, b: &Boosts, ev: &mut Vec<Event>) -> f64 {
         let (gold, kill_time) = self.farm_with(data, self.highest, b);
-        let kills = (KILLS_NEEDED - self.kills) as f64;
+        let kills = self.kills_left();
         let time = (kills * kill_time).max(APPEAR + DEATH_TIME);
         self.earn(gold * kills, time);
         self.open_next_zone(data, ev);
@@ -1715,16 +1840,24 @@ impl Game {
         if v.get("version")?.as_u64()? < 4 {
             return Game::from_old_save(data, &v);
         }
+        let had_found = v.get("found").is_some();
         let mut g: Game = serde_json::from_value(v).ok()?;
+        if !had_found {
+            g.found = g.shinies.clone(); // from before a family could be found once per ascension
+        }
         g.heroes.retain(|h| h.number as usize <= data.dex.len() && h.joined_as as usize <= data.dex.len());
         if !g.heroes.iter().any(|h| h.number == TRAINER) {
             g.heroes.insert(0, Hero::new(data, TRAINER));
         }
         g.random = g.random.max(1);
         g.items.resize(ITEMS, 0.0);
+        let n = g.heroes.len();
+        g.party.retain(|&i| i > 0 && i < n);
+        g.party.truncate(PARTY);
+        g.show_party();
         g.plate = g.plate.min(TYPES - 1);
         for h in &mut g.heroes {
-            h.shiny = data.creature(h.number).is_some_and(|c| g.shinies.contains(&c.family));
+            h.shiny = data.creature(h.number).map_or(0, |c| g.shinies.iter().filter(|&&f| f == c.family).count() as u32);
             h.known.retain(|&m| (m as usize) < data.moves.len());
             h.refresh(data);
         }
@@ -2157,7 +2290,7 @@ mod tests {
             let mut t = 0.0;
             while t < 3000.0 {
                 let dt = g.next_moment(&d);
-                g.random = 1 << 31; // no shinies in this test
+                g.found = vec![d.dex[2].family]; // no shinies in this test
                 g.step(&d, dt, &mut vec![]);
                 t += dt;
             }
@@ -2221,7 +2354,7 @@ mod tests {
         let mut g = Game::default();
         g.stir_random(12345);
         let n = 4_096_000;
-        let found = (0..n).filter(|_| g.roll_shiny()).count();
+        let found = (0..n).filter(|_| g.roll_shiny(1.0)).count();
         assert!((900..1100).contains(&found), "{found} in {n}");
         // Different luck, different shinies
         let mut other = Game::default();
@@ -2252,8 +2385,21 @@ mod tests {
             others = count - 1.0;
         }
         assert!(ev.contains(&Event::ShinyBeaten { number: 3, first: true }));
-        let one = (d.gold_for(30, (d.hp_base(30) * BOSS_HP).ceil()) * g.matchup_gold(&d, 2, &g.boosts(&d))).round();
-        assert!((g.gold / (one * (SHINY_GOLD + others)) - 1.0).abs() < 0.05, "a hundredfold, and ordinary gold for any overkill");
+        // A treasure: half an hour of the best zone's gold, and ordinary gold for any overkill
+        let mut plain = g.clone();
+        plain.shinies.clear();
+        plain.heroes.iter_mut().for_each(|h| h.shiny = 0);
+        let one = (d.gold_for(30, (d.hp_base(30) * BOSS_HP).ceil()) * plain.matchup_gold(&d, 2, &plain.boosts(&d))).round();
+        assert!((g.gold / (plain.shiny_treasure(&d) + one * others) - 1.0).abs() < 0.05);
+        let (gold, time) = plain.farm(&d, plain.highest - is_boss(plain.highest) as u32);
+        assert!((plain.shiny_treasure(&d) / (gold / time * SHINY_TREASURE) - 1.0).abs() < 1e-6);
+        // Once per ascension. The next time it gets stronger still
+        assert!(!g.shiny_possible(&d, 30) && !g.clone().catch_shiny(&d, 3));
+        let mut again = g.clone();
+        again.found.clear();
+        assert!(again.shiny_possible(&d, 30) && again.catch_shiny(&d, 3) && again.shiny_families() == 1);
+        let h = again.heroes.iter().zip(&g.heroes).find(|(a, _)| a.number == 3).unwrap();
+        assert!((h.0.raw() / h.1.raw() - 1.5).abs() < 1e-9, "x3 instead of x2");
         g.heroes[0].refresh(&d);
         let now = dps(&g);
         assert!((now[0] / before[0] - 1.02).abs() < 1e-9 && (now[1] / before[1] - 2.04).abs() < 1e-9 && (now[2] / before[2] - 1.02).abs() < 1e-9);
@@ -2264,38 +2410,94 @@ mod tests {
         assert!(g.catch_shiny(&d, 16));
         g.recruit(&d, 16, &mut vec![]);
         g.recruit(&d, 17, &mut vec![]);
-        assert!(g.heroes.last().unwrap().shiny && g.heroes.last().unwrap().number == 17);
+        assert!(g.heroes.last().unwrap().shiny == 1 && g.heroes.last().unwrap().number == 17);
         // Saved and loaded
         let back = Game::from_json(&d, &g.to_json()).unwrap();
         assert_eq!((&back.shinies, &back.heroes, back.random), (&g.shinies, &g.heroes, g.random));
     }
 
     #[test]
-    fn only_big_final_evolutions_can_be_shiny() {
+    fn only_big_final_evolutions_can_be_shiny_and_every_kill_counts() {
         let d = data();
-        let zones: Vec<u32> = (1..=180).filter(|&z| d.can_be_shiny(z)).collect();
-        // Venusaur, Charizard, Blastoise, Butterfree, Beedrill, Pidgeot
-        assert_eq!(zones, vec![30, 60, 90, 120, 150, 180]);
-        assert_eq!((d.hunt_zone(1), d.hunt_zone(18), d.hunt_zone(150)), (30, 180, 1500));
-        // Golbat still evolves, in the next generation; Eevee's first evolution is Vaporeon
-        assert_eq!((d.hunt_zone(41), d.hunt_zone(133)), (1690, 1340));
-        // Every family can be found somewhere
-        assert!((1..=1025).all(|n| d.can_be_shiny(d.hunt_zone(n)) && d.dex[d.family_final(n) as usize - 1].family == d.dex[n as usize - 1].family));
-        let shinies = |zone: u32, seconds: f64| {
-            let mut g = with_dps(&d, zone, 60, (d.hp_base(zone) * 1e9).round());
-            g.stir_random(99);
+        // Seconds until a shiny, with this many kills a second
+        let wait = |zone: u32, kills: f64, seed: u32| {
+            let mut g = with_dps(&d, zone, 60, (d.hp_base(zone) * if is_boss(zone) { BOSS_HP } else { 1.0 } * kills).round());
+            g.stir_random(seed);
             let mut ev = vec![];
-            while g.stats.seconds < seconds {
+            while g.stats.seconds < 20_000.0 && !ev.iter().any(|e| matches!(e, Event::ShinyAppeared(_))) {
+                ev.clear();
                 g.step(&d, g.next_moment(&d), &mut ev);
-                ev.retain(|e| matches!(e, Event::ShinyAppeared(_)));
             }
-            ev.len()
+            g.stats.seconds
         };
         // However many normal creatures or Big Ivysaurs you beat, none is shiny
-        assert_eq!((shinies(5, 20_000.0), shinies(20, 20_000.0)), (0, 0));
-        // Big Venusaur by the billion: only 16 chances a hit count, so about one every 4 minutes, not every second
-        let found = shinies(30, 256.0 * 50.0);
-        assert!((25..75).contains(&found), "{found}, expected about 50");
+        assert!(wait(5, 1e9, 1) >= 20_000.0 && wait(20, 1e9, 1) >= 20_000.0);
+        // Big Venusaur: 4,096 kills on average, whether one at a time or 100 at once
+        for kills in [2.0, 200.0] {
+            let average = (1..=100).map(|s| wait(30, kills, s * 7919)).sum::<f64>() / 100.0 * kills;
+            assert!((2800.0..5600.0).contains(&average), "{average} kills");
+        }
+        // By the million: at once
+        assert!(wait(30, 1e7, 5) < 2.0);
+    }
+
+    #[test]
+    fn a_party_of_six_hits_harder() {
+        let d = data();
+        let mut g = after(&d, 40);
+        g.heroes.iter_mut().for_each(|h| h.level = 10);
+        let before: Vec<f64> = (0..g.heroes.len()).map(|i| g.hero_dps(&d, i)).collect();
+        assert!(!g.toggle_party(0), "not the Trainer");
+        assert!((1..=PARTY).all(|i| g.toggle_party(i)) && !g.toggle_party(PARTY + 1), "six at most");
+        assert_eq!(g.hero_dps(&d, 1), before[1] * PARTY_BOOST);
+        assert_eq!(g.hero_dps(&d, PARTY + 1), before[PARTY + 1]);
+        assert!(g.toggle_party(1) && g.hero_dps(&d, 1) == before[1] && g.toggle_party(PARTY + 1));
+        let back = Game::from_json(&d, &g.to_json()).unwrap();
+        assert_eq!((&back.party, &back.heroes), (&g.party, &g.heroes));
+        // Not during a trainer battle, and evolving keeps the place
+        g.highest = 500;
+        assert!(g.challenge(&d, 0, 0, &mut vec![]) && !g.toggle_party(2));
+        let mut g = after(&d, 1);
+        g.toggle_party(1);
+        g.recruit(&d, 2, &mut vec![]);
+        assert!(g.heroes[1].in_party && g.heroes[1].number == 2);
+        (g.highest, g.zone) = (200, 200);
+        assert!(g.ascend() && g.party.is_empty());
+    }
+
+    #[test]
+    fn legendaries_are_walls_and_power_spikes() {
+        let d = data();
+        let g = Game::default();
+        assert!((g.zone_hp(&d, 1500) / d.hp_base(1500) - 25.0).abs() < 1e-6, "Mewtwo");
+        assert!((g.zone_hp(&d, 1490) / d.hp_base(1490) - 10.0).abs() < 1e-6, "Dragonite");
+        let (mewtwo, dragonite) = (Hero::new(&d, 150), Hero::new(&d, 149));
+        assert!(mewtwo.damage / dragonite.damage > 4.5);
+    }
+
+    #[test]
+    fn more_held_items_do_what_they_say() {
+        let d = data();
+        let mut g = after(&d, 30);
+        g.bp = 1e9;
+        let (hp, price, team) = (g.zone_hp(&d, 100), g.bulk(1, Qty::N(1)).1, g.team_hp(&d, 0, 0)[0]);
+        assert!(g.buy_item(EXPERT_BELT, Qty::Max) && (g.zone_hp(&d, 100) / hp - 0.5).abs() < 0.01 && (g.team_hp(&d, 0, 0)[0] / team - 0.5).abs() < 0.01);
+        assert!(g.buy_item(LUCKY_EGG, Qty::Max) && (g.bulk(1, Qty::N(1)).1 / price - 0.5).abs() < 0.01);
+        assert!(g.buy_item(QUICK_CLAW, Qty::Max) && g.kills_needed() == 2);
+        assert!(g.buy_item(LUCK_INCENSE, Qty::Max));
+        g.bp = 0.0; // unspent points would do all the damage
+        g.heroes[0].level = 1;
+        g.heroes[0].damage = d.hp_base(301);
+        g.zone = g.highest;
+        run(&mut g, &d, |g| g.kills == 1);
+        run(&mut g, &d, |g| g.highest == 302);
+        // A quarter of the wins pay ten times as much
+        let mut g = Game { items: g.items.clone(), ..with_dps(&d, 25, 60, d.hp_base(25).ceil()) };
+        let (gold, time) = g.farm(&d, 25);
+        while g.stats.seconds < 50_000.0 {
+            g.step(&d, g.next_moment(&d), &mut vec![]);
+        }
+        assert!((g.stats.gold_earned / g.stats.seconds / (gold / time) - 1.0).abs() < 0.03);
     }
 
     #[test]
@@ -2320,7 +2522,7 @@ mod tests {
         // Find a seed whose third roll is a shiny
         let seed = (1..).find(|&s| {
             let mut t = Game { random: s, ..Game::default() };
-            !t.roll_shiny() && !t.roll_shiny() && t.roll_shiny()
+            !t.roll_shiny(1.0) && !t.roll_shiny(1.0) && t.roll_shiny(1.0)
         });
         g.random = seed.unwrap();
         assert!(next_kill(&mut g, &d).0 > 1e4);
@@ -2503,7 +2705,7 @@ mod tests {
         g.use_skill(4);
         assert_eq!(g.skills[4].wait, 100.0);
         assert!(g.buy_item(SHINY_CHARM, Qty::Max) && g.shiny_luck() == 6.0);
-        let found = (0..4096 * 200).filter(|_| g.roll_shiny()).count();
+        let found = (0..4096 * 200).filter(|_| g.roll_shiny(1.0)).count();
         assert!((1050..1350).contains(&found), "{found}");
         // Max never costs more than there is, however large the numbers
         for bp in [1.0, 2.0, 3.0, 1e3, 1e9, 1e15, 1e19] {
