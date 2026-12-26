@@ -23,13 +23,19 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Dark, Steel, Fairy and Stellar arrive with their generations (2026-12-26)
 - [x] Balance: a year of perfect play (2026-12-26)
 - [x] Scientific notation, Capitalised Phrases, newest hero at the bottom, no zone number in names (2026-12-26)
+- [x] Trainer boosts the whole team; "Super Effective" and similar labels removed (2026-12-26)
+- [x] Saves keep their worth when the balance changes (2026-12-26)
+
+## Next
+- [ ] Shiny Pokémon (design in ROADMAP.md; needs shiny pictures in images/shiny)
 
 ## Later (owner asked to be reminded)
 - [ ] Ascension: souls, +10% damage per soul, and a reset (idea: New Game+)
 - [ ] Ancients, including Affinity (idea: held items)
 - [ ] Critical hits (idea: chance from base Speed)
 - [ ] Treasure chests (idea: roaming legendaries)
-- [ ] Gilds (idea: shinies)
+- [ ] Gilds (shinies may replace them)
+- [ ] Same-type bonus for moves (Claude asked, no answer yet)
 - [ ] Mystery gifts
 
 ## Pictures the owner can add, if wanted

@@ -108,6 +108,9 @@ func _run() -> void:
 	_check("Water locked: " + main.toast_label.text, g.skill_time_left(2) == 0.0)
 	_check("15 type skills in Kanto", main.skill_slots.filter(func(s: Dictionary) -> bool: return s["button"].visible).size() == 15)
 	await _frames(20)
+	print("rows: ", main.rows.map(func(r: Dictionary) -> String: return r["detail"].text))
+	_check("the Trainer boosts the team by 1%% a level (%s)" % main.rows[0]["detail"].text,
+		main.rows[0]["detail"].text.begins_with("Whole Team +%d%%" % g.hero_level(0)))
 	await _shot("02_heroes")
 	main._open_moves(2)
 	await _shot("03_moves")
@@ -141,7 +144,7 @@ func _run() -> void:
 		d["highest"] = 1510
 		d["kills"] = 1
 		d["badges"][0] = 255
-		d["heroes"][0]["level"] = 1900
+		d["heroes"][0]["level"] = 3500
 		d["monster"] = null)
 	await _frames(20)
 	_check("the league is open: " + main.tab_gyms.text, g.can_challenge(0, 8))

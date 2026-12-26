@@ -22,6 +22,7 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 ## Done: the journey (2026-12-26)
 
 - [x] Damage from base stats
+- [x] Trainer levels boost the whole team
 - [x] 673 real moves as upgrades, at 10 times their real level
 - [x] Evolving keeps the price, so late evolutions do not break the balance
 - [x] 9 regions with 8 gyms each, whole teams on one timer, and badges you can look at under the Gyms tab
@@ -34,7 +35,9 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 
 Ideas from Claude, none decided:
 
-- [ ] **Shinies** instead of gilds: a tiny chance that a creature you beat is shiny. A shiny hero hits twice as hard for good. Rare, visible, something to show off
+- [ ] **Shinies** (owner wants this, 2026-12-26; being designed). Use shiny sprites from `images/shiny`, which the owner supplies. Odds from the games: 1 in 4,096 (1 in 8,192 in Gens 1 to 5)
+  - Claude's proposal: any normal creature can appear shiny. Beating it turns that family's hero shiny for good, also after evolving. It hits x2 and the whole team gets +2%, so hunting old creatures stays worthwhile. Repeats pay gold. A Hunt button on each hero goes to its zone. Kills while away count
+  - Measured with the bot at 1 in 4,096: about 20 million kills in the perfect year, so about 4,900 shinies, but only about 390 of 1,025 creatures (280 of 540 families) without hunting. Kanto alone: about 80 shinies of 33 creatures. Hunting one on purpose in an old zone takes 41 minutes on average (0.6 seconds a kill)
 - [ ] **Critical hits by speed**: each hero's chance of a double hit comes from its base Speed, so fast, weak creatures matter
 - [ ] **Roaming legendaries** instead of treasure chests: now and then one appears for a few seconds and pays a lot if you beat it in time
 - [ ] **Held items** instead of ancients: spend prestige tokens on Leftovers, Choice Band, Amulet Coin and so on, one idea per item

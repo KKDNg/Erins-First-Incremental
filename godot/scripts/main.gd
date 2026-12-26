@@ -1358,13 +1358,12 @@ func _refresh_rows() -> void:
 		var lvl := game.hero_level(i)
 		var buy: Button = r["buy"]
 		var eff := game.hero_effectiveness(i)
-		var about := _eff_text(eff) if r["number"] > 0 else "No Type"
 		r["level"].text = "Lvl %d" % lvl
-		if lvl == 0:
-			r["detail"].text = "%s  ·  +%s/Lvl" % [about, game.format_number(game.hero_next_level_gain(i) * eff)]
-		else:
-			r["detail"].text = "%s  ·  %s DPS" % [about, game.format_number(game.hero_dps(i) * eff)]
-		r["detail"].add_theme_color_override("font_color", _eff_colour(eff))
+		var does := "+%s/Lvl" % game.format_number(game.hero_next_level_gain(i) * eff) if lvl == 0 else \
+			"%s DPS" % game.format_number(game.hero_dps(i) * eff)
+		if r["number"] == 0:
+			does = "Whole Team +1%/Lvl" if lvl == 0 else "Whole Team +%s%%  ·  %s" % [game.format_number(roundf(game.trainer_boost())), does]
+		r["detail"].text = does
 		var n := game.hero_levels_for(i, q)
 		var price := game.hero_price(i, q)
 		buy.text = "%s\n%s" % [("HIRE" if lvl == 0 else "LVL UP") + ("" if n == 1 else " x%d" % n), game.format_price(price)]
@@ -1389,26 +1388,6 @@ func _refresh_rows() -> void:
 				b.set_meta("move", m)
 				b.tooltip_text = "%s: %s" % [game.move_name(m), game.move_text(m)]
 				_paint_move(b, i, m, game.move_name(m))
-
-
-func _eff_text(e: float) -> String:
-	if e >= 4.0:
-		return "Super Effective x4"
-	if e >= 2.0:
-		return "Super Effective x2"
-	if e <= 0.25:
-		return "Barely Works x0.25"
-	if e < 1.0:
-		return "Not Very Effective x%s" % str(e)
-	return "Regular Damage"
-
-
-func _eff_colour(e: float) -> Color:
-	if e >= 2.0:
-		return Color("#1e7e3e")
-	if e < 1.0:
-		return Color("#b3261e")
-	return SOFT_INK
 
 
 # ---------------------------------------------------------------- effects
