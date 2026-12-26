@@ -135,6 +135,9 @@ func _refresh() -> void:
 		for s in ["normal", "hover", "pressed"]:
 			c["cell"].add_theme_stylebox_override(s, box)
 	var j := game.job(job)
+	if j.is_empty() or int(j["state"]) != 0:  # the job is gone, after loading another save for example
+		m._close_popup()
+		return
 	send.disabled = chosen.is_empty()
 	send.text = "Send" if chosen.is_empty() else "Send %d" % chosen.size()
 	if j["egg"]:

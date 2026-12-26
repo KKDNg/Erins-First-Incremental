@@ -36,7 +36,7 @@ func topics() -> Array:
 		["Roaming Legendaries", "One comes near every hour or two and waits until you fight it. If it gets away it stays hurt, so try again later.", zone > 100 or again],
 		["Pokérus", "A rare and friendly virus: 1 win in 21,845 gives it to a monster in your party, which then does +50% damage until you ascend. For four hours it can spread to the others in the party. Look for PKRS on the row.", zone > 100 or again],
 		["Battle Tower", "One floor after another, under Gyms. Every floor pays Battle Points once.", game.has_tower()],
-		["Stuck?", "The Big one in your way loses 1% of its HP every hour, up to 60%. The game goes on while it is closed, so come back later.", true],
+		["Stuck?", "The Big one in your way loses 1% of its HP every hour, up to 80%. The game goes on while it is closed, so come back later.", true],
 		["Ascending", "You start again at zone 1, but the Battle Points you found become yours. Spend them on held items: that always beats keeping them. Badges, shinies, key items and the Pokédex stay.", zone > 60 or again],
 	].filter(func(t: Array) -> bool: return t[2])
 

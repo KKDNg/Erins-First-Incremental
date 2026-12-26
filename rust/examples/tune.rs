@@ -1,5 +1,8 @@
 //! Sets the HP in `data/balance.json` so that perfect play takes a year from Bulbasaur to the last Champion.
-//! Run `cargo run --release --example tune` (2 minutes) once all features are in: the owner wants one balance pass at the end.
+//! Run `cargo run --release --example tune` (half an hour) once all features are in: the owner wants one balance pass at the end.
+//!
+//! It plays LUCKS journeys with different random numbers side by side and looks at their average, because tuning for one
+//! of them gave a year that took 40% longer with other luck. `--example spread` shows how far apart they are.
 //!
 //! The target is a curve (`target`): quick at the start, slower and slower towards the end. Each region's league gets
 //! the last tenth of the region's time. The tuner plays with `Run::play_ahead`, ascending on the way, and looks for one
@@ -20,8 +23,31 @@ fn target(n: f64) -> f64 {
     YEAR * (0.002 * x + 0.998 * x.powi(3))
 }
 
-/// The largest value for which `run` finishes in time, within `lo..hi`, and the position it leads to.
-fn largest(mut lo: f64, mut hi: f64, digits: i32, mut run: impl FnMut(f64) -> Option<Run>) -> (f64, Run) {
+const LUCKS: u32 = 4;
+
+/// Let all of them play until `done`. One that is `patience` seconds past `limit` (or past where it started, if it is
+/// behind already) stops there.
+fn play(d: &Data, all: &[Run], done: impl Fn(&Game) -> bool + Sync, limit: f64, patience: f64) -> Vec<Run> {
+    let mut out: Vec<Run> = all.to_vec();
+    let next = std::sync::Mutex::new(out.iter_mut());
+    std::thread::scope(|s| {
+        for _ in 0..std::thread::available_parallelism().map_or(1, |n| n.get()) {
+            s.spawn(|| loop {
+                let Some(r) = next.lock().unwrap().next() else { break };
+                let stop = limit.max(r.seconds) + patience;
+                r.play_ahead(d, &done, stop);
+            });
+        }
+    });
+    out
+}
+
+fn average(all: &[Run]) -> f64 {
+    all.iter().map(|r| r.seconds).sum::<f64>() / all.len() as f64
+}
+
+/// The largest value for which `run` finishes in time on average, within `lo..hi`, and the positions it leads to.
+fn largest(mut lo: f64, mut hi: f64, digits: i32, mut run: impl FnMut(f64) -> Option<Vec<Run>>) -> (f64, Vec<Run>) {
     let round = |x: f64| (x * 10f64.powi(digits)).round() / 10f64.powi(digits);
     let mut best = None;
     while round(hi) - round(lo) > 1.5 * 10f64.powi(-digits) {
@@ -43,7 +69,14 @@ fn largest(mut lo: f64, mut hi: f64, digits: i32, mut run: impl FnMut(f64) -> Op
 fn main() {
     let mut d = Data::load();
     d.balance.growth.clear();
-    let mut at = Run { quick: true, ascend_at: 1.0, ..Default::default() };
+    let mut at: Vec<Run> = (0..LUCKS)
+        .map(|k| {
+            let mut r = Run { quick: true, ascend_at: 1.0, ..Default::default() };
+            r.game.random = (k + 101).wrapping_mul(0x9e37_79b9) | 1;
+            r
+        })
+        .collect();
+    let mut last = 0.0;
     for r in 0..REGIONS {
         let end = d.region_ends[r];
         let (from, to) = (target(d.region_start(r) as f64 - 1.0), target(end as f64));
@@ -57,26 +90,30 @@ fn main() {
             let (g, run) = largest(1.0, if s <= 17 { 1.8 } else { 1.2 }, 4, |g| {
                 d.balance.growth.last_mut().unwrap().1 = g;
                 d.apply_balance();
-                let mut run = at.clone();
-                run.play_ahead(&d, |x| if s == end { x.at_league(&d) == Some(r) && x.badges[r] & 0xff == 0xff } else { x.highest > s * PER }, limit);
-                (run.seconds < limit).then_some(run)
+                let done = |x: &Game| if s == end { x.at_league(&d) == Some(r) && x.badges[r] & 0xff == 0xff } else { x.highest > s * PER };
+                let all = play(&d, &at, done, limit, 2.0 * (limit - last));
+                (average(&all) < limit && all.iter().all(|x| done(&x.game))).then_some(all)
             });
+            last = limit;
             d.balance.growth.last_mut().unwrap().1 = g;
             d.apply_balance();
             at = run;
         }
         let (h, run) = largest(1.0, 1e7, 0, |h| {
             d.balance.league_hp[r] = h;
-            let mut run = at.clone();
-            run.play_ahead(&d, |x| x.has_badge(r, CHAMPION), to);
-            (run.seconds < to).then_some(run)
+            let done = |x: &Game| x.has_badge(r, CHAMPION);
+            let all = play(&d, &at, done, to, 0.5 * (to - from));
+            (average(&all) < to && all.iter().all(|x| done(&x.game))).then_some(all)
         });
+        last = to;
         d.balance.league_hp[r] = h;
-        let ready = at.seconds;
+        let ready = average(&at);
         at = run;
         let hp = d.hp_base(end * PER).log10();
-        println!("{:8} growth {:?} league {h}: ready day {:.2}, Champion day {:.2} (target {:.2}), HP 10^{hp:.0}, top level {}, problems {:?}", d.regions[r].name, &d.balance.growth[d.balance.growth.len() - stretches.len()..], ready / 86400.0, at.seconds / 86400.0, to / 86400.0, at.game.heroes.iter().map(|h| h.level).max().unwrap(), at.watch.problems.iter().take(3).collect::<Vec<_>>());
-        println!("         dps 10^{:.0}, gold 10^{:.0}, {} ascensions, {} points", at.game.dps(&d).log10(), at.game.stats.gold_earned.log10(), at.diary.ascensions.len(), at.game.bp_earned);
+        println!("{:8} growth {:?} league {h}: ready day {:.2}, Champion day {:.2} (target {:.2}), HP 10^{hp:.0}, top level {}, problems {:?}", d.regions[r].name, &d.balance.growth[d.balance.growth.len() - stretches.len()..], ready / 86400.0, average(&at) / 86400.0, to / 86400.0, at[0].game.heroes.iter().map(|h| h.level).max().unwrap(), at.iter().flat_map(|x| x.watch.problems.iter().take(2)).collect::<Vec<_>>());
+        for x in &at {
+            println!("         day {:.1}, dps 10^{:.0}, gold 10^{:.0}, {} ascensions, {} points", x.seconds / 86400.0, x.game.dps(&d).log10(), x.game.stats.gold_earned.log10(), x.diary.ascensions.len(), x.game.bp_earned);
+        }
     }
     let rows: Vec<String> = d.balance.growth.iter().map(|(n, g)| format!("[{n}, {g}]")).collect();
     let league: Vec<String> = d.balance.league_hp.iter().map(|h| h.to_string()).collect();
