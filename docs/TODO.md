@@ -1,6 +1,6 @@
 # Erin's First Incremental TODO
 
-Last updated: 2026-12-26. Claude shows this list at the end of each finished task.
+Last updated: 2026-12-27. Claude shows this list at the end of each finished task.
 
 ## Done
 - [x] Owner's creature images: all 1,025 in the game and on the website (2026-12-25)
@@ -59,9 +59,16 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Balance pass to a year with all of it; the longest wait for one Pokémon is now about a week, at the very end (2026-12-26)
 - [x] Gilds: settled, shinies replace them (owner, 2026-12-26)
 - [x] Crowns on every Big Pokémon's head (2026-12-26)
+- [x] Messages close with a press (2026-12-27)
+- [x] Settings, Trainer Card and Hall of Fame can be opened again: something lay over their buttons (2026-12-27)
+- [x] Starters by best zone, plus Pikachu (2026-12-27)
+- [x] Choose who goes on a Poké Job (2026-12-27)
+- [x] Pokédex texts, category, size and evolutions (2026-12-27)
+- [x] How It Works and Key Items windows (2026-12-27)
+- [x] Level 1000 gives every monster x10 damage (2026-12-27)
 
 ## Later (owner asked to be reminded)
-- [ ] Tell Claude which of the new mechanics are fun and which are too much
+- [ ] Tell Claude which of the new mechanics are fun and which are too much (mystery gifts and Who's That Pokémon: loved)
 - [ ] More ideas if wanted: natures, berries, a rival, music
 
 ## Pictures to add (owner)

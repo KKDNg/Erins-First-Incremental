@@ -48,12 +48,19 @@ try {
   if (process.argv[3]) await page.screenshot({ path: process.argv[3] });
 
   // With a real mouse: something lying on top of a button only shows this way
+  const clicks = [];
   for (const [name, at] of [['Options', first.gear], ['Trainer Card', first.card]]) {
     await ask('close');
-    await sleep(0.5);
-    await page.mouse.click(...at, { delay: 200 });
-    await sleep(1.5);
-    need((await state()).window, `a click opens the ${name}`);
+    let tries = 0, open = false;
+    while (!open && tries < 3) { // the first click on a page may only give it the focus
+      tries++;
+      await sleep(0.5);
+      await page.mouse.click(...at, { delay: 200 });
+      await sleep(1.5);
+      open = (await state()).window;
+    }
+    clicks.push(`${name} ${tries}`);
+    need(open, `a click opens the ${name} (${tries})`);
   }
   await ask('close');
 
@@ -98,7 +105,7 @@ try {
   need(JSON.parse(await phone.evaluate(() => { window.erinDo('state'); return window.erinSays; })).window, 'a tap opens the Options');
   const third = JSON.parse(await phone.evaluate(() => { window.erinDo('state'); return window.erinSays; }));
   need(third.seconds >= second.seconds, `it runs on a phone-sized screen: ${JSON.stringify(third)}`);
-  say('notice', `starts in ${loading}s, ${first.fps} frames a second without a graphics card, save code ${code.length} letters, ${lines.length} console lines`);
+  say('notice', `starts in ${loading}s, ${first.fps} frames a second without a graphics card, save code ${code.length} letters, clicks needed: ${clicks.join(', ')}, ${lines.length} console lines`);
 } catch (e) {
   bad.push(String(e));
 } finally {

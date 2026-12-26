@@ -1,6 +1,6 @@
 # Roadmap
 
-Last updated: 2026-12-26. Status: **The whole journey is in: nine regions, gyms, leagues and moves. So are weather, abilities, Mega Evolution and the rest of the evening of 2026-12-26. Next: playing it, and changing what is not fun.**
+Last updated: 2026-12-27. Status: **The whole journey is in: nine regions, gyms, leagues and moves. So are weather, abilities, Mega Evolution and the rest of the evening of 2026-12-26. Next: playing it, and changing what is not fun.**
 
 The rule for every step: if it makes the game harder to explain, leave it out.
 
@@ -57,6 +57,12 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] Big ones that stand in the way get tired, and a new balance over the year
 - [x] The website can go on a phone's home screen; every version is played in a real browser before it is published
 - [x] Trainer upgrades every 1,000 levels
+- [x] Level 1000: x10 damage for every monster
+- [x] Choose who goes on a Poké Job
+- [x] Starters of the newest region you have reached, and always Pikachu
+- [x] A Pokédex page for everyone, with an own text
+- [x] How It Works and Key Items windows
+- [x] Messages close with a press
 - [x] A pace that starts quick and slows down over the year
 - [x] Room for trainer pictures on gym cards and in battles
 - [x] Crowns on the heads of all 1,025 Big creatures
