@@ -12,7 +12,7 @@
 //! - Eggs: some long jobs bring one instead. It hatches into the family of a creature you know, which does 25% more
 //!   damage for good.
 //! - Who's That Pokémon: every now and then a shadow to name. Right answers pay gold, more the longer the streak.
-//! - Tired Big ones: a Big creature you are stuck at loses 1% of its HP every hour, up to 60%, so no wall lasts for weeks.
+//! - Tired Big ones: a Big creature you are stuck at loses 1% of its HP every hour, up to 80%, so no wall lasts for weeks.
 //! - Pokédex: every creature whose Big version you ever beat gives the whole team 1% more damage, for good.
 //! - Pokérus: one win in 21,845 (as in the games) gives a party member 50% more damage until you ascend.
 //! - Partner: a starter you choose for every journey. All monsters of its type do 50% more damage until you ascend.
@@ -151,7 +151,7 @@ pub const QUIZ_FROM: u32 = 8;
 
 /// How much of its HP a Big creature loses per hour you are stuck at it, and the most it can lose.
 pub const TIRED: f64 = 0.01;
-pub const TIRED_MOST: f64 = 0.6;
+pub const TIRED_MOST: f64 = 0.8;
 
 /// Every registered creature adds this to the whole team's damage. They add up.
 pub const DEX_BONUS: f64 = 0.01;

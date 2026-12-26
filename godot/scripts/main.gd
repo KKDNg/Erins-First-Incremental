@@ -214,6 +214,7 @@ func _web_hooks() -> void:
 				_show_page(String(args[1]))
 		JavaScriptBridge.get_interface("window").erinSays = out)
 	JavaScriptBridge.get_interface("window").erinDo = _web_hook
+	JavaScriptBridge.eval("document.querySelector('canvas').focus()", true)  # or the first click is lost on doing that
 
 
 ## Where the middle of something is on the web page.
