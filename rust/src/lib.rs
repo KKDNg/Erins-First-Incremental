@@ -30,7 +30,7 @@ pub struct IncrementalGame {
 #[godot_api]
 impl INode for IncrementalGame {
     fn init(base: Base<Node>) -> Self {
-        IncrementalGame { base, data: Data::load(), game: Game::default(), events: Vec::new() }
+        IncrementalGame { base, data: Data::load(), game: Game::new_game(), events: Vec::new() }
     }
 }
 
@@ -105,7 +105,7 @@ impl IncrementalGame {
     /// Start over from zone 1.
     #[func]
     fn reset(&mut self) {
-        self.game = Game::default();
+        self.game = Game::new_game();
         self.events.clear();
     }
 
@@ -177,6 +177,11 @@ impl IncrementalGame {
                 Event::Virus(number) => {
                     d.set("kind", "virus");
                     d.set("number", number as i64);
+                }
+                Event::Medal { kind, level } => {
+                    d.set("kind", "medal");
+                    d.set("medal", kind as i64);
+                    d.set("level", level as i64);
                 }
                 Event::TowerWon { floor, points } => {
                     d.set("kind", "tower_won");
@@ -539,6 +544,16 @@ impl IncrementalGame {
         self.ok_hero(i).zip(self.ok_move(m)).is_some_and(|(i, m)| self.game.learn(&self.data, i, m))
     }
 
+    /// Upgrades that can be bought now, and buying all of them, the cheapest first (returns how many).
+    #[func]
+    fn upgrades_ready(&self) -> i64 {
+        self.game.upgrades_ready(&self.data) as i64
+    }
+    #[func]
+    fn learn_all(&mut self) -> i64 {
+        self.game.learn_all(&self.data) as i64
+    }
+
     /// How often this creature lands a critical hit, from 0 to 1.
     #[func]
     fn critical_chance(&self, number: i64) -> f64 {
@@ -567,7 +582,12 @@ impl IncrementalGame {
     }
     #[func]
     fn party_boost(&self) -> i64 {
-        rules::PARTY_BOOST as i64
+        self.game.party_boost() as i64
+    }
+    /// Fill the party with the strongest against the creature in front of you. False during a battle.
+    #[func]
+    fn best_party(&mut self) -> bool {
+        self.game.best_party(&self.data)
     }
     /// Put a hero in the party or take it out. False if the party is full, it is the Trainer, or a battle is on.
     #[func]
@@ -742,7 +762,7 @@ impl IncrementalGame {
     }
     #[func]
     fn weather_percent(&self) -> i64 {
-        ((mechanics::WEATHER_BOOST - 1.0) * 100.0).round() as i64
+        ((self.game.weather_boost() - 1.0) * 100.0).round() as i64
     }
     /// Pokédex number of the party member that brings the weather, or 0.
     #[func]
@@ -811,10 +831,13 @@ impl IncrementalGame {
     fn has_mega(&self, number: i64) -> bool {
         self.ok_number(number).is_some_and(|n| self.data.dex[n as usize - 1].mega)
     }
-    /// The Mega Evolved hero, or -1.
     #[func]
-    fn mega(&self) -> i64 {
-        self.game.mega.map_or(-1, |i| i as i64)
+    fn is_mega(&self, i: i64) -> bool {
+        self.ok_hero(i).is_some_and(|i| self.game.heroes[i].mega)
+    }
+    #[func]
+    fn megas_at_once(&self) -> i64 {
+        self.game.megas_at_once() as i64
     }
     #[func]
     fn mega_boost(&self) -> i64 {
@@ -969,6 +992,88 @@ impl IncrementalGame {
     #[func]
     fn fight_tower(&mut self) -> bool {
         self.game.fight_tower(&self.data, &mut self.events)
+    }
+
+    // ----- the partner -----
+
+    /// The starter chosen for this journey as it looks now, or 0.
+    #[func]
+    fn partner(&self) -> i64 {
+        self.game.partner_now().unwrap_or(0) as i64
+    }
+    #[func]
+    fn partner_type(&self) -> i64 {
+        self.game.partner_type(&self.data).map_or(-1, |t| t as i64)
+    }
+    #[func]
+    fn partner_percent(&self) -> i64 {
+        ((mechanics::PARTNER_BOOST - 1.0) * 100.0).round() as i64
+    }
+    #[func]
+    fn starters(&self, r: i64) -> PackedInt32Array {
+        mechanics::STARTERS.get(r as usize).map_or_else(PackedInt32Array::new, |s| s.iter().map(|&n| n as i32).collect())
+    }
+    /// The furthest region you have ever been to.
+    #[func]
+    fn region_ever(&self) -> i64 {
+        self.data.region_of(self.game.best_ever.max(self.game.highest)) as i64
+    }
+    #[func]
+    fn choose_partner(&mut self, number: i64) -> bool {
+        self.ok_number(number).is_some_and(|n| self.game.choose_partner(&self.data, n))
+    }
+
+    // ----- key items, medals and the Hall of Fame -----
+
+    #[func]
+    fn key_item_name(&self, r: i64) -> GString {
+        GString::from(mechanics::KEY_ITEMS.get(r as usize).map_or("", |k| k.0))
+    }
+    #[func]
+    fn key_item_text(&self, r: i64) -> GString {
+        GString::from(mechanics::KEY_ITEMS.get(r as usize).map_or("", |k| k.1))
+    }
+    #[func]
+    fn medal_kinds(&self) -> i64 {
+        mechanics::MEDALS.len() as i64
+    }
+    /// "name", "what", "have" (medals of this kind), "all", "now" (progress) and "next" (the next goal, 0 if none).
+    #[func]
+    fn medal(&self, k: i64) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        let Some((name, what, goals)) = mechanics::MEDALS.get(k as usize) else { return d };
+        let have = self.game.medals_of(k as usize);
+        d.set("name", *name);
+        d.set("what", *what);
+        d.set("have", have as i64);
+        d.set("all", goals.len() as i64);
+        d.set("now", self.game.medal_progress(k as usize));
+        d.set("next", goals.get(have as usize).copied().unwrap_or(0.0));
+        d
+    }
+    #[func]
+    fn medal_count(&self) -> i64 {
+        self.game.medal_count() as i64
+    }
+    #[func]
+    fn medal_percent(&self) -> i64 {
+        (mechanics::MEDAL_GOLD * 100.0 * self.game.medal_count() as f64).round() as i64
+    }
+    /// The Hall of Fame, first Champion first: "region", "seconds", "journey" and "party" (Pokédex numbers).
+    #[func]
+    fn hall(&self) -> Array<VarDictionary> {
+        self.game
+            .hall
+            .iter()
+            .map(|f| {
+                let mut d = VarDictionary::new();
+                d.set("region", f.region as i64);
+                d.set("seconds", f.seconds);
+                d.set("journey", f.journey as i64);
+                d.set("party", &f.party.iter().map(|&n| n as i32).collect::<PackedInt32Array>());
+                d
+            })
+            .collect()
     }
 
     // ----- statistics -----

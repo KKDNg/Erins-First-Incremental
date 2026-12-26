@@ -4,6 +4,9 @@ extends Control
 
 var tint := Color("#43a047")
 var _rocks := PackedFloat32Array()
+var _stars := PackedVector3Array()
+## For tests: a fixed hour instead of the real one.
+var time_of_day := -1.0
 
 
 func _ready() -> void:
@@ -12,7 +15,18 @@ func _ready() -> void:
 	rng.seed = 42
 	for i in 9:
 		_rocks.append(rng.randf_range(0.55, 1.0))
+	for i in 60:
+		_stars.append(Vector3(rng.randf(), rng.randf(), rng.randf()))
 	resized.connect(queue_redraw)
+
+
+## 0 at night, 1 by day, in between from 5 to 7 in the morning and from 17 to 19 in the evening.
+func daylight() -> float:
+	var hour := time_of_day
+	if hour < 0.0:
+		var t := Time.get_time_dict_from_system()
+		hour = float(t["hour"]) + float(t["minute"]) / 60.0
+	return clampf(minf((hour - 5.0) / 2.0, (19.0 - hour) / 2.0), 0.0, 1.0)
 
 
 func set_tint(c: Color) -> void:
@@ -30,17 +44,29 @@ func _draw() -> void:
 	var h := size.y
 	var top := tint.darkened(0.82)
 	var bottom := tint.darkened(0.6)
+	# The sky follows the real time of day: light by day, warm at dawn and dusk, stars and a moon at night
+	var sun := daylight()
+	top = top.lerp(tint.lerp(Color("#7fb8ea"), 0.65).darkened(0.35), sun)
+	bottom = bottom.lerp(tint.lerp(Color("#cfe6f7"), 0.5).darkened(0.28), sun)
+	var warm := 1.0 - absf(sun - 0.5) * 2.0
+	bottom = bottom.lerp(Color("#d9793f").darkened(0.25), warm * 0.6)
 	# Backdrop gradient in bands
 	var bands := 12
 	for i in bands:
 		var c := top.lerp(bottom, float(i) / (bands - 1))
 		draw_rect(Rect2(0, h * i / bands, w, h / bands + 1), c)
+	if sun < 0.5:
+		for s in _stars:
+			draw_circle(Vector2(s.x * w, s.y * h * 0.55), 0.8 + s.z, Color(1, 1, 1, (0.35 + 0.5 * s.z) * (1.0 - sun * 2.0)))
+		var moon := Vector2(w * 0.13, h * 0.13)
+		draw_circle(moon, 20.0, Color(1.0, 0.97, 0.82, 0.9 * (1.0 - sun * 2.0)), true, -1.0, true)
+		draw_circle(moon + Vector2(8, -5), 17.0, top, true, -1.0, true)
 	# Rock columns behind
 	for i in _rocks.size():
 		var x := w * (i + 0.5) / _rocks.size()
 		var rh := h * 0.55 * _rocks[i]
 		var rw := w * 0.09
-		var c := tint.darkened(0.72).lerp(Color.BLACK, 0.2)
+		var c := tint.darkened(0.72).lerp(Color.BLACK, 0.2).lerp(tint.darkened(0.45), sun)
 		var pts := PackedVector2Array([
 			Vector2(x - rw, h * 0.62), Vector2(x - rw * 0.7, h * 0.62 - rh * 0.7),
 			Vector2(x - rw * 0.2, h * 0.62 - rh), Vector2(x + rw * 0.4, h * 0.62 - rh * 0.85),

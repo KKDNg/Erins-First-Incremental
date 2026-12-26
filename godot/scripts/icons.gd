@@ -48,6 +48,23 @@ func _draw() -> void:
 			draw_rect(Rect2(c + Vector2(-0.14, -0.36) * r, Vector2(0.28, 1.21) * r), bow)
 			for side in [-1.0, 1.0]:
 				draw_arc(c + Vector2(side * 0.3, -0.58) * r, r * 0.24, 0, TAU, 20, bow, r * 0.14, true)
+		"card":
+			draw_rect(Rect2(c + Vector2(-0.95, -0.68) * r, Vector2(1.9, 1.36) * r), ink)
+			draw_circle(c + Vector2(-0.45, -0.16) * r, r * 0.22, Color("#3a2410"), true, -1.0, true)
+			draw_rect(Rect2(c + Vector2(-0.75, 0.14) * r, Vector2(0.6, 0.3) * r), Color("#3a2410"))
+			for i in 3:
+				draw_line(c + Vector2(0.1, -0.35 + 0.33 * i) * r, c + Vector2(0.75, -0.35 + 0.33 * i) * r, Color("#3a2410"), r * 0.13)
+		"medal0", "medal1", "medal2", "medal3":
+			var metal: Color = {"medal0": Color("#b5a37c"), "medal1": Color("#cd8a4b"), "medal2": Color("#c3ccd6"), "medal3": Color("#ffcf3f")}[what]
+			for side in [-1.0, 1.0]:
+				draw_colored_polygon(PackedVector2Array([c + Vector2(side * 0.1, -0.1) * r, c + Vector2(side * 0.75, -1.0) * r, c + Vector2(side * 0.3, -1.0) * r, c + Vector2(-side * 0.2, -0.2) * r]),
+					Color("#a89a7c") if what == "medal0" else Color("#4a7fd0") if side < 0 else Color("#d9433f"))
+			draw_circle(c + Vector2(0, 0.28) * r, r * 0.68, metal.darkened(0.3), true, -1.0, true)
+			draw_circle(c + Vector2(0, 0.28) * r, r * 0.56, metal, true, -1.0, true)
+			var star := PackedVector2Array()
+			for k in 10:
+				star.append(c + Vector2(0, 0.28) * r + Vector2.from_angle(TAU * k / 10.0 - PI / 2.0) * r * (0.4 if k % 2 == 0 else 0.17))
+			draw_colored_polygon(star, metal.lightened(0.45))
 		"weather0", "weather1":
 			var sun := Color("#ffcf3f") if what == "weather1" else Color("#ffe9a0")
 			for i in 8:

@@ -34,6 +34,7 @@ func _until(what: String, done: Callable, seconds := 12.0) -> void:
 
 ## Gifts, weather, abilities, Mega Evolution, jobs, the Pokédex, the tower and the options window.
 func _new_mechanics() -> void:
+	main.hints_seen = main.HINTS.keys()
 	main._show_page("heroes")
 	main.hero_scroll.scroll_vertical = 0
 	_edit(func(d: Dictionary) -> void:
@@ -66,7 +67,7 @@ func _new_mechanics() -> void:
 	_check("the Mega button shows for Venusaur", venusaur["mega"].visible and main.game.has_mega(3))
 	await _click(venusaur["mega"])
 	await _frames(20)
-	_check("Mega Venusaur does three times the damage: " + main.toast_label.text, g.mega() == 1 and absf(g.hero_dps(1) / alone - 3.0) < 0.01 and venusaur["name"].text == "Mega Venusaur")
+	_check("Mega Venusaur does three times the damage: " + main.toast_label.text, g.is_mega(1) and absf(g.hero_dps(1) / alone - 3.0) < 0.01 and venusaur["name"].text == "Mega Venusaur")
 	main.toast_panel.visible = false
 	await _shot("21_mega")
 	for w in [1, 3, 4, 5, 6, 0]:
@@ -107,6 +108,73 @@ func _new_mechanics() -> void:
 	await _shot("24b_dex_entry")
 	main._close_popup()
 	await _frames(5)
+	# Trainer Card, medals and the Hall of Fame
+	_edit(func(d: Dictionary) -> void:
+		d["party"] = [1, 2, 3, 4, 5, 6]
+		d["partner"] = 4
+		d["hall"] = [{"region": 0, "seconds": 200000.0, "journey": 2, "party": [3, 6, 9, 12, 15, 18]}])
+	await _frames(20)
+	main.card_page.open()
+	await _frames(20)
+	await _shot("27_card")
+	await main.card_page.save_picture()
+	_check("the card is saved: " + main.toast_label.text, FileAccess.file_exists("user://trainer-card.png"))
+	var picture := Image.load_from_file("user://trainer-card.png")
+	picture.save_png(out_dir.path_join("27b_saved_card.png"))
+	main.toast_panel.visible = false
+	main.card_page.show_medals()
+	await _frames(10)
+	await _shot("28_medals")
+	main.card_page.show_hall()
+	await _frames(10)
+	await _shot("28b_hall")
+	main._close_popup()
+	await _frames(3)
+	# The partner
+	main._show_page("heroes")
+	main.hero_scroll.scroll_vertical = 0
+	await _frames(20)
+	_check("the partner evolved with the journey", g.partner() in [5, 6])
+	await _shot("29_partner_on_the_row")
+	_edit(func(d: Dictionary) -> void: d["partner"] = null)
+	main.partner_page.open()
+	await _frames(20)
+	await _shot("29b_choose_partner")
+	await _click(main.popup.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.custom_minimum_size.y == 230.0)[2])
+	await _frames(10)
+	_check("a partner: " + main.toast_label.text, g.partner() in [7, 8, 9] and main.popup == null)
+	main.toast_panel.visible = false
+	for hour in [12.0, 18.0, 0.0]:
+		main.scenery.time_of_day = hour
+		main.scenery.queue_redraw()
+		await _frames(5)
+		await _shot("30_hour_%d" % int(hour))
+	main.scenery.time_of_day = -1.0
+	# Learn All
+	_edit(func(d: Dictionary) -> void:
+		d["gold"] = 1e42
+		for h in d["heroes"].slice(1):
+			h["level"] = 250)
+	await _frames(20)
+	var ready: int = g.upgrades_ready()
+	_check("upgrades wait: " + main.learn_button.text, ready > 10 and main.learn_button.visible)
+	await _shot("31_learn_all")
+	await _click(main.learn_button)
+	await _frames(20)
+	_check("learned: " + main.toast_label.text, g.upgrades_ready() == 0 and not main.learn_button.visible)
+	main.toast_panel.visible = false
+	# Hints for new features come one at a time
+	main.hints_seen = []
+	await _frames(40)
+	_check("a hint: " + main.toast_label.text, main.toast_panel.visible and main.hints_seen.size() == 1)
+	main.hints_seen = main.HINTS.keys()
+	main.toast_panel.visible = false
+	# Best party
+	_edit(func(d: Dictionary) -> void: d["party"] = [])
+	await _click(main.hero_scroll.get_parent().find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Best")[0])
+	await _frames(5)
+	_check("the strongest six: " + main.toast_label.text, g.party().size() == 6)
+	main.toast_panel.visible = false
 	# Tower
 	await _click(main.tab_gyms)
 	await _frames(20)
@@ -144,7 +212,12 @@ func _new_mechanics() -> void:
 	await _frames(5)
 	_check("and undo", g.highest_zone() == zone and main.rows.size() == g.hero_count())
 	main.toast_panel.visible = false
-	_edit(func(d: Dictionary) -> void: d["mega"] = null)
+	_edit(func(d: Dictionary) -> void:
+		d["megas"] = []
+		d["party"] = []
+		d["trainer_boosts"] = 0
+		d["jobs"] = [])
+	main.hints_seen = main.HINTS.keys()
 
 
 func _click(on: Control) -> void:
@@ -191,7 +264,12 @@ func _run() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	g = main.game
+	main.hints_seen = main.HINTS.keys()  # they have their own test
 	await _frames(10)
+	_check("a new game starts with choosing a partner", main.popup != null)
+	await _shot("00_partner")
+	main._close_popup()
+	await _frames(5)
 	await _shot("01_start")
 
 	# HP falls in a straight line at the DPS shown, with no numbers flying off.

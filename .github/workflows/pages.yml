@@ -117,6 +117,7 @@ jobs:
         run: |
           python3 tools/web_pics.py godot/pics export/web/pics
           python3 tools/web_pics.py godot/shiny export/web/shiny
+          cp web-app/* export/web/   # so a phone can put it on its home screen
 
       - name: Play the finished website in Chrome (stops here if it is broken)
         run: |

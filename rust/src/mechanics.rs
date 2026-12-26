@@ -11,6 +11,9 @@
 //! - Poké Jobs: three on offer. Up to three monsters go away for some hours and bring back gold or Battle Points.
 //! - Pokédex: every creature whose Big version you ever beat gives the whole team 1% more damage, for good.
 //! - Pokérus: one win in 21,845 (as in the games) gives a party member 50% more damage until you ascend.
+//! - Partner: a starter you choose for every journey. All monsters of its type do 50% more damage until you ascend.
+//! - Key items: every Champion gives one, for good, with something from the games of that region (`KEY_ITEMS`).
+//! - Medals: goals in thirteen kinds, for good; each adds 2% gold. Hall of Fame: who was in the party at every Champion.
 //! - Battle Tower: from the first Champion on. Every floor is beaten once, for good, and pays Battle Points.
 
 use crate::rules::*;
@@ -143,6 +146,57 @@ pub const TOWER_STEP: u32 = 40;
 /// Every tenth floor has a Tower Tycoon: three legendaries with twice the HP, for three times the points.
 pub const TYCOON: u32 = 10;
 
+/// The starters of every region. A partner evolves for the looks of it at these zones: ten times the usual levels.
+pub const STARTERS: [[u32; 3]; REGIONS] =
+    [[1, 4, 7], [152, 155, 158], [252, 255, 258], [387, 390, 393], [495, 498, 501], [650, 653, 656], [722, 725, 728], [810, 813, 816], [906, 909, 912]];
+pub const PARTNER_BOOST: f64 = 1.5;
+pub const PARTNER_EVOLVES: [u32; 2] = [160, 360];
+
+/// What each region's Champion gives you: a name, and what it does.
+pub const KEY_ITEMS: [(&str, &str); REGIONS] = [
+    ("Key Stone", "One Monster At A Time Can Mega Evolve"),
+    ("Roaming Map", "Roaming Legendaries Come Twice As Often"),
+    ("Weather Radar", "Weather Boosts Its Types By 100%"),
+    ("Poke Radar", "x2 Shiny Chance"),
+    ("Dream Mist", "Mystery Gifts Come Twice As Often"),
+    ("Mega Ring", "Two Monsters At A Time Can Mega Evolve"),
+    ("Z-Power Ring", "Type Skills Triple The Damage"),
+    ("Dynamax Band", "The First Monster In Your Party Does x3 Damage"),
+    ("Tera Orb", "Your Party Does x5 Damage Instead Of x3"),
+];
+pub const RADAR_WEATHER: f64 = 2.0;
+pub const Z_SKILL: f64 = 3.0;
+pub const DYNAMAX: f64 = 3.0;
+pub const TERA_PARTY: f64 = 5.0;
+
+/// Medals: what they are for, and the goals.
+pub const MEDALS: [(&str, &str, &[f64]); 13] = [
+    ("Explorer", "Best Zone", &[100.0, 500.0, 1510.0, 2510.0, 3860.0, 4930.0, 6490.0, 7210.0, 8090.0, 9050.0, 10250.0]),
+    ("Fighter", "Wins", &[1e3, 1e4, 1e5, 1e6, 1e8, 1e10, 1e12]),
+    ("Collector", "Badges, Ribbons And Trophies", &[1.0, 8.0, 13.0, 26.0, 52.0, 78.0, 117.0]),
+    ("Shiny Hunter", "Shiny Families", &[1.0, 10.0, 50.0, 100.0, 250.0, 500.0]),
+    ("Shiny Fan", "Finds Of The Same Shiny Family", &[2.0, 4.0, 7.0, 10.0]),
+    ("Traveller", "Ascensions", &[1.0, 3.0, 6.0, 10.0, 20.0]),
+    ("Climber", "Battle Tower Floors", &[1.0, 10.0, 25.0, 50.0, 100.0, 200.0]),
+    ("Legend Chaser", "Roaming Legendaries Beaten", &[1.0, 10.0, 50.0, 150.0, 500.0]),
+    ("Good Friend", "Mystery Gifts Opened", &[5.0, 50.0, 500.0, 5000.0]),
+    ("Employer", "Jobs Done", &[1.0, 25.0, 100.0, 500.0]),
+    ("Banker", "Gold Earned", &[1e6, 1e20, 1e50, 1e100, 1e150, 1e200, 1e250]),
+    ("Old Hand", "Hours Played", &[1.0, 10.0, 100.0, 1000.0, 5000.0]),
+    ("Team Player", "Monsters On Your Team", &[10.0, 50.0, 100.0, 250.0, 500.0]),
+];
+pub const MEDAL_GOLD: f64 = 0.02;
+
+/// A Champion beaten for the first time, and who was there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Fame {
+    pub region: usize,
+    /// Seconds played, and which journey it was (1 = the first).
+    pub seconds: f64,
+    pub journey: u32,
+    pub party: Vec<u32>,
+}
+
 fn share(x: u32) -> f64 {
     x as f64 / (u32::MAX as f64 + 1.0)
 }
@@ -220,7 +274,7 @@ impl Game {
                 if self.gift_wait <= 1e-9 {
                     left = -self.gift_wait;
                     self.gifts += 1;
-                    self.gift_wait = GIFT_WAIT * (1.0 + share(self.random()));
+                    self.gift_wait = GIFT_WAIT * (1.0 + share(self.random())) * if self.has_key_item(4) { 0.5 } else { 1.0 };
                     ev.push(Event::GiftArrived);
                 }
             }
@@ -299,12 +353,28 @@ impl Game {
         self.has_key_stone() && self.heroes.get(i).is_some_and(|h| data.creature(h.number).is_some_and(|c| c.mega))
     }
 
-    /// Mega Evolve this hero (and nobody else), or turn it back. Not during a battle.
+    /// How many can be Mega Evolved at once.
+    pub fn megas_at_once(&self) -> usize {
+        if self.has_key_item(5) { 2 } else { self.has_key_stone() as usize }
+    }
+
+    /// Mega Evolve this hero, or turn it back. The one that was Mega Evolved for longest turns back if there are too
+    /// many. Not during a battle.
     pub fn toggle_mega(&mut self, data: &Data, i: usize) -> bool {
         if self.busy() || !self.can_mega(data, i) || self.heroes[i].away {
             return false;
         }
-        self.mega = if self.mega == Some(i) { None } else { Some(i) };
+        match self.megas.iter().position(|&m| m == i) {
+            Some(k) => {
+                self.megas.remove(k);
+            }
+            None => {
+                self.megas.push(i);
+                if self.megas.len() > self.megas_at_once() {
+                    self.megas.remove(0);
+                }
+            }
+        }
         self.show_party();
         true
     }
@@ -317,6 +387,7 @@ impl Game {
             return None;
         }
         self.gifts -= 1;
+        self.stats.gifts += 1;
         let luck = self.random() % 100;
         let gift = match luck {
             0..=2 if self.highest > BP_ZONE as u32 => Gift::Points(self.find_points(1.0)),
@@ -370,7 +441,7 @@ impl Game {
         let Some(j) = self.jobs.get(k).filter(|j| j.team.is_empty()) else { return vec![] };
         let right = |i: usize| data.creature(self.heroes[i].number).is_some_and(|c| c.types.contains(&j.wants));
         let mut all: Vec<usize> = (1..self.heroes.len())
-            .filter(|&i| self.heroes[i].level > 0 && !self.heroes[i].in_party && !self.heroes[i].away && self.mega != Some(i))
+            .filter(|&i| self.heroes[i].level > 0 && !self.heroes[i].in_party && !self.heroes[i].away && !self.heroes[i].mega)
             .collect();
         all.sort_by(|&a, &b| right(b).cmp(&right(a)).then(self.heroes[a].raw().total_cmp(&self.heroes[b].raw())));
         all.truncate(JOB_TEAM);
@@ -410,6 +481,7 @@ impl Game {
     pub fn finish_job(&mut self, data: &Data, k: usize) -> Option<(f64, f64)> {
         let j = self.jobs.get(k).filter(|j| !j.team.is_empty() && j.left <= 0.0)?;
         let (points, worth) = (j.points, j.worth);
+        self.stats.jobs += 1;
         let pay = self.job_pay(data, k, worth);
         let got = if points {
             (0.0, self.find_points(pay.max(1.0)))
@@ -434,6 +506,155 @@ impl Game {
 
     pub fn dex_mult(&self, data: &Data) -> f64 {
         1.0 + DEX_BONUS * self.registered(data) as f64
+    }
+
+    // ----- the partner -----
+
+    /// Choose a starter for this journey, from any region you have ever been to. It stays until you ascend.
+    pub fn choose_partner(&mut self, data: &Data, number: u32) -> bool {
+        let last = data.region_of(self.best_ever.max(self.highest));
+        let ok = self.partner.is_none() && STARTERS.iter().take(last + 1).any(|s| s.contains(&number));
+        if ok {
+            self.partner = Some(number);
+        }
+        ok
+    }
+
+    /// What it looks like now: starters have their evolutions right after them.
+    pub fn partner_now(&self) -> Option<u32> {
+        self.partner.map(|n| n + PARTNER_EVOLVES.iter().filter(|&&z| self.highest > z).count() as u32)
+    }
+
+    pub fn partner_type(&self, data: &Data) -> Option<usize> {
+        self.partner.map(|n| data.dex[n as usize - 1].types[0])
+    }
+
+    // ----- key items -----
+
+    pub fn has_key_item(&self, region: usize) -> bool {
+        self.has_badge(region, CHAMPION)
+    }
+
+    pub fn weather_boost(&self) -> f64 {
+        if self.has_key_item(2) { RADAR_WEATHER } else { WEATHER_BOOST }
+    }
+
+    pub fn skill_boost(&self) -> f64 {
+        if self.has_key_item(6) { Z_SKILL } else { SKILL_BOOST }
+    }
+
+    pub fn party_boost(&self) -> f64 {
+        if self.has_key_item(8) { TERA_PARTY } else { PARTY_BOOST }
+    }
+
+    // ----- the party -----
+
+    /// Fill the party with the strongest monsters against the creature in front of you.
+    pub fn best_party(&mut self, data: &Data) -> bool {
+        if self.busy() {
+            return false;
+        }
+        self.party.clear();
+        self.show_party();
+        let sp = self.monster.as_ref().map_or_else(|| data.dex_of(self.zone), |m| m.sp);
+        let eff = std::array::from_fn(|t| data.effectiveness(t, sp));
+        let b = self.boosts(data);
+        let mut all: Vec<(f64, usize)> = (1..self.heroes.len())
+            .filter(|&i| self.heroes[i].level > 0 && !self.heroes[i].away)
+            .map(|i| (self.heroes[i].raw() * self.heroes[i].type_factor(data, &eff) * self.heroes[i].boost_factor(data, &b), i))
+            .collect();
+        all.sort_by(|a, b| b.0.total_cmp(&a.0));
+        self.party = all.iter().take(PARTY).map(|x| x.1).collect();
+        self.show_party();
+        !self.party.is_empty()
+    }
+
+    // ----- upgrades all at once -----
+
+    /// The cheapest upgrade that can be bought now: its price, the hero, and the move (None: the Trainer's own).
+    fn cheapest_upgrade(&self, data: &Data) -> Option<(f64, usize, Option<u16>)> {
+        let own = self.can_buy_trainer_boost().then(|| (self.trainer_boost(self.trainer_boosts).1, 0, None));
+        let moves = self.heroes.iter().enumerate().flat_map(|(i, h)| {
+            h.learns(data)
+                .iter()
+                .filter(move |l| h.level >= l.0 && !h.knows(l.1))
+                .map(move |l| (self.upgrade_price(i, l.0), i, Some(l.1)))
+        });
+        own.into_iter().chain(moves).filter(|u| u.0 <= self.gold).min_by(|a, b| a.0.total_cmp(&b.0))
+    }
+
+    /// How many upgrades there are that you could buy one of now.
+    pub fn upgrades_ready(&self, data: &Data) -> usize {
+        let moves = |i: usize| self.heroes[i].learns(data).iter().filter(|l| self.can_learn(data, i, l.1)).count();
+        self.can_buy_trainer_boost() as usize + (0..self.heroes.len()).map(moves).sum::<usize>()
+    }
+
+    /// Buy upgrades, the cheapest first, until the gold runs out. Returns how many.
+    pub fn learn_all(&mut self, data: &Data) -> usize {
+        let mut n = 0;
+        while let Some((_, i, m)) = self.cheapest_upgrade(data) {
+            let ok = match m {
+                Some(m) => self.learn(data, i, m),
+                None => self.buy_trainer_boost(),
+            };
+            if !ok {
+                break;
+            }
+            n += 1;
+        }
+        n
+    }
+
+    // ----- medals and the Hall of Fame -----
+
+    /// How far you are in one kind of medal.
+    pub fn medal_progress(&self, kind: usize) -> f64 {
+        let s = &self.stats;
+        match kind {
+            0 => self.best_ever.max(self.highest) as f64 - 1.0,
+            1 => s.kills,
+            2 => self.badges.iter().map(|b| b.count_ones()).sum::<u32>() as f64,
+            3 => self.shiny_families() as f64,
+            4 => {
+                let mut all = self.shinies.clone();
+                all.sort_unstable();
+                all.chunk_by(|a, b| a == b).map(|c| c.len()).max().unwrap_or(0) as f64
+            }
+            5 => self.ascensions as f64,
+            6 => self.tower as f64,
+            7 => s.roamers as f64,
+            8 => s.gifts as f64,
+            9 => s.jobs as f64,
+            10 => s.gold_earned,
+            11 => s.seconds / 3600.0,
+            _ => self.heroes.len() as f64 - 1.0,
+        }
+    }
+
+    /// Medals of one kind you have. They stay, also when the number goes down again (the team after ascending).
+    pub fn medals_of(&self, kind: usize) -> u32 {
+        let now = MEDALS[kind].2.iter().filter(|&&x| self.medal_progress(kind) >= x).count() as u32;
+        now.max(self.medals.get(kind).copied().unwrap_or(0))
+    }
+
+    pub fn medal_count(&self) -> u32 {
+        self.medals.iter().sum()
+    }
+
+    pub fn look_for_medals(&mut self, ev: &mut Vec<Event>) {
+        self.medals.resize(MEDALS.len(), 0);
+        for k in 0..MEDALS.len() {
+            let n = self.medals_of(k);
+            if n > self.medals[k] {
+                self.medals[k] = n;
+                ev.push(Event::Medal { kind: k, level: n });
+            }
+        }
+    }
+
+    pub fn enter_hall(&mut self, region: usize) {
+        let party = self.party.iter().filter_map(|&i| self.heroes.get(i)).map(|h| h.number).collect();
+        self.hall.push(Fame { region, seconds: self.stats.seconds, journey: self.ascensions + 1, party });
     }
 
     // ----- Pokérus -----
@@ -642,9 +863,14 @@ mod tests {
         let was = g.hero_dps(&d, venusaur);
         assert!(g.toggle_mega(&d, venusaur) && (g.hero_dps(&d, venusaur) / was - MEGA_BOOST).abs() < 1e-9);
         let back = Game::from_json(&d, &g.to_json()).unwrap();
-        assert!(back.mega == Some(venusaur) && back.heroes == g.heroes);
-        assert!(g.toggle_mega(&d, charizard) && g.hero_dps(&d, venusaur) == was && g.mega == Some(charizard));
-        assert!(g.toggle_mega(&d, charizard) && g.mega.is_none());
+        assert!(back.megas == [venusaur] && back.heroes == g.heroes);
+        assert!(g.toggle_mega(&d, charizard) && g.hero_dps(&d, venusaur) == was && g.megas == [charizard]);
+        // The Champion of Kalos lets two do it at once
+        g.badges[5] = 1 << CHAMPION;
+        let blastoise = who(&g, 9);
+        assert!(g.toggle_mega(&d, venusaur) && g.megas == [charizard, venusaur]);
+        assert!(g.toggle_mega(&d, blastoise) && g.megas == [venusaur, blastoise] && !g.heroes[charizard].mega);
+        assert!(g.toggle_mega(&d, venusaur) && g.toggle_mega(&d, blastoise) && g.megas.is_empty());
         assert!(!g.can_mega(&d, 0) && !d.dex[24].mega && d.dex[149].mega);
     }
 
@@ -712,7 +938,105 @@ mod tests {
         g.highest = 401;
         g.jobs[1] = Job { wants: 1, length: 2, points: true, name: 0, team: vec![2], worth: 1.0, left: 0.0 };
         let waiting = g.bp_waiting();
-        assert!(g.ascend() && g.bp >= waiting + 1.0 && g.jobs.is_empty() && g.mega.is_none());
+        assert!(g.ascend() && g.bp >= waiting + 1.0 && g.jobs.is_empty() && g.megas.is_empty());
+    }
+
+    #[test]
+    fn a_partner_boosts_its_type_until_you_ascend() {
+        let d = Data::load();
+        let mut g = after(&d, 20);
+        let (venusaur, charizard) = (who(&g, 3), who(&g, 6));
+        let was = (g.hero_dps(&d, venusaur), g.hero_dps(&d, charizard));
+        assert!(!g.choose_partner(&d, 25) && !g.choose_partner(&d, 155), "a starter, from a region you know");
+        assert!(g.choose_partner(&d, 4) && !g.choose_partner(&d, 1), "only once");
+        assert!(g.hero_dps(&d, venusaur) == was.0 && (g.hero_dps(&d, charizard) / was.1 - PARTNER_BOOST).abs() < 1e-9);
+        assert_eq!((g.partner_now(), Game { highest: 161, ..g.clone() }.partner_now(), Game { highest: 361, ..g.clone() }.partner_now()), (Some(5), Some(5), Some(6)));
+        assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().partner, Some(4));
+        g.ascend();
+        assert!(g.partner.is_none());
+        for s in STARTERS.iter().flatten() {
+            assert!(d.dex[*s as usize].evolves_from == *s && d.dex[*s as usize + 1].evolves_from == s + 1, "{s}");
+        }
+    }
+
+    #[test]
+    fn every_champion_gives_a_key_item() {
+        let d = Data::load();
+        let mut g = after(&d, 40);
+        (1..=6).for_each(|i| assert!(g.toggle_party(i)));
+        g.use_skill(4);
+        g.weather = 1;
+        let first = g.hero_dps(&d, 1); // Venusaur: Grass, in the sun, with its skill on
+        let other = g.hero_dps(&d, 2);
+        let all = |g: &Game| g.badge_boosts(&d).all;
+        let mut with = |r: usize| {
+            g.badges = [0; REGIONS];
+            g.badges[r] = 1 << CHAMPION;
+            g.show_party();
+            (g.hero_dps(&d, 1) / first / all(&g), g.hero_dps(&d, 2) / other / all(&g), g.shiny_luck())
+        };
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(near(with(2).0, 2.0 / 1.5), "weather");
+        assert!(near(with(3).2, 2.0), "shinies");
+        assert!(near(with(6).0, 1.5), "skills");
+        assert!(near(with(7).0, 3.0) && near(with(7).1, 1.0), "the first of the party");
+        assert!(near(with(8).0, 5.0 / 3.0) && near(with(8).1, 5.0 / 3.0), "the whole party");
+    }
+
+    #[test]
+    fn learn_all_buys_the_cheapest_first() {
+        let d = Data::load();
+        let mut g = after(&d, 12);
+        assert!(g.upgrades_ready(&d) == 0 && g.learn_all(&d) == 0);
+        g.heroes.iter_mut().for_each(|h| h.level = 200);
+        g.gold = 1e60;
+        let ready = g.upgrades_ready(&d);
+        assert!(ready > 10);
+        assert_eq!(g.learn_all(&d), ready);
+        assert!(g.upgrades_ready(&d) == 0 && g.gold > 0.0 && g.trainer_boosts == 1);
+        // With little gold only the cheap ones
+        let mut g = after(&d, 12);
+        g.heroes.iter_mut().for_each(|h| h.level = 200);
+        let cheapest = { g.gold = 1e60; g.cheapest_upgrade(&d).unwrap().0 };
+        g.gold = cheapest;
+        assert!(g.learn_all(&d) == 1 && g.gold < 1.0);
+    }
+
+    #[test]
+    fn medals_stay_and_add_gold() {
+        let d = Data::load();
+        let mut g = after(&d, 60);
+        let mut ev = vec![];
+        let plain = g.gold_mult();
+        g.look_for_medals(&mut ev);
+        assert!(ev.contains(&Event::Medal { kind: 0, level: 2 }) && ev.contains(&Event::Medal { kind: 12, level: 1 }), "{ev:?}");
+        assert!((g.gold_mult() / plain - 1.0 - MEDAL_GOLD * g.medal_count() as f64).abs() < 1e-9);
+        let n = g.medal_count();
+        g.ascend();
+        ev.clear();
+        g.look_for_medals(&mut ev);
+        assert!(g.medals[12] == 1 && g.medal_count() == n + 1 && ev == [Event::Medal { kind: 5, level: 1 }], "the first ascension");
+        assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().medals, g.medals);
+    }
+
+    #[test]
+    fn the_best_party_is_the_strongest_against_what_is_there() {
+        let d = Data::load();
+        let mut g = after(&d, 60);
+        g.zone = 45; // Charmeleon
+        g.spawn(&d, &mut vec![]);
+        let sum = |g: &Game| g.dps(&d);
+        assert!(g.best_party(&d) && g.party.len() == PARTY);
+        let best = sum(&g);
+        // Swapping anyone for anyone else never helps
+        for k in 0..PARTY {
+            for i in (1..g.heroes.len()).filter(|i| !g.party.contains(i)) {
+                let mut t = g.clone();
+                t.party[k] = i;
+                t.show_party();
+                assert!(sum(&t) <= best * (1.0 + 1e-9) || t.weather_from().is_some());
+            }
+        }
     }
 
     #[test]

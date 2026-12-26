@@ -226,14 +226,14 @@ fn pick_party(g: &mut Game, d: &Data, t: &Targets) {
     let mut worth: Vec<(f64, usize)> = (1..g.heroes.len())
         .map(|i| {
             let h = &g.heroes[i];
-            let raw = h.raw() / if h.in_party { PARTY_BOOST } else { 1.0 } / if h.mega { MEGA_BOOST } else { 1.0 };
+            let raw = h.raw() / h.party_boost / if h.mega { MEGA_BOOST } else { 1.0 };
             (raw * team.parts.iter().map(|p| p.0 * p.3[i] / p.2.max(1e-300)).sum::<f64>(), i)
         })
         .collect();
     worth.sort_by(|a, b| b.0.total_cmp(&a.0));
     worth.retain(|x| !g.heroes[x.1].away);
     g.party = worth.iter().take(PARTY).map(|x| x.1).collect();
-    g.mega = worth.iter().map(|x| x.1).find(|&i| g.can_mega(d, i) && g.heroes[i].level > 0);
+    g.megas = worth.iter().map(|x| x.1).filter(|&i| g.can_mega(d, i) && g.heroes[i].level > 0).take(g.megas_at_once()).collect();
     g.show_party();
     // A monster that brings good weather can be worth the last place.
     let score = |g: &Game| {
@@ -252,7 +252,7 @@ fn pick_party(g: &mut Game, d: &Data, t: &Targets) {
         if std::mem::replace(&mut tried[w], true) {
             continue; // the strongest one that brings it was tried already
         }
-        g.party = std::iter::once(i).chain(usual.iter().copied().filter(|&k| k != i).take(PARTY - 1)).collect();
+        g.party = usual.iter().copied().filter(|&k| k != i).take(PARTY - 1).chain(std::iter::once(i)).collect();
         g.show_party();
         let s = score(g);
         if s > best.0 {
@@ -329,11 +329,11 @@ pub fn forecast(g: &Game, d: &Data, r: usize, who: usize, press: u8) -> usize {
 
 fn with_all_skills(g: &Game, mut b: Boosts) -> Boosts {
     for t in (0..TYPES).filter(|&t| g.skill_unlocked(t)) {
-        b.by_type[t] *= SKILL_BOOST;
+        b.by_type[t] *= g.skill_boost();
         b.skills_on |= 1 << t;
     }
     if g.skill_unlocked(STELLAR) {
-        b.all *= SKILL_BOOST;
+        b.all *= g.skill_boost();
     }
     b
 }
@@ -470,7 +470,8 @@ impl Watch {
                     && back.badges == g.badges
                     && back.battle == g.battle
                     && (back.roamer, back.roaming, back.found == g.found) == (g.roamer, g.roaming, true)
-                    && (back.mega, &back.jobs, back.gifts, back.weather, back.tower) == (g.mega, &g.jobs, g.gifts, g.weather, g.tower)
+                    && (&back.megas, &back.jobs, back.gifts, back.weather, back.tower) == (&g.megas, &g.jobs, g.gifts, g.weather, g.tower)
+                    && (back.partner, &back.medals, &back.hall) == (g.partner, &g.medals, &g.hall)
                     && back.best_ever == g.best_ever.max(g.highest)
                     && (back.roam_wait - g.roam_wait).abs() < 1e-6
                     && (&back.shinies, back.random, back.next) == (&g.shinies, g.random, g.next)
@@ -506,7 +507,9 @@ impl Watch {
         for t in (0..SKILLS).filter(|&t| g.skill_unlocked(t)) {
             let mut s = g.clone();
             s.skills = [Skill::default(); SKILLS];
-            let has = |s: &Game| (0..s.heroes.len()).map(|i| s.hero_dps(d, i)).sum::<f64>();
+            // Only the ones it is for: next to the strongest monsters the rest can be lost to rounding
+            let counts = |h: &Hero| t == STELLAR || d.creature(h.number).is_some_and(|c| c.types.contains(&t));
+            let has = |s: &Game| (0..s.heroes.len()).filter(|&i| counts(&s.heroes[i])).map(|i| s.hero_dps(d, i)).sum::<f64>();
             let mine = g.heroes.iter().any(|h| h.level > 0 && !h.away && (t == STELLAR || d.creature(h.number).is_some_and(|c| c.types.contains(&t))));
             let calm = has(&s);
             let name = TYPE_NAMES[t];
@@ -765,6 +768,9 @@ impl Run {
 
     /// Open the gifts, collect from finished jobs and send monsters on new ones.
     fn collect(&mut self, d: &Data) {
+        if self.game.partner.is_none() {
+            self.game.choose_partner(d, 7); // Water: the most common type
+        }
         while let Some(gift) = self.game.open_gift(d, &mut vec![]) {
             self.diary.gifts += 1;
             if let Gift::Points(n) = gift {
