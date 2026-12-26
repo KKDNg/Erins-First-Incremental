@@ -34,9 +34,15 @@ const PLACES := ["Meadow Road", "Cinder Flats", "Brine Shore", "Thunder Ridge", 
 	"Hushwood", "Wyrm Peak", "Shadow Alley", "Iron Works", "Fairy Glade"]
 const Badge := preload("res://scripts/badge.gd")
 const ShinyBall := preload("res://scripts/shiny_ball.gd")
+const Icons := preload("res://scripts/icons.gd")
+const JobsPage := preload("res://scripts/pages/jobs.gd")
+const DexPage := preload("res://scripts/pages/dex.gd")
+const Options := preload("res://scripts/pages/options.gd")
+const TOWER := 9  # the Battle Tower, as a region
 const GYMS := 8
 const LEAGUE := 13  # trainers in a region: 8 gyms, 4 Elite Four, 1 Champion
 const CHAMPION := 12
+const ABILITY := -2  # stands for the ability in a row of upgrades
 const PLATE := 3  # the held item that is for one type
 const STELLAR := 18  # the skill that boosts everyone
 
@@ -72,6 +78,22 @@ var roamer_button: Button  # a roaming legendary is waiting
 var roamer_picture: TextureRect
 var roamer_label: Label
 var _roamer_shown := 0
+var gift_button: Button  # mystery gifts are waiting
+var gift_label: Label
+var weather_box: PanelContainer
+var weather_fx: Control
+var _weather_shown := -2
+var sounds: Node
+var options: RefCounted
+var popup: Control  # a window over the whole game, if one is open
+var x_label: Label  # X Attack
+var tab_jobs: Button
+var tab_dex: Button
+var jobs_page: Control
+var dex_page: Control
+var _jobs_ready := -1
+var tower_card: Control
+var tower_parts := {}
 var trainer_picture: TextureRect
 var trainer_aside: TextureRect  # the same trainer, smaller, watching the battle
 var strip: HBoxContainer
@@ -128,6 +150,9 @@ var _waiting := {}  # Pokédex number -> small pictures to fill in once it has d
 
 func _ready() -> void:
 	theme = _make_theme()
+	sounds = preload("res://scripts/sounds.gd").new()
+	add_child(sounds)
+	options = Options.new(self)
 	_build()
 	Pics.setup(self, _on_picture_ready)
 	_load()
@@ -138,6 +163,28 @@ func _ready() -> void:
 	_refresh_monster()
 	_refresh_strip()
 	_refresh_rows()
+	if OS.has_feature("web"):
+		_web_hooks()
+
+
+## For tools/web_check.mjs, which opens the finished website in a real browser: window.erinDo("state") and so on.
+var _web_hook: JavaScriptObject
+func _web_hooks() -> void:
+	_web_hook = JavaScriptBridge.create_callback(func(args: Array) -> void:
+		var out := ""
+		match String(args[0]) if args.size() > 0 else "":
+			"state":
+				out = JSON.stringify({"zone": game.highest_zone(), "seconds": game.statistics()["seconds"], "fps": Engine.get_frames_per_second(), "gold": game.gold(), "monsters": game.hero_count(),
+					"picture": creature.picture != null, "sounds": sounds.count()})
+			"save":
+				_save()
+				out = "ok"
+			"show_code": options.show_code()
+			"ask_code": options.ask_code()
+			"page":
+				_show_page(String(args[1]))
+		JavaScriptBridge.get_interface("window").erinSays = out)
+	JavaScriptBridge.get_interface("window").erinDo = _web_hook
 
 
 # ---------------------------------------------------------------- styles
@@ -282,6 +329,18 @@ func _build_left() -> void:
 	var gold_box := PanelContainer.new()
 	gold_box.add_theme_stylebox_override("panel", _box(Color("#140c07"), 12, FRAME_EDGE, 3))
 	left.add_child(gold_box)
+	var gear := Button.new()
+	gear.custom_minimum_size = Vector2(44, 44)
+	gear.size_flags_horizontal = Control.SIZE_SHRINK_END
+	gear.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	gear.tooltip_text = "Options, Save Codes And Statistics"
+	for look in ["normal", "hover", "pressed"]:
+		gear.add_theme_stylebox_override(look, _box(Color("#3a2410") if look != "hover" else Color("#5c3612"), 10, Color("#6b4a2b"), 2, 0))
+	var wheel := Icons.make("gear", 28, Color("#e8c98a"))
+	wheel.position = Vector2(8, 8)
+	gear.add_child(wheel)
+	gear.pressed.connect(func() -> void: options.open())
+	gold_box.add_child(gear)
 	var gh := HBoxContainer.new()
 	gh.alignment = BoxContainer.ALIGNMENT_CENTER
 	gh.add_theme_constant_override("separation", 12)
@@ -300,6 +359,8 @@ func _build_left() -> void:
 	left.add_child(tabs)
 	tab_heroes = _tab(tabs, "Monsters", "heroes")
 	tab_gyms = _tab(tabs, "Gyms", "gyms")
+	tab_jobs = _tab(tabs, "Jobs", "jobs")
+	tab_dex = _tab(tabs, "Dex", "dex")
 	tab_shiny = _tab(tabs, "Shiny", "shiny")
 	tab_items = _tab(tabs, "Ascend", "items")
 	# Parchment area: totals line, then the list
@@ -322,6 +383,10 @@ func _build_left() -> void:
 	totals.add_child(tl)
 	dps_label = _label("", 26)
 	tl.add_child(dps_label)
+	x_label = _label("", 17, Color("#c2372b"), HORIZONTAL_ALIGNMENT_RIGHT)
+	x_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	x_label.visible = false
+	totals.add_child(x_label)
 	best_label = _label("", 20, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	best_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	totals.add_child(best_label)
@@ -342,7 +407,11 @@ func _build_left() -> void:
 			_refresh_items())
 		qty_row.add_child(b)
 		qty_buttons.append(b)
-	pages = {"heroes": _build_heroes_page(), "gyms": _build_gyms_page(), "shiny": _build_shiny_page(), "items": _build_items_page()}
+	jobs_page = JobsPage.new()
+	jobs_page.setup(self)
+	dex_page = DexPage.new()
+	dex_page.setup(self)
+	pages = {"heroes": _build_heroes_page(), "gyms": _build_gyms_page(), "jobs": jobs_page, "dex": dex_page, "shiny": _build_shiny_page(), "items": _build_items_page()}
 	for p in pages.values():
 		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		sv.add_child(p)
@@ -358,8 +427,8 @@ func _refresh_qty() -> void:
 func _tab(parent: Control, text: String, name_: String) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(80, 46)
-	b.add_theme_font_size_override("font_size", 19)
+	b.custom_minimum_size = Vector2(56, 46)
+	b.add_theme_font_size_override("font_size", 18)
 	b.pressed.connect(func() -> void: _show_page(name_))
 	parent.add_child(b)
 	return b
@@ -378,6 +447,10 @@ func _show_page(name_: String) -> void:
 		_rebuild_shiny()
 	elif name_ == "items":
 		_refresh_items()
+	elif name_ == "jobs":
+		jobs_page.refresh()
+	elif name_ == "dex":
+		dex_page.open()
 	_refresh_tabs()
 
 
@@ -385,12 +458,18 @@ func _show_page(name_: String) -> void:
 func _refresh_tabs() -> void:
 	var on := Color("#c07a2c")
 	var off := Color("#6b4a2b")
-	_style_button(tab_heroes, on if page == "heroes" else off, Color("#5c3612"))
-	_style_button(tab_shiny, on if page == "shiny" else off, Color("#5c3612"))
-	_style_button(tab_items, on if page == "items" else off, Color("#5c3612"))
+	var edge := Color("#5c3612")
+	_style_button(tab_heroes, on if page == "heroes" else off, edge, 7)
+	_style_button(tab_dex, on if page == "dex" else off, edge, 7)
+	_style_button(tab_shiny, on if page == "shiny" else off, edge, 7)
+	_style_button(tab_items, on if page == "items" else off, edge, 7)
+	var done := _jobs_ready > 0
+	tab_jobs.visible = game.has_jobs()
+	tab_jobs.text = "Jobs (%d)" % _jobs_ready if done else "Jobs"
+	_style_button(tab_jobs, Color("#b8860b") if done else (on if page == "jobs" else off), GOLD if done else edge, 7)
 	var ready := _gyms_ready > 0
 	tab_gyms.text = "Gyms (%d)" % _gyms_ready if ready else "Gyms"
-	_style_button(tab_gyms, Color("#b8860b") if ready else (on if page == "gyms" else off), GOLD if ready else Color("#5c3612"))
+	_style_button(tab_gyms, Color("#b8860b") if ready else (on if page == "gyms" else off), GOLD if ready else edge, 7)
 
 
 # ---------------------------------------------------------------- heroes page
@@ -496,7 +575,8 @@ func _build_row(i: int) -> Dictionary:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 5)
 	mid.add_child(top)
-	top.add_child(_label(game.name_of(number), 22, Color("#6a2c91")))
+	var name_l := _label(game.name_of(number), 22, Color("#6a2c91"))
+	top.add_child(name_l)
 	var shiny_tag := ShinyBall.new()
 	shiny_tag.setup(20)
 	top.add_child(shiny_tag)
@@ -541,14 +621,26 @@ func _build_row(i: int) -> Dictionary:
 			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed \
 					and Rect2(Vector2.ZERO, picture.size).has_point(e.position):
 				_on_party(i))
+	var mega: Button = null
+	if number > 0:
+		mega = Button.new()
+		mega.text = "M"
+		mega.add_theme_font_size_override("font_size", 15)
+		mega.position = Vector2(42, -4)
+		mega.size = Vector2(27, 27)
+		mega.visible = false
+		mega.pressed.connect(func() -> void: _on_mega(i))
+		picture.add_child(mega)
 	var round_px := 62 if number == 0 else 52
 	var stand_in := _letter_badge(game.name_of(number).left(1), colour, round_px)
 	picture.add_child(stand_in)
+	if mega:
+		picture.move_child(mega, -1)
 	stand_in.position = Vector2(5, 5)
 	stand_in.size = Vector2(round_px, round_px)
 
 	return {"i": i, "number": number, "card": card, "buy": buy, "level": level_l, "detail": detail, "upgrades": upgrades,
-		"picture": picture, "stand_in": stand_in, "colour": colour, "party": party, "party_look": -1,
+		"picture": picture, "stand_in": stand_in, "colour": colour, "party": party, "party_look": -1, "mega": mega, "mega_look": -1, "name": name_l,
 		"tag": shiny_tag, "box": cb}
 
 
@@ -560,6 +652,7 @@ func _upgrade_ids(i: int) -> PackedInt32Array:
 	var ids := game.hero_moves(i)
 	if game.inherited_moves(i) > 0:
 		ids.insert(0, -1)
+	ids.insert(0, ABILITY)
 	return ids
 
 
@@ -574,6 +667,9 @@ func _upgrade_text(i: int, k: int) -> String:
 			var at := game.trainer_boost_level(m)
 			status = "Price %s" % game.format_price(game.trainer_boost_price(m)) if game.hero_level(i) >= at else "Needs Level %d" % at
 		return "%s\n%s\n%s" % [TRAINER_BOOSTS[m] if m < TRAINER_BOOSTS.size() else "Training %d" % (m + 1), game.trainer_boost_text(), status]
+	if m == ABILITY:
+		var number := game.hero_number(i)
+		return "%s (Ability)\n%s\n%s" % [game.ability_name(number), game.ability_text(number), "Working Now" if game.ability_works(i) else "Not Working Right Now"]
 	if m < 0:
 		var n := game.inherited_moves(i)
 		return "Evolution\nKnows %s Its Earlier Forms Could Learn" % ("The 1 Move" if n == 1 else "All %d Moves" % n)
@@ -600,6 +696,10 @@ func _refresh_upgrades(row: Dictionary) -> void:
 		row["upgrades"].show_upgrades(kinds, states)
 		return
 	for m in _upgrade_ids(i):
+		if m == ABILITY:
+			kinds.append(Upgrades.Kind.ABILITY)
+			states.append(Upgrades.State.LEARNED if game.ability_works(i) else Upgrades.State.SAVING)
+			continue
 		kinds.append(Upgrades.Kind.EVOLVED if m < 0 else (Upgrades.Kind.SAME_TYPE if game.move_same_type(i, m) else game.move_kind(m)))
 		if m < 0 or game.knows_move(i, m):
 			states.append(Upgrades.State.LEARNED)
@@ -692,8 +792,60 @@ func _build_gyms_page() -> Control:
 	bonus_box.add_theme_constant_override("h_separation", 8)
 	bonus_box.add_theme_constant_override("v_separation", 0)
 	v.add_child(bonus_box)
+	tower_card = _build_tower()
+	v.add_child(tower_card)
 	gym_list = _scroll_list(v)[1]
 	return v
+
+
+## The Battle Tower, once the first Champion is beaten: one floor after another, for Battle Points.
+func _build_tower() -> Control:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _box(Color("#d9c7f0"), 10, Color("#7a3fb0"), 2, 8))
+	card.visible = false
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	card.add_child(h)
+	var about := VBoxContainer.new()
+	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	about.add_theme_constant_override("separation", -2)
+	h.add_child(about)
+	var title := _label("", 19, Color("#4a1f73"))
+	about.add_child(title)
+	var pay := _label("", 15, Color("#1e7e3e"))
+	about.add_child(pay)
+	var team := HBoxContainer.new()
+	team.add_theme_constant_override("separation", 2)
+	h.add_child(team)
+	var b := Button.new()
+	b.text = "Battle"
+	b.custom_minimum_size = Vector2(90, 44)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_style_button(b, Color("#d9532c"), GOLD)
+	b.pressed.connect(func() -> void:
+		if game.fight_tower():
+			_handle_events())
+	h.add_child(b)
+	tower_parts = {"title": title, "pay": pay, "team": team, "button": b, "floor": -1}
+	return card
+
+
+func _refresh_tower() -> void:
+	tower_card.visible = game.has_tower()
+	if not tower_card.visible:
+		return
+	tower_parts["button"].disabled = game.in_battle()
+	var floor_ := game.tower_floors() + 1
+	if tower_parts["floor"] == floor_:
+		return
+	tower_parts["floor"] = floor_
+	var points := game.tower_points()
+	tower_parts["title"].text = "Battle Tower  ·  Floor %d" % floor_
+	tower_parts["pay"].text = "%s%s Battle Point%s" % ["Tower Tycoon: " if game.tower_tycoon() else "+", game.format_number(points), "" if points == 1.0 else "s"]
+	for c in tower_parts["team"].get_children():
+		c.queue_free()
+	for n in game.tower_team():
+		tower_parts["team"].add_child(_creature_picture(n, 40))
 
 
 func _arrow(parent: Control, text: String, step: int) -> Button:
@@ -1065,16 +1217,8 @@ func _answer_ascend(yes: bool) -> void:
 	var n := game.points_waiting()
 	if not yes or not game.ascend():
 		return
-	region_shown = 0
-	_gyms_ready = -1
-	_rebuild_rows()
-	game.tick(0.0)
-	_handle_events()
-	_refresh_monster()
-	_refresh_strip()
-	_refresh_auto()
-	_fit_skills()
-	_refresh_items()
+	sounds.play("evolve")
+	_redraw_everything()
 	_save()
 	_toast("You ascended! %s Battle Point%s for held items." % [game.format_number(n), " is ready" if n == 1.0 else "s are ready"], 5.0)
 
@@ -1237,6 +1381,12 @@ func _skill_help(ty: int) -> String:
 	return "This unlocks with the last region." if ty == STELLAR else "Get a %s monster to unlock this skill." % game.type_name(ty)
 
 
+## 3:04:05
+func _clock_long(seconds: float) -> String:
+	var s := ceili(seconds)
+	return "%d:%02d:%02d" % [s / 3600, s / 60 % 60, s % 60]
+
+
 ## 4:05 or 38
 func _clock(seconds: float) -> String:
 	var s := ceili(seconds)
@@ -1262,6 +1412,10 @@ func _build_stage() -> void:
 	creature.anchor_bottom = 0.74
 	stage.add_child(creature)
 
+	weather_fx = preload("res://scripts/weather_fx.gd").new()
+	weather_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	stage.add_child(weather_fx)
+
 	var top := VBoxContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top.offset_top = 6
@@ -1278,6 +1432,11 @@ func _build_stage() -> void:
 	strip_box.add_child(strip)
 	place_label = _label("", 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 6)
 	top.add_child(place_label)
+	weather_box = PanelContainer.new()
+	weather_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	weather_box.mouse_filter = Control.MOUSE_FILTER_PASS
+	weather_box.visible = false
+	top.add_child(weather_box)
 
 	var bottom := VBoxContainer.new()
 	bottom.anchor_left = 0.12
@@ -1344,6 +1503,25 @@ func _build_stage() -> void:
 		game.set_auto_advance(true)
 		_on_zone(game.highest_zone()))
 	stage.add_child(best_button)
+
+	# Mystery gifts that are waiting. Press to open one.
+	gift_button = Button.new()
+	gift_button.offset_left = 12
+	gift_button.offset_right = 92
+	gift_button.offset_top = 188
+	gift_button.offset_bottom = 278
+	gift_button.visible = false
+	gift_button.tooltip_text = "Mystery Gift: Press To Open"
+	_style_button(gift_button, Color("#3f7d4e"), GOLD)
+	gift_button.pressed.connect(_on_gift)
+	var parcel := Icons.make("gift", 54)
+	parcel.position = Vector2(13, 6)
+	gift_button.add_child(parcel)
+	gift_label = _label("", 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 4)
+	gift_label.position = Vector2(0, 62)
+	gift_label.size = Vector2(80, 24)
+	gift_button.add_child(gift_label)
+	stage.add_child(gift_button)
 
 	# A roaming legendary that is near. Press it to fight.
 	roamer_button = Button.new()
@@ -1428,6 +1606,7 @@ func _bar(col: Color, h: int) -> ProgressBar:
 
 func _on_buy(i: int, card: Control) -> void:
 	if game.buy(i, QTYS[qty_index]):
+		sounds.play("click")
 		card.modulate = Color(1.2, 1.2, 1.0)
 		create_tween().tween_property(card, "modulate", Color.WHITE, 0.3)
 		_handle_events()
@@ -1437,6 +1616,7 @@ func _on_buy(i: int, card: Control) -> void:
 func _on_skill(ty: int) -> void:
 	var type_name := game.type_name(ty)
 	if game.use_skill(ty):
+		sounds.play("skill")
 		_toast("%s boost! %s" % [type_name, _capital(_skill_effect(ty))])
 	elif not game.skill_unlocked(ty):
 		_toast(_skill_help(ty))
@@ -1462,15 +1642,54 @@ func _on_upgrade(i: int, k: int) -> void:
 		bought = k == game.trainer_boosts() and game.buy_trainer_boost()
 	elif ids[k] >= 0:
 		bought = game.learn(i, ids[k])
-	if not bought:
+	if bought:
+		sounds.play("learn")
+	else:
 		_toast(_upgrade_text(i, k))
 	_refresh_rows()
 
 
 func _on_party(i: int) -> void:
-	if not game.toggle_party(i):
+	if game.toggle_party(i):
+		sounds.play("click")
+	elif game.is_away(i):
+		_toast("%s is at work. See Jobs." % game.name_of(game.hero_number(i)))
+	else:
 		_toast("You can't change your party during a battle." if game.in_battle() else "Your party is full. Press one of the %d at the top to take it out." % game.party_size())
 	_refresh_rows()
+
+
+## Mega Evolve this monster and nobody else, or turn it back.
+func _on_mega(i: int) -> void:
+	var name_ := game.name_of(game.hero_number(i))
+	if not game.toggle_mega(i):
+		_toast("%s can't Mega Evolve right now." % name_)
+	elif game.mega() == i:
+		sounds.play("evolve")
+		_toast("%s Mega Evolved! x%d damage, one monster at a time." % [name_, game.mega_boost()], 3.0)
+	_refresh_rows()
+
+
+func _refresh_mega(r: Dictionary) -> void:
+	var b: Button = r["mega"]
+	if b == null:
+		return
+	var look := 0 if not game.can_mega(r["i"]) else 2 if game.mega() == r["i"] else 1
+	if r["mega_look"] == look:
+		return
+	r["mega_look"] = look
+	b.visible = look > 0
+	b.tooltip_text = "Press To Turn It Back" if look == 2 else "Mega Evolve: x%d Damage, One Monster At A Time" % game.mega_boost()
+	var base := game.name_of(r["number"])
+	r["name"].text = "Mega " + base if look == 2 else base
+	r["name"].add_theme_color_override("font_color", Color("#c2257a") if look == 2 else Color("#6a2c91"))
+	var col := Color("#e0418f") if look == 2 else Color("#8d7bb0")
+	for st in ["normal", "hover", "pressed"]:
+		var gem := _box(col.lightened(0.12) if st == "hover" else col, 14, Color("#ffd447") if look == 2 else col.darkened(0.4), 2, 0)
+		gem.content_margin_top = 0
+		gem.content_margin_bottom = 0
+		b.add_theme_stylebox_override(st, gem)
+	b.size = Vector2(27, 27)
 
 
 func _on_party_slot(k: int) -> void:
@@ -1484,13 +1703,14 @@ func _on_party_slot(k: int) -> void:
 ## Purple: press to add it. Gold: it is in. Grey: the party is full, or a battle is on.
 func _refresh_party_button(r: Dictionary, chosen: bool, closed: bool) -> void:
 	var b: Button = r["party"]
-	var look := 1 if chosen else 2 if closed else 0
+	var away := game.is_away(r["i"])
+	var look := 3 if away else 1 if chosen else 2 if closed else 0
 	if b == null or r["party_look"] == look:
 		return
 	r["party_look"] = look
-	b.text = "In Party" if chosen else "+ Party"
+	b.text = "At Work" if away else "In Party" if chosen else "+ Party"
 	b.tooltip_text = "Press To Take Out Of Your Party" if chosen else "Press To Add To Your Party: x%d Damage" % game.party_boost()
-	var col: Color = [Color("#6a2c91"), Color("#c98a00"), Color("#a2927a")][look]
+	var col: Color = [Color("#6a2c91"), Color("#c98a00"), Color("#a2927a"), Color("#8a5a2b")][look]
 	for s in ["normal", "hover", "pressed"]:
 		b.add_theme_stylebox_override(s, _box(col.lightened(0.12) if s == "hover" else col, 8, col.darkened(0.35), 2, 4))
 
@@ -1515,6 +1735,57 @@ func _refresh_party() -> void:
 func _on_challenge(r: int, w: int) -> void:
 	if game.challenge(r, w):
 		_handle_events()
+
+
+func _on_gift() -> void:
+	if game.open_gift():
+		_handle_events()
+		_refresh_skills()
+		_refresh_rows()
+
+
+func _refresh_gifts() -> void:
+	var n := game.gifts()
+	gift_button.visible = n > 0
+	if n > 0:
+		gift_label.text = "Gift" if n == 1 else "%d Gifts" % n
+		gift_button.get_child(0).position.y = 6.0 - 4.0 * absf(sin(Time.get_ticks_msec() / 300.0))
+	var x := game.x_attack_left()
+	x_label.visible = x > 0.0
+	if x > 0.0:
+		x_label.text = "X Attack %d   " % ceili(x)
+
+
+## The chip under the place name, and the weather itself.
+func _refresh_weather() -> void:
+	var w := game.weather()
+	var key := w * 2000 + game.weather_from()
+	if key == _weather_shown:
+		return
+	_weather_shown = key
+	weather_fx.kind = w
+	weather_box.visible = w >= 0
+	for c in weather_box.get_children():
+		weather_box.remove_child(c)
+		c.queue_free()
+	if w < 0:
+		return
+	var sb := _box(Color(0.08, 0.06, 0.1, 0.72), 13, Color(1, 1, 1, 0.25), 1)
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	weather_box.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", 6)
+	weather_box.add_child(h)
+	h.add_child(Icons.make("weather%d" % w, 22))
+	h.add_child(_label(game.weather_name(w), 16, Color.WHITE))
+	for t in game.weather_types(w):
+		if game.type_visible(t):
+			h.add_child(_type_icon(t, 20))
+	h.add_child(_label("+%d%%" % game.weather_percent(), 16, Color("#9fe0a8")))
+	var from := game.weather_from()
+	weather_box.tooltip_text = "Brought By %s" % game.name_of(from) if from > 0 else "Changes Every Ten Minutes"
 
 
 func _on_roamer() -> void:
@@ -1558,6 +1829,8 @@ func _process(delta: float) -> void:
 	_handle_events()
 	_update_hud()
 	_refresh_roamer()
+	_refresh_gifts()
+	_refresh_weather()
 	_row_timer += delta
 	if _row_timer > 0.25:
 		_row_timer = 0.0
@@ -1565,7 +1838,10 @@ func _process(delta: float) -> void:
 			"heroes": _refresh_rows()
 			"shiny": _refresh_shiny()
 			"items": _refresh_items()
+			"jobs": jobs_page.refresh()
+			"dex": dex_page.refresh()
 		_count_gyms()
+		_count_jobs()
 	_save_timer += delta
 	if _save_timer > 10.0:
 		_save_timer = 0.0
@@ -1601,6 +1877,7 @@ func _show_new_shiny(name_: String, number: int) -> void:
 func _count_gyms() -> void:
 	var r := game.region()
 	var n := int(game.can_challenge(r, GYMS))
+	_refresh_tower()
 	for w in GYMS:
 		n += int(game.can_challenge(r, w))
 	if n != _gyms_ready:
@@ -1608,6 +1885,14 @@ func _count_gyms() -> void:
 		_refresh_tabs()
 		if page == "gyms":
 			_refresh_gyms()
+
+
+## Keep the number on the Jobs tab right.
+func _count_jobs() -> void:
+	var n := game.jobs_done()
+	if n != _jobs_ready or tab_jobs.visible != game.has_jobs():
+		_jobs_ready = n
+		_refresh_tabs()
 
 
 func _names(items: PackedStringArray) -> String:
@@ -1636,24 +1921,30 @@ func _handle_events() -> void:
 				if bool(e["lucky"]):
 					_float_text("Lucky! x10 Gold", creature.position + creature.size * Vector2(0.2, 0.3), GOLD, 24)
 			"shiny_appeared":
+				sounds.play("shiny")
 				news = "A shiny %s appeared!" % game.name_of(int(e["number"]))
 				hold = 3.0
 			"shiny_beaten":
 				var name_ := game.name_of(int(e["number"]))
 				_show_new_shiny(name_, int(e["number"]))
 			"points_found":
+				sounds.play("points")
 				var n := float(e["points"])
 				_float_text("+%s BP" % game.format_number(n), creature.position + creature.size * Vector2(0.5, 0.15), Color("#d9a6ff"), 34)
 				news = "It carried %s Battle Point%s!" % [game.format_number(n), "" if n == 1.0 else "s"]
+			"roamer_near":
+				sounds.play("battle")
 			"roamer_fight":
 				news = "%s wants to fight!" % game.name_of(int(e["number"]))
 				hold = 2.5
 			"roamer_beaten":
+				sounds.play("badge")
 				var n := float(e["points"])
 				_float_text("+%s BP" % game.format_number(n), creature.position + creature.size * Vector2(0.5, 0.15), Color("#d9a6ff"), 34)
 				news = "You beat the roaming %s! It dropped five minutes of gold and %s Battle Point%s." % [game.name_of(int(e["number"])), game.format_number(n), "" if n == 1.0 else "s"]
 				hold = 5.0
 			"roamer_fled":
+				sounds.play("fail")
 				_toast("%s got away with %d%% of its HP. It will be back soon, still hurt." % [game.name_of(int(e["number"])), ceili(float(e["left"]) * 100.0)], 5.0)
 			"zone_opened":
 				_refresh_strip()
@@ -1666,10 +1957,32 @@ func _handle_events() -> void:
 				news = "The Elite Four of %s %s! Look under Gyms." % [game.region_name(e["region"]),
 					"is waiting" if left_n == 0 else "is waiting, but you need %d more badge%s" % [left_n, "" if left_n == 1 else "s"]]
 				_refresh_strip()
+			"gift_opened":
+				sounds.play("gift")
+				match String(e["gift"]):
+					"nugget": _toast("A Nugget! +%s gold." % game.format_number(e["amount"]), 3.5)
+					"x_attack": _toast("An X Attack! Double damage for a minute.", 3.5)
+					"elixir": _toast("A Max Elixir! All your skills are ready again.", 3.5)
+					"points": _toast("%s Battle Point%s! What a gift." % [game.format_number(e["amount"]), "" if float(e["amount"]) == 1.0 else "s"], 3.5)
+			"job_done":
+				sounds.play("points")
+				_count_jobs()
+			"virus":
+				news = "%s caught Pokérus! That's a good thing: +50%% damage until you ascend." % game.name_of(int(e["number"]))
+				hold = 5.0
+				sounds.play("shiny")
+			"tower_won":
+				sounds.play("badge")
+				var n := float(e["points"])
+				_float_text("+%s BP" % game.format_number(n), creature.position + creature.size * Vector2(0.5, 0.15), Color("#d9a6ff"), 34)
+				news = "Floor %d of the Battle Tower is yours! +%s Battle Point%s" % [int(e["floor"]), game.format_number(n), "" if n == 1.0 else "s"]
+				_refresh_tower()
 			"battle_started":
-				news = "%s wants to battle!" % game.trainer_name(e["region"], e["who"])
+				sounds.play("battle")
+				news = "%s wants to battle!" % game.trainer_name(e["region"], e["who"]) if int(e["region"]) != TOWER else "Battle Tower, Floor %d!" % (game.tower_floors() + 1)
 				hold = 2.5
 			"battle_won":
+				sounds.play("badge")
 				if bool(e["first"]):
 					news = "You beat %s and won the %s!\n%s" % [game.trainer_name(e["region"], e["who"]),
 						game.trainer_prize(e["region"], e["who"]), game.prize_text(e["region"], e["who"])]
@@ -1677,7 +1990,8 @@ func _handle_events() -> void:
 				if page == "gyms":
 					_refresh_gyms()
 			"battle_lost":
-				_toast("%s won this time. Get stronger, then try again." % game.trainer_name(e["region"], e["who"]), 4.0)
+				sounds.play("fail")
+				_toast("%s won this time. Get stronger, then try again." % ("The tower" if int(e["region"]) == TOWER else game.trainer_name(e["region"], e["who"])), 4.0)
 				if page == "gyms":
 					_refresh_gyms()
 			"region_opened":
@@ -1695,13 +2009,16 @@ func _handle_events() -> void:
 					region_shown = game.region()
 					_rebuild_gyms()
 			"hero_joined":
+				sounds.play("join")
 				news = ("" if news == "" else news + "\n") + "%s joined you!" % game.name_of(int(e["number"]))
 			"hero_evolved":
+				sounds.play("evolve")
 				news = ("" if news == "" else news + "\n") + "%s evolved into %s!" % [game.name_of(int(e["from"])), game.name_of(int(e["number"]))]
 				_evolved = true
 			"skill_unlocked":
 				new_skills.append(game.type_name(int(e["type"])))
 			"boss_failed":
+				sounds.play("fail")
 				if bool(e["auto_was_on"]):
 					_toast("Out of time! Auto is off. Get stronger, then try again.")
 				else:
@@ -1767,6 +2084,8 @@ func _refresh_monster() -> void:
 	place_label.text = PLACES[types[0]]
 	if game.is_roaming():
 		place_label.text = "Roaming Legendary"
+	elif game.in_tower():
+		place_label.text = "Battle Tower, Floor %d" % (game.tower_floors() + 1)
 	elif fighting:
 		var w := game.battle_who()
 		place_label.text = game.trainer_place(game.battle_region(), w) + (" Gym" if w < GYMS and game.battle_region() != 6 else "")
@@ -1881,8 +2200,10 @@ func _trainer_texture(r: int, w: int) -> Texture2D:
 func _team_strip() -> void:
 	var now := game.battle_beaten()
 	var team := PackedInt32Array([game.monster_dex_number()])
-	if game.is_roaming():
+	if game.is_roaming() or game.in_tower():
 		trainer_picture.texture = null
+		if game.in_tower():
+			team = game.tower_team()
 	else:
 		trainer_picture.texture = _trainer_texture(game.battle_region(), game.battle_who())
 		team = game.trainer_team(game.battle_region(), game.battle_who())
@@ -1925,6 +2246,8 @@ func _refresh_rows() -> void:
 		r["box"].bg_color = Color("#ffe9a8") if chosen else ROW
 		r["box"].set_border_width_all(4 if chosen else 2)
 		_refresh_party_button(r, chosen, in_party.size() >= game.party_size() or game.in_battle())
+		_refresh_mega(r)
+		r["picture"].self_modulate = Color(0.45, 0.45, 0.5) if game.is_away(r["i"]) else Color.WHITE
 		var i: int = r["i"]
 		var lvl := game.hero_level(i)
 		var buy: Button = r["buy"]
@@ -1934,7 +2257,7 @@ func _refresh_rows() -> void:
 			"%s DPS  ·  %d%% Critical" % [game.format_number(game.hero_dps(i) * eff), roundi(game.critical_chance(r["number"]) * 100.0)]
 		if r["number"] == 0:
 			does = "Whole Team +1%/Lvl" if lvl == 0 else "Whole Team +%s%%  ·  %s DPS" % [game.format_number(roundf(game.trainer_boost())), game.format_number(game.hero_dps(i) * eff)]
-		r["detail"].text = does
+		r["detail"].text = does + ("  ·  Pokérus" if game.has_virus(i) else "")
 		var n := game.hero_levels_for(i, q)
 		var price := game.hero_price(i, q)
 		buy.text = "%s\n%s" % [("HIRE" if lvl == 0 else "LVL UP") + ("" if n == 1 else " x%d" % n), game.format_price(price)]
@@ -2008,11 +2331,14 @@ func _toast(text: String, seconds := 2.4) -> void:
 
 # ---------------------------------------------------------------- saving
 
+func _save_text() -> String:
+	return JSON.stringify({"game": game.save_json(), "saved_at": Time.get_unix_time_from_system()})
+
+
 func _save() -> void:
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_string(JSON.stringify({"game": game.save_json(), "saved_at": Time.get_unix_time_from_system()}))
+	if f:
+		f.store_string(_save_text())
 
 
 func _load() -> void:
@@ -2021,15 +2347,93 @@ func _load() -> void:
 		path = OS.get_user_data_dir().get_base_dir().path_join(OLD_GAME_NAME).path_join("save.json")
 		if not FileAccess.file_exists(path):
 			return
-	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if typeof(data) != TYPE_DICTIONARY or not data.has("game"):
-		return
-	if not game.load_json(String(data["game"])):
-		return
+	if _load_game(FileAccess.get_file_as_string(path)) and game.take_refunded():
+		_toast("Big update! Monsters now learn real moves, and there are gyms to beat. You keep your zone and your team, and your levels are back as gold to spend again.", 12.0)
+
+
+## Load a save made by `_save_text`, and play the time since then.
+func _load_game(text: String) -> bool:
+	var data = JSON.parse_string(text)
+	if typeof(data) != TYPE_DICTIONARY or not data.has("game") or not game.load_json(String(data["game"])):
+		return false
 	var now := Time.get_unix_time_from_system()
 	_time_away(now - float(data.get("saved_at", now)))
-	if game.take_refunded():
-		_toast("Big update! Monsters now learn real moves, and there are gyms to beat. You keep your zone and your team, and your levels are back as gold to spend again.", 12.0)
+	return true
+
+
+func _can_load(text: String) -> bool:
+	var data = JSON.parse_string(text)
+	var inner = JSON.parse_string(String(data["game"])) if typeof(data) == TYPE_DICTIONARY and data.has("game") else null
+	return typeof(inner) == TYPE_DICTIONARY and inner.has("version") and inner.has("highest")
+
+
+## The same for a save code, while the game is running.
+func _load_text(text: String) -> void:
+	if _load_game(text):
+		_redraw_everything()
+		_save()
+
+
+## After loading, ascending or starting over.
+func _redraw_everything() -> void:
+	region_shown = game.region()
+	_gyms_ready = -1
+	_jobs_ready = -1
+	_weather_shown = -2
+	tower_parts["floor"] = -1
+	_rebuild_rows()
+	game.tick(0.0)
+	_handle_events()
+	_refresh_monster()
+	_refresh_strip()
+	_refresh_auto()
+	_fit_skills()
+	_refresh_items()
+	_show_page("jobs" if page == "jobs" and game.has_jobs() else "items" if page == "items" else "heroes")
+
+
+# ---------------------------------------------------------------- windows
+
+## A window over the whole game. Returns the box to fill; there is one at a time.
+func _popup(width: float) -> VBoxContainer:
+	_close_popup()
+	popup = ColorRect.new()
+	popup.color = Color(0, 0, 0, 0.6)
+	popup.set_anchors_preset(Control.PRESET_FULL_RECT)
+	popup.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed:
+			_close_popup())
+	add_child(popup)
+	var middle := CenterContainer.new()
+	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	popup.add_child(middle)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(width, 0)
+	panel.add_theme_stylebox_override("panel", _box(PARCHMENT, 14, FRAME_EDGE, 4, 18))
+	middle.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 9)
+	panel.add_child(v)
+	return v
+
+
+func _close_popup() -> void:
+	if popup:
+		popup.queue_free()
+		popup = null
+
+
+func _popup_button(parent: Control, text: String, col: Color, pressed: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 46)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 18)
+	_style_button(b, col, GOLD)
+	b.pressed.connect(pressed)
+	parent.add_child(b)
+	return b
 
 
 ## The game went on while it was closed or asleep: play that time now, then say what happened.
@@ -2061,6 +2465,8 @@ func _time_away(seconds: float) -> void:
 		news += "\nGold: +%s" % game.format_number(got["gold"])
 	if int(got["zones"]) > 0:
 		news += "\nNew Zones: %d" % int(got["zones"])
+	if game.jobs_done() > 0:
+		news += "\nJobs Done: %d" % game.jobs_done()
 	if float(got["points"]) > 0.0:
 		news += "\nBattle Points Found: %s" % game.format_number(got["points"])
 	if joined.size() > 0:

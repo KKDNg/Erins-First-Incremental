@@ -2,9 +2,11 @@
 //! The rules live in `rules.rs`; this file only translates between them and Godot.
 
 pub mod bot;
+pub mod mechanics;
 pub mod rules;
 
 use godot::prelude::*;
+use mechanics::{AbilityKind, Gift, TOWER, WEATHERS};
 use rules::{Data, Event, Game, MoveKind, Qty, CHAMPION, GYMS, REGIONS, SKILLS, TRAINERS, TYPE_REGION};
 
 struct IncrementalExtension;
@@ -115,6 +117,7 @@ impl IncrementalGame {
 
     /// Events since the last call, oldest first. Each is a dictionary with a "kind" key:
     /// spawned, critical (number, share), killed (gold, boss, count, lucky), shiny_appeared (number), shiny_beaten (number, first), points_found (points),
+    /// gift_arrived, gift_opened (gift, amount), job_done (job), virus (number), tower_won (floor, points),
     /// roamer_near / roamer_fight (number), roamer_beaten (number, points), roamer_fled (number, left), zone_opened (zone), hero_joined (number),
     /// hero_evolved (from, number), skill_unlocked (type), boss_failed (auto_was_on), doubled (number),
     /// gym_opened / battle_started / battle_won (first) / battle_lost (region, who), league_reached (region),
@@ -152,6 +155,33 @@ impl IncrementalGame {
                 Event::PointsFound(n) => {
                     d.set("kind", "points_found");
                     d.set("points", n);
+                }
+                Event::GiftArrived => {
+                    d.set("kind", "gift_arrived");
+                }
+                Event::GiftOpened(gift) => {
+                    let (what, amount) = match gift {
+                        Gift::Nugget(gold) => ("nugget", gold),
+                        Gift::XAttack => ("x_attack", mechanics::X_ATTACK_TIME),
+                        Gift::MaxElixir => ("elixir", 0.0),
+                        Gift::Points(n) => ("points", n),
+                    };
+                    d.set("kind", "gift_opened");
+                    d.set("gift", what);
+                    d.set("amount", amount);
+                }
+                Event::JobDone(k) => {
+                    d.set("kind", "job_done");
+                    d.set("job", k as i64);
+                }
+                Event::Virus(number) => {
+                    d.set("kind", "virus");
+                    d.set("number", number as i64);
+                }
+                Event::TowerWon { floor, points } => {
+                    d.set("kind", "tower_won");
+                    d.set("floor", floor as i64);
+                    d.set("points", points);
                 }
                 Event::RoamerNear(number) => {
                     d.set("kind", "roamer_near");
@@ -297,6 +327,7 @@ impl IncrementalGame {
     #[func]
     fn monster_name(&self) -> GString {
         let name = match self.game.battle {
+            Some(b) if b.region == TOWER => self.data.dex[self.sp()].name.clone(),
             Some(b) => format!("{}'s {}", self.data.regions[b.region].trainers[b.who].name, self.data.dex[self.sp()].name),
             None if self.game.roaming => self.data.dex[self.sp()].name.clone(),
             None if self.monster_is_shiny() => format!("Shiny {}", self.data.display_name(self.game.zone)),
@@ -691,6 +722,272 @@ impl IncrementalGame {
         if (0..rules::TYPES as i64).contains(&t) {
             self.game.plate = t as usize;
         }
+    }
+
+    // ----- weather and abilities -----
+
+    /// 0 to 6 (see `weather_name`), or -1 before there is any.
+    #[func]
+    fn weather(&self) -> i64 {
+        let w = self.game.weather_now();
+        if w < WEATHERS { w as i64 } else { -1 }
+    }
+    #[func]
+    fn weather_name(&self, w: i64) -> GString {
+        GString::from(mechanics::WEATHER_NAMES.get(w as usize).copied().unwrap_or(""))
+    }
+    #[func]
+    fn weather_types(&self, w: i64) -> PackedInt32Array {
+        mechanics::WEATHER_TYPES.get(w as usize).map_or_else(PackedInt32Array::new, |t| t.iter().map(|&t| t as i32).collect())
+    }
+    #[func]
+    fn weather_percent(&self) -> i64 {
+        ((mechanics::WEATHER_BOOST - 1.0) * 100.0).round() as i64
+    }
+    /// Pokédex number of the party member that brings the weather, or 0.
+    #[func]
+    fn weather_from(&self) -> i64 {
+        self.game.weather_from().map_or(0, |(i, _)| self.game.heroes[i].number as i64)
+    }
+    /// Seconds until it can change (with the next creature).
+    #[func]
+    fn weather_left(&self) -> f64 {
+        self.game.weather_left.max(0.0)
+    }
+    #[func]
+    fn ability_name(&self, number: i64) -> GString {
+        GString::from(self.ok_number(number).and_then(|n| self.data.ability(n)).map_or("", |a| a.name.as_str()))
+    }
+    /// What it does: "x2 Damage In Rain".
+    #[func]
+    fn ability_text(&self, number: i64) -> GString {
+        let percent = |x: f64| ((x - 1.0) * 100.0).round();
+        let text = self.ok_number(number).and_then(|n| self.data.ability(n)).map_or(String::new(), |a| match a.kind {
+            AbilityKind::Power(x) if x >= 2.0 => format!("x{x:.0} Damage"),
+            AbilityKind::Power(x) => format!("+{}% Damage", percent(x)),
+            AbilityKind::Adapt => format!("Same-Type Moves Have x{} Power", mechanics::ADAPT_POWER),
+            AbilityKind::Crit => "x2 Critical Chance".into(),
+            AbilityKind::Wide => "No Type Resists It".into(),
+            AbilityKind::In(w) => format!("x2 Damage In {}", mechanics::WEATHER_NAMES[w]),
+            AbilityKind::Brings(w) => format!("Brings {} While In Your Party", mechanics::WEATHER_NAMES[w]),
+            AbilityKind::Team => format!("Whole Team +{}% Damage", percent(mechanics::TEAM_ABILITY)),
+            AbilityKind::Gold => format!("+{}% Gold", percent(mechanics::GOLD_ABILITY)),
+            AbilityKind::Big => format!("+{}% Damage Against Big Ones And Trainers", percent(mechanics::BIG_ABILITY)),
+            AbilityKind::Pinch => "x2 Damage While Its Type's Skill Is On".into(),
+        });
+        GString::from(text.as_str())
+    }
+    /// Whether hero `i`'s ability is doing something right now (always, for most).
+    #[func]
+    fn ability_works(&self, i: i64) -> bool {
+        let Some(i) = self.ok_hero(i) else { return false };
+        let h = &self.game.heroes[i];
+        if h.level == 0 || h.away {
+            return false;
+        }
+        let b = self.game.boosts(&self.data);
+        match h.ability {
+            Some(AbilityKind::In(w)) => b.weather == w,
+            Some(AbilityKind::Big) => b.big,
+            Some(AbilityKind::Brings(_)) => self.game.weather_from().is_some_and(|x| x.0 == i),
+            Some(AbilityKind::Pinch) => self.data.dex[h.number as usize - 1].types.iter().any(|&t| b.skills_on >> t & 1 == 1),
+            Some(AbilityKind::Wide) => h.type_factor(&self.data, &std::array::from_fn(|t| self.data.effectiveness(t, self.sp()))) == 1.0,
+            _ => true,
+        }
+    }
+
+    // ----- Mega Evolution, Pokérus -----
+
+    #[func]
+    fn has_key_stone(&self) -> bool {
+        self.game.has_key_stone()
+    }
+    #[func]
+    fn can_mega(&self, i: i64) -> bool {
+        self.ok_hero(i).is_some_and(|i| self.game.can_mega(&self.data, i))
+    }
+    /// Whether this creature has a Mega form at all.
+    #[func]
+    fn has_mega(&self, number: i64) -> bool {
+        self.ok_number(number).is_some_and(|n| self.data.dex[n as usize - 1].mega)
+    }
+    /// The Mega Evolved hero, or -1.
+    #[func]
+    fn mega(&self) -> i64 {
+        self.game.mega.map_or(-1, |i| i as i64)
+    }
+    #[func]
+    fn mega_boost(&self) -> i64 {
+        mechanics::MEGA_BOOST as i64
+    }
+    #[func]
+    fn toggle_mega(&mut self, i: i64) -> bool {
+        self.ok_hero(i).is_some_and(|i| self.game.toggle_mega(&self.data, i))
+    }
+    #[func]
+    fn has_virus(&self, i: i64) -> bool {
+        self.ok_hero(i).is_some_and(|i| self.game.heroes[i].virus)
+    }
+    #[func]
+    fn is_away(&self, i: i64) -> bool {
+        self.ok_hero(i).is_some_and(|i| self.game.heroes[i].away)
+    }
+
+    // ----- mystery gifts -----
+
+    #[func]
+    fn gifts(&self) -> i64 {
+        self.game.gifts as i64
+    }
+    #[func]
+    fn open_gift(&mut self) -> bool {
+        self.game.open_gift(&self.data, &mut self.events).is_some()
+    }
+    /// Seconds of double damage left.
+    #[func]
+    fn x_attack_left(&self) -> f64 {
+        self.game.x_attack
+    }
+
+    // ----- Poké Jobs -----
+
+    #[func]
+    fn has_jobs(&self) -> bool {
+        self.game.has_jobs()
+    }
+    #[func]
+    fn job_count(&self) -> i64 {
+        self.game.jobs.len() as i64
+    }
+    /// Everything about a job: "type", "hours", "points" (pays Battle Points), "name" (a number to pick words with),
+    /// "state" (0 on offer, 1 away, 2 back), "left" (seconds), "team" (Pokédex numbers of who is there or would go),
+    /// "right" (how many of them have the type), "pay" and "best" (what they bring, and the most it can be).
+    #[func]
+    fn job(&self, k: i64) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        let Some(j) = usize::try_from(k).ok().and_then(|k| self.game.jobs.get(k)) else { return d };
+        let k = k as usize;
+        let open = j.team.is_empty();
+        let team = if open { self.game.job_team(&self.data, k) } else { j.team.clone() };
+        let worth = if open { self.game.job_worth(&self.data, k, &team) } else { j.worth };
+        let numbers: PackedInt32Array = team.iter().map(|&i| self.game.heroes[i].number as i32).collect();
+        let right = team.iter().filter(|&&i| self.data.creature(self.game.heroes[i].number).is_some_and(|c| c.types.contains(&j.wants))).count();
+        d.set("type", j.wants as i64);
+        d.set("hours", mechanics::JOB_HOURS[j.length] as i64);
+        d.set("points", j.points);
+        d.set("name", j.name as i64);
+        d.set("state", if open { 0i64 } else if j.left > 0.0 { 1 } else { 2 });
+        d.set("left", j.left);
+        d.set("team", &numbers);
+        d.set("right", right as i64);
+        d.set("pay", self.game.job_pay(&self.data, k, worth));
+        d.set("best", self.game.job_pay(&self.data, k, 1.0));
+        d
+    }
+    #[func]
+    fn send_job(&mut self, k: i64) -> bool {
+        usize::try_from(k).is_ok_and(|k| self.game.send_job(&self.data, k))
+    }
+    /// Take what they brought: gold and Battle Points.
+    #[func]
+    fn finish_job(&mut self, k: i64) -> Vector2 {
+        let got = usize::try_from(k).ok().and_then(|k| self.game.finish_job(&self.data, k));
+        got.map_or(Vector2::ZERO, |(_, points)| Vector2::new(1.0, points as f32))
+    }
+    /// How many jobs are done and wait to be collected.
+    #[func]
+    fn jobs_done(&self) -> i64 {
+        self.game.jobs.iter().filter(|j| !j.team.is_empty() && j.left <= 0.0).count() as i64
+    }
+
+    // ----- Pokédex -----
+
+    #[func]
+    fn registered(&self) -> i64 {
+        self.game.registered(&self.data) as i64
+    }
+    /// What all of them add to the whole team's damage, in percent.
+    #[func]
+    fn dex_percent(&self) -> f64 {
+        (self.game.dex_mult(&self.data) - 1.0) * 100.0
+    }
+    #[func]
+    fn types_of(&self, number: i64) -> PackedInt32Array {
+        self.ok_number(number).map_or_else(PackedInt32Array::new, |n| self.data.dex[n as usize - 1].types.iter().map(|&t| t as i32).collect())
+    }
+    /// Types that hit this creature at least twice as hard.
+    #[func]
+    fn weak_to(&self, number: i64) -> PackedInt32Array {
+        let Some(n) = self.ok_number(number) else { return PackedInt32Array::new() };
+        (0..rules::TYPES).filter(|&t| self.data.effectiveness(t, n as usize - 1) >= 2.0).map(|t| t as i32).collect()
+    }
+    /// Base Attack (the better of the two) and Speed.
+    #[func]
+    fn base_stats(&self, number: i64) -> Vector2i {
+        self.ok_number(number).map_or(Vector2i::ZERO, |n| {
+            let c = &self.data.dex[n as usize - 1];
+            Vector2i::new(c.attack as i32, c.speed as i32)
+        })
+    }
+    #[func]
+    fn is_legendary(&self, number: i64) -> bool {
+        self.ok_number(number).is_some_and(|n| self.data.dex[n as usize - 1].legendary)
+    }
+    #[func]
+    fn first_number(&self, r: i64) -> i64 {
+        ok_trainer(r, 0).map_or(1, |(r, _)| self.data.region_start(r) as i64)
+    }
+
+    // ----- Battle Tower -----
+
+    #[func]
+    fn has_tower(&self) -> bool {
+        self.game.has_tower()
+    }
+    #[func]
+    fn tower_floors(&self) -> i64 {
+        self.game.tower as i64
+    }
+    #[func]
+    fn in_tower(&self) -> bool {
+        self.game.battle.is_some_and(|b| b.region == TOWER)
+    }
+    /// Pokédex numbers of the next floor's team.
+    #[func]
+    fn tower_team(&self) -> PackedInt32Array {
+        self.data.tower_team(self.game.tower + 1).iter().map(|x| x.0 as i32).collect()
+    }
+    #[func]
+    fn tower_points(&self) -> f64 {
+        self.data.tower_points(self.game.tower + 1)
+    }
+    /// Whether the next floor has a Tower Tycoon.
+    #[func]
+    fn tower_tycoon(&self) -> bool {
+        (self.game.tower + 1) % mechanics::TYCOON == 0
+    }
+    #[func]
+    fn fight_tower(&mut self) -> bool {
+        self.game.fight_tower(&self.data, &mut self.events)
+    }
+
+    // ----- statistics -----
+
+    /// Names and values for the statistics page.
+    #[func]
+    fn statistics(&self) -> VarDictionary {
+        let s = &self.game.stats;
+        let mut d = VarDictionary::new();
+        d.set("seconds", s.seconds);
+        d.set("wins", s.kills);
+        d.set("bosses", s.bosses as f64);
+        d.set("gold", s.gold_earned);
+        d.set("best", self.game.best_ever.max(self.game.highest) as i64);
+        d.set("ascensions", self.game.ascensions as i64);
+        d.set("points", self.game.bp_earned);
+        d.set("shinies", self.game.shinies.len() as i64);
+        d.set("badges", self.game.badges.iter().map(|b| b.count_ones() as i64).sum::<i64>());
+        d
     }
 
     // ----- shinies -----

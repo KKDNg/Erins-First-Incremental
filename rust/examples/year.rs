@@ -36,5 +36,6 @@ fn main() {
     println!("reached zone {} after {:.1} days, {} levels, {} moves, problems {:?} ({:.1}s to run)", r.game.highest, day(r.seconds), r.diary.levels, r.diary.moves, r.watch.problems, t.elapsed().as_secs_f64());
     println!("ascended: {:?}", r.diary.ascensions.iter().map(|a| format!("day {:.2} z{} +{}", day(a.0), a.1, a.2)).collect::<Vec<_>>());
     println!("roaming legendaries: {:?} (fights, wins, Battle Points)", r.diary.roamers);
+    println!("gifts {} (+{} points), jobs {} (+{} points), tower floor {}, points in all {}", r.diary.gifts, r.diary.gift_points, r.diary.jobs, r.diary.job_points, r.game.tower, r.game.bp_earned);
     println!("top level {}, dps 10^{:.0}", r.game.heroes.iter().map(|h| h.level).max().unwrap(), r.game.dps(&d).log10());
 }

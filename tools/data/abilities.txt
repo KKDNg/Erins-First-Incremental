@@ -1,0 +1,24 @@
+# What each real ability does in this game. Kinds are explained in rust/src/mechanics.rs. Anything not listed is "power 130".
+# Weathers: 0 clear skies, 1 sunlight, 2 rain, 3 sandstorm, 4 snow, 5 fog, 6 strong winds.
+power 200: Huge Power, Pure Power, Water Bubble
+power 150: Hustle, Sword of Ruin, Beads of Ruin, Tablets of Ruin, Vessel of Ruin, Intrepid Sword, Forecast
+adapt: Adaptability, Multitype, RKS System, Steelworker, Transistor, Dragon's Maw, Tera Shift, Poison Puppeteer, Well-Baked Body
+crit: Keen Eye, Compound Eyes, Speed Boost, Super Luck, Sniper, No Guard, Hyper Cutter, Merciless, Anticipation, Forewarn, Victory Star, Stakeout, Unburden, Motor Drive, Opportunist, Illuminate, Prankster, Early Bird
+wide: Mold Breaker, Turboblaze, Teravolt, Scrappy, Corrosion, Tinted Lens, Unseen Fist, Mycelium Might, Trace, Contrary, Aura Break, Color Change, Wonder Skin, Clear Body, Purifying Salt, Immunity, Shed Skin, Own Tempo, Oblivious, Limber, Insomnia, Vital Spirit, Synchronize
+in 0: Inner Focus, Steadfast, Dancer, Unaware
+in 1: Chlorophyll, Leaf Guard, Flower Gift, Protosynthesis, Seed Sower
+in 2: Swift Swim, Hydration, Dry Skin, Damp, Quark Drive, Electromorphosis, Water Veil
+in 3: Sand Veil, Sand Rush, Sand Force, Earth Eater
+in 4: Snow Cloak, Ice Body, Ice Face
+in 5: Cursed Body, Shadow Tag, Stench, Illusion, Mummy, Wandering Spirit, Unnerve
+in 6: Levitate, Wind Rider, Wind Power, Big Pecks, Tangled Feet, Cotton Down
+brings 1: Drought, Orichalcum Pulse, Grassy Surge
+brings 2: Drizzle, Hadron Engine, Electric Surge
+brings 3: Sand Stream, Sand Spit
+brings 4: Snow Warning, Misty Surge
+brings 5: Bad Dreams, Dark Aura
+brings 6: Air Lock, Psychic Surge
+team: Healer, Friend Guard, Flower Veil, Sweet Veil, Aroma Veil, Plus, Minus, Battery, Power Spot, Hospitality, Telepathy, Fairy Aura, Receiver, Commander, Serene Grace, Natural Cure, Soul-Heart, Supersweet Syrup, Cute Charm, Magnet Pull, Dazzling, Lingering Aroma
+gold: Pickup, Run Away, Honey Gather, Frisk, Gluttony, Cheek Pouch, Ripen, Cud Chew, Magician, Ball Fetch, Sticky Hold, Gooey, Liquid Ooze, Hunger Switch
+big: Intimidate, Pressure, Guts, Justified, Defiant, Rivalry, Beast Boost, Chilling Neigh, Grim Neigh, Battle Armor, Shell Armor, Sturdy, Truant, Slow Start, Stamina, Marvel Scale, Fur Coat, Fluffy, Solid Rock, Prism Armor, Shadow Shield, Full Metal Body, Disguise, Wonder Guard, Good as Gold, Stance Change, Comatose, Dauntless Shield, Thermal Exchange
+pinch: Overgrow, Blaze, Torrent, Swarm, Defeatist, Berserk, Anger Shell, Zero to Hero, Schooling, Wimp Out, Emergency Exit, Weak Armor, Rattled, Shields Down, Steam Engine

@@ -4,12 +4,12 @@ extends Control
 
 signal pressed(index: int)
 
-enum Kind { ATTACK, TEAM, GOLD, EVOLVED, SAME_TYPE }  # SAME_TYPE: an attack of the monster's own type
+enum Kind { ATTACK, TEAM, GOLD, EVOLVED, SAME_TYPE, ABILITY }  # SAME_TYPE: an attack of the monster's own type
 enum State { LOCKED, SAVING, READY, LEARNED }
 
-const PX := 30.0
+const PX := 28.0
 const GAP := 4.0
-const COLOURS := [Color("#d2483a"), Color("#3f79c9"), Color("#c98a12"), Color("#8a4fc0"), Color("#d2483a")]
+const COLOURS := [Color("#d2483a"), Color("#3f79c9"), Color("#c98a12"), Color("#8a4fc0"), Color("#d2483a"), Color("#1f9c94")]
 const WHITE := Color(1, 1, 1, 0.96)
 
 var kinds := PackedInt32Array()
@@ -102,6 +102,7 @@ func _draw() -> void:
 			Kind.TEAM: _team(c, ink)
 			Kind.GOLD: _coin(c, ink)
 			Kind.EVOLVED: _arrows(c, ink)
+			Kind.ABILITY: _swirl(c, ink)
 			Kind.SAME_TYPE:
 				_sword(c + Vector2(1.5, 1.5), ink)
 				_star(at + Vector2(8.0, 8.0), Color(Color("#ffe27a"), ink.a))
@@ -123,6 +124,15 @@ func _team(c: Vector2, ink: Color) -> void:
 		_shoulders(c + Vector2(side * 6.5, 6.0), 3.8, Color(ink, ink.a * 0.75))
 	draw_circle(c + Vector2(0, -4.5), 3.6, ink)
 	_shoulders(c + Vector2(0, 7.0), 5.2, ink)
+
+
+## A swirl, for the ability.
+func _swirl(c: Vector2, ink: Color) -> void:
+	for side in 2:
+		var pts := PackedVector2Array()
+		for k in 14:
+			pts.append(c + Vector2.from_angle(PI * side + k * 0.33) * (9.5 - k * 0.62))
+		draw_polyline(pts, ink, 2.8, true)
 
 
 ## Four points, for the bonus of the same type.
