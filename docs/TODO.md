@@ -72,6 +72,7 @@ Last updated: 2026-12-27. Claude shows this list at the end of each finished tas
 
 ## Later (owner asked to be reminded)
 - [ ] Decide: how should the new mechanics change? (the owner likes them all, but wants to change how they work)
+- [ ] Decide: who should the year be for? Now: somebody who drops in every four hours takes 313 days, twice a day 674, never away 93
 - [ ] Decide: the rival, and what Poké, Great, Ultra and Master Balls do
 - [ ] More ideas if wanted: music
 

@@ -1,4 +1,5 @@
-//! Sets the HP in `data/balance.json` so that perfect play takes a year from Bulbasaur to the last Champion.
+//! Sets the HP in `data/balance.json` so that it takes a year from Bulbasaur to the last Champion for somebody who drops in
+//! every few hours and then does everything right.
 //! Run `cargo run --release --example tune` (half an hour) once all features are in: the owner wants one balance pass at the end.
 //!
 //! It plays LUCKS journeys with different random numbers side by side and looks at their average, because tuning for one
@@ -24,6 +25,9 @@ fn target(n: f64) -> f64 {
 }
 
 const LUCKS: u32 = 4;
+/// Who the year is for: somebody who plays for 15 minutes and is then away for this long. (A robot that never stops is
+/// done in about a quarter of the time.)
+const AWAY: f64 = 4.0 * 3600.0;
 
 /// Let all of them play until `done`. One that is `patience` seconds past `limit` (or past where it started, if it is
 /// behind already) stops there.
@@ -71,7 +75,7 @@ fn main() {
     d.balance.growth.clear();
     let mut at: Vec<Run> = (0..LUCKS)
         .map(|k| {
-            let mut r = Run { quick: true, ascend_at: 1.0, ..Default::default() };
+            let mut r = Run { quick: true, ascend_at: 1.0, every: AWAY, ..Default::default() };
             r.game.random = (k + 101).wrapping_mul(0x9e37_79b9) | 1;
             r
         })
