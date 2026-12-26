@@ -116,7 +116,7 @@ func _run() -> void:
 	_check("Charmander's first move is Ember at level 90", g.move_name(ember) == "Ember" and g.move_level(2, ember) == 90)
 	var was: float = g.hero_dps(2)
 	main._on_upgrade(2, 0)
-	_check("Ember adds 40%", absf(g.hero_dps(2) / was - 1.4) < 0.001)
+	_check("Ember adds 60%, as Charmander is Fire too", absf(g.hero_dps(2) / was - 1.6) < 0.001)
 	main._on_skill(4)
 	_check("Grass boost: " + main.toast_label.text, g.skill_time_left(4) > 0.0)
 	main._on_skill(2)
@@ -133,7 +133,7 @@ func _run() -> void:
 	_check("Venusaur knows what its earlier forms could learn", strip._get_tooltip(Vector2(5, 5)).begins_with("Evolution"))
 	var ch: Control = main.rows[2]["upgrades"]
 	print("Charmander: ", range(ch.kinds.size()).map(func(k: int) -> String: return main._upgrade_text(2, k).replace("\n", " / ")))
-	_check("Ember's picture shows it is learned", ch.states[0] == 3 and ch.kinds[0] == 0)
+	_check("Ember's picture shows it is learned", ch.states[0] == 3 and ch.kinds[0] == 4 and ch.kinds[2] == 0)
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.position = ch._corner(1) + Vector2(10, 10)
@@ -267,6 +267,60 @@ func _run() -> void:
 	_check("zones were won while closed", g.highest_zone() > reached and "3 hours" in main.toast_label.text)
 	_check("the list caught up", main.rows.size() == g.hero_count())
 	await _shot("12_away")
+	# A roaming legendary waits behind a button, gets away hurt, and comes back.
+	main._show_page("heroes")
+	var pick := func(d: Dictionary, wait: float) -> void:
+		d["roam_wait"] = wait
+		d["roamer"] = {"number": 150, "left": 0.0002 if d["roamer"] and float(d["roamer"]["left"]) < 1.0 else 1.0, "max": 0.0}
+	_edit(func(d: Dictionary) -> void: pick.call(d, 0.0))
+	main.toast_panel.visible = false
+	await _frames(20)
+	_check("the legendary's button shows", main.roamer_button.visible and "Nearby" in main.roamer_label.text)
+	await _shot("17_roamer_near")
+	await _click(main.roamer_button)
+	await _frames(20)
+	_check("the fight starts: " + main.toast_label.text, g.is_roaming() and not main.roamer_button.visible and main.name_label.text == "Mewtwo")
+	await _shot("17b_roamer_intro")
+	for k in 8:
+		g.tick(1.0)
+	await _frames(10)
+	main.toast_panel.visible = false
+	await _shot("17c_roamer_fight")
+	_check("nobody else shows up in the fight", not main.trainer_aside.visible and not main.trainer_picture.visible)
+	await _click(main.leave_button)
+	await _frames(10)
+	_check("it got away: " + main.toast_label.text, not g.is_roaming() and g.roamer_left() < 100 and "got away" in main.toast_label.text)
+	_edit(func(d: Dictionary) -> void: pick.call(d, 0.0))
+	await _frames(20)
+	_check("it is back: " + main.roamer_label.text.replace("\n", " "), "HP Left" in main.roamer_label.text)
+	await _shot("17d_roamer_back")
+	await _click(main.roamer_button)
+	var had_points: float = g.points_waiting()
+	for k in 6:
+		g.tick(1.0)
+	await _frames(10)
+	_check("beaten: " + main.toast_label.text, "roaming Mewtwo" in main.toast_label.text and g.points_waiting() > had_points)
+	await _shot("17e_roamer_beaten")
+	for k in 3:
+		g.tick(1.0)
+	await _frames(5)
+	_check("back in the zone, and so is the zone strip", not g.is_roaming() and main.auto_button.visible and main.strip.get_child_count() == 7)
+	# Shinies from before can be hunted again, with a count of how often they were found.
+	_edit(func(d: Dictionary) -> void:
+		d["shinies"] = [1, 1, 1]  # Bulbasaur's family
+		d["found"] = [1])
+	main._show_page("shiny")
+	main.shiny_region = 0
+	main._rebuild_shiny()
+	await _frames(10)
+	main.toast_panel.visible = false
+	print("found: ", main.shiny_cells.filter(func(c: Dictionary) -> bool: return c["ball"].times > 0).map(func(c: Dictionary) -> String: return "%s %s %s" % [c["title"].text, c["now"], c["ball"].tooltip_text.replace("\n", " / ")]))
+	_check("found this time, so not again before ascending", main.shiny_cells.any(func(c: Dictionary) -> bool: return c["now"] == "Found" and c["cell"].disabled and c["ball"].times == 3))
+	await _shot("18_shiny_found")
+	_edit(func(d: Dictionary) -> void: d.erase("found_right"))
+	await _frames(20)
+	_check("an old save can hunt again", main.shiny_cells.any(func(c: Dictionary) -> bool: return c["now"] == "Hunt Again" and not c["cell"].disabled))
+	await _shot("18b_shiny_again")
 	# The Trainer's own upgrades, and ascending.
 	main._show_page("heroes")
 	_edit(func(d: Dictionary) -> void:

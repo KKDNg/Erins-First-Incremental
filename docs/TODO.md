@@ -45,20 +45,22 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Four more held items: less boss HP, lower prices, x10 gold chance, fewer wins per zone (2026-12-26)
 - [x] Legendaries as walls and power spikes (2026-12-26)
 - [x] Big ones sometimes carry Battle Points, with two items for that (2026-12-26)
+- [x] The owner's pictures of the Elite Four, Champions and Alola: every trainer has one now (2026-12-26)
+- [x] Roaming legendaries (2026-12-26)
+- [x] Same-type bonus for moves (2026-12-26)
+- [x] Shinies can be hunted again after ascending, with a ball that counts them (2026-12-26)
 - [x] Gilds: settled, shinies replace them (owner, 2026-12-26)
 - [x] Crowns on every Big Pokémon's head (2026-12-26)
 
 ## Later (owner asked to be reminded)
-- [ ] Same-type bonus for moves (Claude asked, no answer yet)
 - [ ] Mystery gifts
-- [ ] More mechanics to make the game more complex and interactive (ideas: weather, expeditions, roaming legendaries)
+- [ ] More mechanics to make the game more complex and interactive (ideas: expeditions, weather)
 
 ## At the end, when all features are in
-- [ ] One balance pass to a year of perfect play, with walls and power spikes (owner: not after every change). Now about 198 days
+- [ ] One balance pass to a year of perfect play, with walls and power spikes (owner: not after every change). Now about a year, retuned because the same-type bonus broke the pace
 
 ## Pictures to add (owner)
-- [ ] Elite Four, Champions and Alola's trainers in images/trainers (43 pictures, marked in images/NAMES.md)
-- [ ] Optional: ribbons, trophies and Alola's Z-Crystals in images/badges, images/other/trainer.png, and held items in images/items
+- [ ] Optional: images/items/Master Ball.png for the shiny counter, ribbons, trophies and Alola's Z-Crystals in images/badges, images/other/trainer.png, and held items in images/items
 
 ## Known issues to fix at some point
 - [ ] Some type matchups make a single late creature take days while others take minutes

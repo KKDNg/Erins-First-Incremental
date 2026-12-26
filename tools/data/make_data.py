@@ -1,4 +1,4 @@
-"""Makes data/dex.json (types), chart.json, moves.json, attack.json, speed.json and leagues.json.
+"""Makes data/dex.json (types), chart.json, moves.json, move_types.json, attack.json, speed.json and leagues.json.
 
     python3 tools/data/make_data.py <folder with the PokeAPI CSV files>
 
@@ -65,6 +65,7 @@ for i in range(1, 1026):
             moves.append([mname[m], kind(m)])
         row.append([l, index[m]])
     learn.append(row)
+json.dump([TYPES.index(tid[mv[m]["type_id"]]) for m in sorted(index, key=index.get)], open(OUT / "move_types.json", "w"), separators=(",", ":"))
 json.dump({"moves": moves, "learn": learn}, open(OUT / "moves.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 
 S = {}

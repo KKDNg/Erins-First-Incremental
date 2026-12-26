@@ -114,7 +114,8 @@ impl IncrementalGame {
     }
 
     /// Events since the last call, oldest first. Each is a dictionary with a "kind" key:
-    /// spawned, critical (number, share), killed (gold, boss, count, lucky), shiny_appeared (number), shiny_beaten (number, first), points_found (points), zone_opened (zone), hero_joined (number),
+    /// spawned, critical (number, share), killed (gold, boss, count, lucky), shiny_appeared (number), shiny_beaten (number, first), points_found (points),
+    /// roamer_near / roamer_fight (number), roamer_beaten (number, points), roamer_fled (number, left), zone_opened (zone), hero_joined (number),
     /// hero_evolved (from, number), skill_unlocked (type), boss_failed (auto_was_on), doubled (number),
     /// gym_opened / battle_started / battle_won (first) / battle_lost (region, who), league_reached (region),
     /// region_opened (region).
@@ -151,6 +152,24 @@ impl IncrementalGame {
                 Event::PointsFound(n) => {
                     d.set("kind", "points_found");
                     d.set("points", n);
+                }
+                Event::RoamerNear(number) => {
+                    d.set("kind", "roamer_near");
+                    d.set("number", number as i64);
+                }
+                Event::RoamerFight(number) => {
+                    d.set("kind", "roamer_fight");
+                    d.set("number", number as i64);
+                }
+                Event::RoamerBeaten { number, points } => {
+                    d.set("kind", "roamer_beaten");
+                    d.set("number", number as i64);
+                    d.set("points", points);
+                }
+                Event::RoamerFled { number, left } => {
+                    d.set("kind", "roamer_fled");
+                    d.set("number", number as i64);
+                    d.set("left", left);
                 }
                 Event::ZoneOpened(z) => {
                     d.set("kind", "zone_opened");
@@ -258,7 +277,8 @@ impl IncrementalGame {
     }
     #[func]
     fn boss_time_total(&self) -> f64 {
-        self.game.battle.map_or(self.game.boss_time(), |b| self.game.battle_time(b.who))
+        let zone = if self.game.roaming { self.game.roam_time() } else { self.game.boss_time() };
+        self.game.battle.map_or(zone, |b| self.game.battle_time(b.who))
     }
     /// Seconds until a trainer battle begins, 0 once it has.
     #[func]
@@ -278,6 +298,7 @@ impl IncrementalGame {
     fn monster_name(&self) -> GString {
         let name = match self.game.battle {
             Some(b) => format!("{}'s {}", self.data.regions[b.region].trainers[b.who].name, self.data.dex[self.sp()].name),
+            None if self.game.roaming => self.data.dex[self.sp()].name.clone(),
             None if self.monster_is_shiny() => format!("Shiny {}", self.data.display_name(self.game.zone)),
             None => self.data.display_name(self.game.zone),
         };
@@ -446,11 +467,20 @@ impl IncrementalGame {
     fn move_name(&self, m: i64) -> GString {
         GString::from(self.ok_move(m).map_or("", |m| self.data.moves[m as usize].name.as_str()))
     }
-    /// What learning it does: "+90% Damage".
+    /// Whether hero `i` gets the bonus for an attack of its own type.
     #[func]
-    fn move_text(&self, m: i64) -> GString {
+    fn move_same_type(&self, i: i64, m: i64) -> bool {
+        self.ok_hero(i).zip(self.ok_move(m)).is_some_and(|(i, m)| self.data.same_type(self.game.heroes[i].number, m))
+    }
+    /// What learning it does for hero `i`: "+90% Damage".
+    #[func]
+    fn move_text(&self, i: i64, m: i64) -> GString {
+        let number = self.hero_number(i) as u32;
         let text = self.ok_move(m).map_or(String::new(), |m| match self.data.moves[m as usize].kind {
-            MoveKind::Attack(x) => format!("+{:.0}% Damage", (x - 1.0) * 100.0),
+            MoveKind::Attack(_) => {
+                let more = format!("+{:.0}% Damage", (self.data.move_mult(number, m) - 1.0) * 100.0);
+                if self.data.same_type(number, m) { format!("{more}\nSame Type: x{} Power", rules::SAME_TYPE) } else { more }
+            }
             MoveKind::Team => format!("Whole Team +{:.0}% Damage", (rules::TEAM_MOVE - 1.0) * 100.0),
             MoveKind::Gold => format!("+{:.0}% Gold", (rules::GOLD_MOVE - 1.0) * 100.0),
         });
@@ -803,14 +833,33 @@ impl IncrementalGame {
     fn challenge(&mut self, r: i64, who: i64) -> bool {
         ok_trainer(r, who).is_some_and(|(r, w)| self.game.challenge(&self.data, r, w, &mut self.events))
     }
-    /// Stop the trainer battle and go back to the zone.
+    /// Stop the battle and go back to the zone. A roaming legendary gets away.
     #[func]
     fn leave_battle(&mut self) {
         self.game.leave_battle(&self.data, &mut self.events);
     }
+    /// In a battle against a trainer or a roaming legendary.
     #[func]
     fn in_battle(&self) -> bool {
-        self.game.battle.is_some()
+        self.game.busy()
+    }
+    #[func]
+    fn is_roaming(&self) -> bool {
+        self.game.roaming
+    }
+    /// The roaming legendary that waits for you, or 0.
+    #[func]
+    fn roamer_near(&self) -> i64 {
+        self.game.roamer_near().map_or(0, |r| r.number as i64)
+    }
+    /// How much of its HP it has left, in percent (rounded up).
+    #[func]
+    fn roamer_left(&self) -> i64 {
+        self.game.roamer.map_or(100, |r| (r.left * 100.0 - 1e-6).ceil() as i64)
+    }
+    #[func]
+    fn fight_roamer(&mut self) -> bool {
+        self.game.fight_roamer(&self.data, &mut self.events)
     }
     #[func]
     fn battle_region(&self) -> i64 {

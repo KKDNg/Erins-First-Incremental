@@ -33,6 +33,7 @@ const PLACES := ["Meadow Road", "Cinder Flats", "Brine Shore", "Thunder Ridge", 
 	"Dojo Steps", "Murk Bog", "Dune Sea", "Sky Ledge", "Dream Garden", "Hive Woods", "Grumble Caves",
 	"Hushwood", "Wyrm Peak", "Shadow Alley", "Iron Works", "Fairy Glade"]
 const Badge := preload("res://scripts/badge.gd")
+const ShinyBall := preload("res://scripts/shiny_ball.gd")
 const GYMS := 8
 const LEAGUE := 13  # trainers in a region: 8 gyms, 4 Elite Four, 1 Champion
 const CHAMPION := 12
@@ -46,6 +47,7 @@ var _save_timer := 0.0
 var _row_timer := 0.0
 var _clock_at := 0.0  # real time of the last frame, to notice time away
 var _strip_zone := 0  # zone the strip was last drawn for
+var _strip_battle := false  # it shows a battle
 var _evolved := false
 
 var layout: BoxContainer
@@ -66,6 +68,10 @@ var timer_bar: ProgressBar
 var auto_button: Button
 var leave_button: Button
 var best_button: Button
+var roamer_button: Button  # a roaming legendary is waiting
+var roamer_picture: TextureRect
+var roamer_label: Label
+var _roamer_shown := 0
 var trainer_picture: TextureRect
 var trainer_aside: TextureRect  # the same trainer, smaller, watching the battle
 var strip: HBoxContainer
@@ -491,8 +497,8 @@ func _build_row(i: int) -> Dictionary:
 	top.add_theme_constant_override("separation", 5)
 	mid.add_child(top)
 	top.add_child(_label(game.name_of(number), 22, Color("#6a2c91")))
-	var shiny_tag := _label("Shiny", 15, Color("#b8860b"))
-	shiny_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var shiny_tag := ShinyBall.new()
+	shiny_tag.setup(20)
 	top.add_child(shiny_tag)
 	for ty in game.hero_types(i):
 		var icon := _type_icon(ty, 22)
@@ -575,7 +581,7 @@ func _upgrade_text(i: int, k: int) -> String:
 	if not game.knows_move(i, m):
 		var level := game.move_level(i, m)
 		state = "Price %s" % game.format_price(game.move_price(i, m)) if game.hero_level(i) >= level else "Needs Level %d" % level
-	return "%s\n%s\n%s" % [game.move_name(m), game.move_text(m), state]
+	return "%s\n%s\n%s" % [game.move_name(m), game.move_text(i, m), state]
 
 
 func _refresh_upgrades(row: Dictionary) -> void:
@@ -594,7 +600,7 @@ func _refresh_upgrades(row: Dictionary) -> void:
 		row["upgrades"].show_upgrades(kinds, states)
 		return
 	for m in _upgrade_ids(i):
-		kinds.append(Upgrades.Kind.EVOLVED if m < 0 else game.move_kind(m))
+		kinds.append(Upgrades.Kind.EVOLVED if m < 0 else (Upgrades.Kind.SAME_TYPE if game.move_same_type(i, m) else game.move_kind(m)))
 		if m < 0 or game.knows_move(i, m):
 			states.append(Upgrades.State.LEARNED)
 		elif game.can_learn(i, m):
@@ -869,7 +875,7 @@ func _build_shiny_page() -> Control:
 	shiny_next = _plain_button(head, ">", turn.bind(1))
 	shiny_bonus = _label("", 16, Color("#1e7e3e"), HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(shiny_bonus)
-	v.add_child(_wrapped("Only Big final evolutions can be shiny, each family once per ascension. A shiny drops ten minutes of gold, and its family gets +100% damage every time. Press one to hunt it.", 15))
+	v.add_child(_wrapped("Only Big final evolutions can be shiny, each family once per ascension. A shiny drops ten minutes of gold, and its family gets +100% damage every time. The ball counts how often you found it. Press one to hunt it.", 15))
 	var list: VBoxContainer = _scroll_list(v)[1]
 	shiny_grid = GridContainer.new()
 	shiny_grid.columns = 4
@@ -991,7 +997,7 @@ func _refresh_items() -> void:
 	var own := game.points()
 	var waiting := game.points_waiting()
 	points_label.text = game.format_number(own)
-	points_hint.text = "From zone 100 on, Big ones have a %d%% chance to carry more points. Held items are yours for good." % roundi(game.points_chance())
+	points_hint.text = "From zone 100 on, Big ones have a %d%% chance to carry more points, and roaming legendaries bring some too. Held items are yours for good." % roundi(game.points_chance())
 	points_note.text = "Unspent: +%s%% Damage" % game.format_number(own * game.point_percent()) if own > 0.0 else "Unspent: +%d%% Damage Each" % int(game.point_percent())
 	waiting_label.text = game.format_number(waiting)
 	(waiting_label.get_meta("note") as Label).text = "Next One After Zone %d" % game.points_next_zone()
@@ -1108,7 +1114,11 @@ func _rebuild_shiny() -> void:
 		v.add_child(title)
 		var state := _label("", 14, SOFT_INK, HORIZONTAL_ALIGNMENT_CENTER)
 		v.add_child(state)
-		shiny_cells.append({"number": first, "cell": cell, "picture": pic, "title": title, "state": state, "now": ""})
+		var ball := ShinyBall.new()
+		ball.setup(22)
+		ball.position = Vector2(6, 6)
+		cell.add_child(ball)
+		shiny_cells.append({"number": first, "cell": cell, "picture": pic, "title": title, "state": state, "ball": ball, "now": ""})
 	_refresh_shiny()
 
 
@@ -1125,8 +1135,9 @@ func _refresh_shiny() -> void:
 		var zone := game.hunt_zone(first)
 		var now := "Hunt"
 		var times := game.times_shiny(first)
+		c["ball"].show_times(times)
 		if game.shiny_found(first):
-			now = "Shiny" if times < 2 else "Shiny x%d" % times
+			now = "Found"
 		elif game.highest_zone() < zone:
 			now = "Zone %d" % zone
 		elif not game.in_battle() and not game.auto_advance() and game.zone() == zone:
@@ -1137,12 +1148,12 @@ func _refresh_shiny() -> void:
 			continue
 		c["now"] = now
 		c["state"].text = now
-		c["state"].add_theme_color_override("font_color", Color("#b8860b") if now.begins_with("Shiny") else (Color("#1e7e3e") if now.begins_with("Hunt") else SOFT_INK))
+		c["state"].add_theme_color_override("font_color", Color("#b8860b") if now == "Found" else (Color("#1e7e3e") if now.begins_with("Hunt") else SOFT_INK))
 		var met := game.highest_zone() >= zone
 		c["picture"].modulate = Color.WHITE if met else Color(0, 0, 0, 0.45)
 		c["title"].text = game.name_of(first) if met else "?"
-		c["cell"].disabled = not met or now == "Shiny"
-		var look := _box(Color("#fff0b0") if now == "Shiny" else (ROW if met else Color("#dccba0")), 10, GOLD if now == "Shiny" else (GREEN if now == "Hunting..." else ROW_EDGE), 3 if now in ["Shiny", "Hunting..."] else 2, 2)
+		c["cell"].disabled = not met or now == "Found"
+		var look := _box(Color("#fff0b0") if now == "Found" else (ROW if met else Color("#dccba0")), 10, GOLD if now == "Found" else (GREEN if now == "Hunting..." else ROW_EDGE), 3 if now in ["Found", "Hunting..."] else 2, 2)
 		for style in ["normal", "hover", "pressed", "disabled"]:
 			c["cell"].add_theme_stylebox_override(style, look)
 
@@ -1334,6 +1345,31 @@ func _build_stage() -> void:
 		_on_zone(game.highest_zone()))
 	stage.add_child(best_button)
 
+	# A roaming legendary that is near. Press it to fight.
+	roamer_button = Button.new()
+	roamer_button.anchor_left = 1.0
+	roamer_button.anchor_right = 1.0
+	roamer_button.offset_left = -132
+	roamer_button.offset_right = -12
+	roamer_button.offset_top = 188
+	roamer_button.offset_bottom = 318
+	roamer_button.visible = false
+	roamer_button.tooltip_text = "A Roaming Legendary Is Near: Press To Fight"
+	_style_button(roamer_button, Color("#5b2f8f"), GOLD)
+	roamer_button.pressed.connect(_on_roamer)
+	var rv := VBoxContainer.new()
+	rv.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rv.alignment = BoxContainer.ALIGNMENT_CENTER
+	rv.add_theme_constant_override("separation", 0)
+	rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	roamer_button.add_child(rv)
+	roamer_picture = _picture(72)
+	roamer_picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rv.add_child(roamer_picture)
+	roamer_label = _label("", 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 4)
+	rv.add_child(roamer_label)
+	stage.add_child(roamer_button)
+
 	# Optional: images/trainers/brock.png shows Brock while his battle is about to start.
 	trainer_picture = _picture(0)
 	trainer_picture.anchor_left = 0.25
@@ -1481,6 +1517,29 @@ func _on_challenge(r: int, w: int) -> void:
 		_handle_events()
 
 
+func _on_roamer() -> void:
+	if game.fight_roamer():
+		_handle_events()
+
+
+## The button for the legendary that is near. It glows softly, and says how hurt it is after a first fight.
+func _refresh_roamer() -> void:
+	var n := game.roamer_near() if not game.in_battle() else 0
+	roamer_button.visible = n > 0
+	if n == 0:
+		_roamer_shown = 0
+		return
+	var glow := 1.0 + 0.12 * sin(Time.get_ticks_msec() / 350.0)
+	roamer_button.self_modulate = Color(glow, glow, glow)
+	if n == _roamer_shown:
+		return
+	_roamer_shown = n
+	roamer_picture.texture = _creature_texture(n, false)
+	if roamer_picture.texture == null:
+		_waiting.get_or_add(n, []).append(roamer_picture)
+	roamer_label.text = "Legendary\nNearby" if game.roamer_left() >= 100 else "It Is Back\n%d%% HP Left" % game.roamer_left()
+
+
 func _on_zone(z: int) -> void:
 	game.go_zone(z)
 	_handle_events()
@@ -1498,6 +1557,7 @@ func _process(delta: float) -> void:
 	game.tick(delta)
 	_handle_events()
 	_update_hud()
+	_refresh_roamer()
 	_row_timer += delta
 	if _row_timer > 0.25:
 		_row_timer = 0.0
@@ -1564,7 +1624,7 @@ func _handle_events() -> void:
 		match String(e["kind"]):
 			"spawned":
 				_refresh_monster()
-				if game.zone() != _strip_zone or game.in_battle() or leave_button.visible:
+				if game.zone() != _strip_zone or game.in_battle() or _strip_battle:
 					_refresh_strip()
 			"critical":
 				_show_critical(int(e["number"]), float(e["share"]))
@@ -1585,6 +1645,16 @@ func _handle_events() -> void:
 				var n := float(e["points"])
 				_float_text("+%s BP" % game.format_number(n), creature.position + creature.size * Vector2(0.5, 0.15), Color("#d9a6ff"), 34)
 				news = "It carried %s Battle Point%s!" % [game.format_number(n), "" if n == 1.0 else "s"]
+			"roamer_fight":
+				news = "%s wants to fight!" % game.name_of(int(e["number"]))
+				hold = 2.5
+			"roamer_beaten":
+				var n := float(e["points"])
+				_float_text("+%s BP" % game.format_number(n), creature.position + creature.size * Vector2(0.5, 0.15), Color("#d9a6ff"), 34)
+				news = "You beat the roaming %s! It dropped five minutes of gold and %s Battle Point%s." % [game.name_of(int(e["number"])), game.format_number(n), "" if n == 1.0 else "s"]
+				hold = 5.0
+			"roamer_fled":
+				_toast("%s got away with %d%% of its HP. It will be back soon, still hurt." % [game.name_of(int(e["number"])), ceili(float(e["left"]) * 100.0)], 5.0)
 			"zone_opened":
 				_refresh_strip()
 				if page == "gyms":
@@ -1695,7 +1765,9 @@ func _refresh_monster() -> void:
 	scenery.set_tint(main)
 	var fighting := game.in_battle()
 	place_label.text = PLACES[types[0]]
-	if fighting:
+	if game.is_roaming():
+		place_label.text = "Roaming Legendary"
+	elif fighting:
 		var w := game.battle_who()
 		place_label.text = game.trainer_place(game.battle_region(), w) + (" Gym" if w < GYMS and game.battle_region() != 6 else "")
 	name_label.text = game.monster_name()
@@ -1755,6 +1827,7 @@ func _refresh_strip() -> void:
 		c.queue_free()
 	var z := game.zone()
 	_strip_zone = z
+	_strip_battle = game.in_battle()
 	if game.in_battle():
 		_team_strip()
 		return
@@ -1806,12 +1879,14 @@ func _trainer_texture(r: int, w: int) -> Texture2D:
 
 ## During a trainer battle: their whole team, with the beaten ones faded and the current one in gold.
 func _team_strip() -> void:
-	var r := game.battle_region()
-	var w := game.battle_who()
 	var now := game.battle_beaten()
-	trainer_picture.texture = _trainer_texture(r, w)
+	var team := PackedInt32Array([game.monster_dex_number()])
+	if game.is_roaming():
+		trainer_picture.texture = null
+	else:
+		trainer_picture.texture = _trainer_texture(game.battle_region(), game.battle_who())
+		team = game.trainer_team(game.battle_region(), game.battle_who())
 	trainer_aside.texture = trainer_picture.texture
-	var team := game.trainer_team(r, w)
 	for k in team.size():
 		var slot := PanelContainer.new()
 		slot.add_theme_stylebox_override("panel", _box(Color("#2a1c12"), 10, GOLD if k == now else Color("#1a110b"), 3 if k == now else 2, 4))
@@ -1844,8 +1919,7 @@ func _refresh_rows() -> void:
 			continue  # out of sight: there can be hundreds
 		if r["picture"].texture == null:
 			_set_row_picture(r)
-		r["tag"].visible = game.is_shiny(r["number"])
-		r["tag"].text = "Shiny" if game.times_shiny(r["number"]) < 2 else "Shiny x%d" % game.times_shiny(r["number"])
+		r["tag"].show_times(game.times_shiny(r["number"]))
 		var chosen: bool = r["i"] in in_party
 		r["box"].border_color = Color("#d99a00") if chosen else ROW_EDGE
 		r["box"].bg_color = Color("#ffe9a8") if chosen else ROW

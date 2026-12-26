@@ -16,10 +16,10 @@ Trainers go in `images/trainers`, badges, ribbons and trophies in `images/badges
 | Gym 6 | `Sabrina.png` (there) | `Marsh Badge.png` (there) |
 | Gym 7 | `Blaine.png` (there) | `Volcano Badge.png` (there) |
 | Gym 8 | `Giovanni.png` (there) | `Earth Badge.png` (there) |
-| Elite Four | `Lorelei.png` **missing** | `Lorelei's Ribbon.png` |
-| Elite Four | `Bruno.png` **missing** | `Bruno's Ribbon.png` |
-| Elite Four | `Agatha.png` **missing** | `Agatha's Ribbon.png` |
-| Elite Four | `Lance.png` **missing** | `Lance's Ribbon.png` |
+| Elite Four | `Lorelei.png` (there) | `Lorelei's Ribbon.png` |
+| Elite Four | `Bruno.png` (there) | `Bruno's Ribbon.png` |
+| Elite Four | `Agatha.png` (there) | `Agatha's Ribbon.png` |
+| Elite Four | `Lance.png` (there) | `Lance's Ribbon.png` |
 | Champion | `Blue.png` (there) | `Kanto Trophy.png` |
 
 ## Johto
@@ -34,11 +34,11 @@ Trainers go in `images/trainers`, badges, ribbons and trophies in `images/badges
 | Gym 6 | `Jasmine.png` (there) | `Mineral Badge.png` (there) |
 | Gym 7 | `Pryce.png` (there) | `Glacier Badge.png` (there) |
 | Gym 8 | `Clair.png` (there) | `Rising Badge.png` (there) |
-| Elite Four | `Will.png` **missing** | `Will's Ribbon.png` |
+| Elite Four | `Will.png` (there) | `Will's Ribbon.png` |
 | Elite Four | `Koga.png` (there) | `Koga's Ribbon.png` |
-| Elite Four | `Bruno.png` **missing** | `Bruno's Ribbon.png` |
-| Elite Four | `Karen.png` **missing** | `Karen's Ribbon.png` |
-| Champion | `Lance.png` **missing** | `Johto Trophy.png` |
+| Elite Four | `Bruno.png` (there) | `Bruno's Ribbon.png` |
+| Elite Four | `Karen.png` (there) | `Karen's Ribbon.png` |
+| Champion | `Lance.png` (there) | `Johto Trophy.png` |
 
 ## Hoenn
 
@@ -52,11 +52,11 @@ Trainers go in `images/trainers`, badges, ribbons and trophies in `images/badges
 | Gym 6 | `Winona.png` (there) | `Feather Badge.png` (there) |
 | Gym 7 | `Tate & Liza.png` (there) | `Mind Badge.png` (there) |
 | Gym 8 | `Wallace.png` (there) | `Rain Badge.png` (there) |
-| Elite Four | `Sidney.png` **missing** | `Sidney's Ribbon.png` |
-| Elite Four | `Phoebe.png` **missing** | `Phoebe's Ribbon.png` |
-| Elite Four | `Glacia.png` **missing** | `Glacia's Ribbon.png` |
-| Elite Four | `Drake.png` **missing** | `Drake's Ribbon.png` |
-| Champion | `Steven.png` **missing** | `Hoenn Trophy.png` |
+| Elite Four | `Sidney.png` (there) | `Sidney's Ribbon.png` |
+| Elite Four | `Phoebe.png` (there) | `Phoebe's Ribbon.png` |
+| Elite Four | `Glacia.png` (there) | `Glacia's Ribbon.png` |
+| Elite Four | `Drake.png` (there) | `Drake's Ribbon.png` |
+| Champion | `Steven.png` (there) | `Hoenn Trophy.png` |
 
 ## Sinnoh
 
@@ -70,11 +70,11 @@ Trainers go in `images/trainers`, badges, ribbons and trophies in `images/badges
 | Gym 6 | `Byron.png` (there) | `Mine Badge.png` (there) |
 | Gym 7 | `Candice.png` (there) | `Icicle Badge.png` (there) |
 | Gym 8 | `Volkner.png` (there) | `Beacon Badge.png` (there) |
-| Elite Four | `Aaron.png` **missing** | `Aaron's Ribbon.png` |
-| Elite Four | `Bertha.png` **missing** | `Bertha's Ribbon.png` |
-| Elite Four | `Flint.png` **missing** | `Flint's Ribbon.png` |
-| Elite Four | `Lucian.png` **missing** | `Lucian's Ribbon.png` |
-| Champion | `Cynthia.png` **missing** | `Sinnoh Trophy.png` |
+| Elite Four | `Aaron.png` (there) | `Aaron's Ribbon.png` |
+| Elite Four | `Bertha.png` (there) | `Bertha's Ribbon.png` |
+| Elite Four | `Flint.png` (there) | `Flint's Ribbon.png` |
+| Elite Four | `Lucian.png` (there) | `Lucian's Ribbon.png` |
+| Champion | `Cynthia.png` (there) | `Sinnoh Trophy.png` |
 
 ## Unova
 
@@ -88,11 +88,11 @@ Trainers go in `images/trainers`, badges, ribbons and trophies in `images/badges
 | Gym 6 | `Skyla.png` (there) | `Jet Badge.png` (there) |
 | Gym 7 | `Brycen.png` (there) | `Freeze Badge.png` (there) |
 | Gym 8 | `Drayden.png` (there) | `Legend Badge.png` (there) |
-| Elite Four | `Shauntal.png` **missing** | `Shauntal's Ribbon.png` |
-| Elite Four | `Grimsley.png` **missing** | `Grimsley's Ribbon.png` |
-| Elite Four | `Caitlin.png` **missing** | `Caitlin's Ribbon.png` |
-| Elite Four | `Marshal.png` **missing** | `Marshal's Ribbon.png` |
-| Champion | `Alder.png` **missing** | `Unova Trophy.png` |
+| Elite Four | `Shauntal.png` (there) | `Shauntal's Ribbon.png` |
+| Elite Four | `Grimsley.png` (there) | `Grimsley's Ribbon.png` |
+| Elite Four | `Caitlin.png` (there) | `Caitlin's Ribbon.png` |
+| Elite Four | `Marshal.png` (there) | `Marshal's Ribbon.png` |
+| Champion | `Alder.png` (there) | `Unova Trophy.png` |
 
 ## Kalos
 
@@ -106,29 +106,29 @@ Trainers go in `images/trainers`, badges, ribbons and trophies in `images/badges
 | Gym 6 | `Valerie.png` (there) | `Kalos Fairy Badge.png` (there) |
 | Gym 7 | `Olympia.png` (there) | `Kalos Psychic Badge.png` (there) |
 | Gym 8 | `Wulfric.png` (there) | `Iceberg Badge.png` (there) |
-| Elite Four | `Malva.png` **missing** | `Malva's Ribbon.png` |
-| Elite Four | `Siebold.png` **missing** | `Siebold's Ribbon.png` |
-| Elite Four | `Wikstrom.png` **missing** | `Wikstrom's Ribbon.png` |
-| Elite Four | `Drasna.png` **missing** | `Drasna's Ribbon.png` |
-| Champion | `Diantha.png` **missing** | `Kalos Trophy.png` |
+| Elite Four | `Malva.png` (there) | `Malva's Ribbon.png` |
+| Elite Four | `Siebold.png` (there) | `Siebold's Ribbon.png` |
+| Elite Four | `Wikstrom.png` (there) | `Wikstrom's Ribbon.png` |
+| Elite Four | `Drasna.png` (there) | `Drasna's Ribbon.png` |
+| Champion | `Diantha.png` (there) | `Kalos Trophy.png` |
 
 ## Alola
 
 | Who | Trainer picture | Badge picture |
 | --- | --- | --- |
-| Gym 1 | `Hala.png` **missing** | `Fightinium Z.png` |
-| Gym 2 | `Lana.png` **missing** | `Waterium Z.png` |
-| Gym 3 | `Kiawe.png` **missing** | `Firium Z.png` |
-| Gym 4 | `Mallow.png` **missing** | `Grassium Z.png` |
-| Gym 5 | `Olivia.png` **missing** | `Rockium Z.png` |
-| Gym 6 | `Sophocles.png` **missing** | `Electrium Z.png` |
-| Gym 7 | `Nanu.png` **missing** | `Darkinium Z.png` |
-| Gym 8 | `Hapu.png` **missing** | `Groundium Z.png` |
-| Elite Four | `Hala.png` **missing** | `Hala's Ribbon.png` |
-| Elite Four | `Olivia.png` **missing** | `Olivia's Ribbon.png` |
-| Elite Four | `Acerola.png` **missing** | `Acerola's Ribbon.png` |
-| Elite Four | `Kahili.png` **missing** | `Kahili's Ribbon.png` |
-| Champion | `Kukui.png` **missing** | `Alola Trophy.png` |
+| Gym 1 | `Hala.png` (there) | `Fightinium Z.png` |
+| Gym 2 | `Lana.png` (there) | `Waterium Z.png` |
+| Gym 3 | `Kiawe.png` (there) | `Firium Z.png` |
+| Gym 4 | `Mallow.png` (there) | `Grassium Z.png` |
+| Gym 5 | `Olivia.png` (there) | `Rockium Z.png` |
+| Gym 6 | `Sophocles.png` (there) | `Electrium Z.png` |
+| Gym 7 | `Nanu.png` (there) | `Darkinium Z.png` |
+| Gym 8 | `Hapu.png` (there) | `Groundium Z.png` |
+| Elite Four | `Hala.png` (there) | `Hala's Ribbon.png` |
+| Elite Four | `Olivia.png` (there) | `Olivia's Ribbon.png` |
+| Elite Four | `Acerola.png` (there) | `Acerola's Ribbon.png` |
+| Elite Four | `Kahili.png` (there) | `Kahili's Ribbon.png` |
+| Champion | `Kukui.png` (there) | `Alola Trophy.png` |
 
 ## Galar
 
@@ -143,10 +143,10 @@ Trainers go in `images/trainers`, badges, ribbons and trophies in `images/badges
 | Gym 7 | `Piers.png` (there) | `Dark Badge.png` (there) |
 | Gym 8 | `Raihan.png` (there) | `Dragon Badge.png` (there) |
 | Elite Four | `Marnie.png` (there) | `Marnie's Ribbon.png` |
-| Elite Four | `Hop.png` **missing** | `Hop's Ribbon.png` |
+| Elite Four | `Hop.png` (there) | `Hop's Ribbon.png` |
 | Elite Four | `Bede.png` (there) | `Bede's Ribbon.png` |
 | Elite Four | `Raihan.png` (there) | `Raihan's Ribbon.png` |
-| Champion | `Leon.png` **missing** | `Galar Trophy.png` |
+| Champion | `Leon.png` (there) | `Galar Trophy.png` |
 
 ## Paldea
 
@@ -160,14 +160,16 @@ Trainers go in `images/trainers`, badges, ribbons and trophies in `images/badges
 | Gym 6 | `Ryme.png` (there) | `Paldea Ghost Badge.png` (there) |
 | Gym 7 | `Tulip.png` (there) | `Paldea Psychic Badge.png` (there) |
 | Gym 8 | `Grusha.png` (there) | `Paldea Ice Badge.png` (there) |
-| Elite Four | `Rika.png` **missing** | `Rika's Ribbon.png` |
-| Elite Four | `Poppy.png` **missing** | `Poppy's Ribbon.png` |
+| Elite Four | `Rika.png` (there) | `Rika's Ribbon.png` |
+| Elite Four | `Poppy.png` (there) | `Poppy's Ribbon.png` |
 | Elite Four | `Larry.png` (there) | `Larry's Ribbon.png` |
-| Elite Four | `Hassel.png` **missing** | `Hassel's Ribbon.png` |
-| Champion | `Geeta.png` **missing** | `Paldea Trophy.png` |
+| Elite Four | `Hassel.png` (there) | `Hassel's Ribbon.png` |
+| Champion | `Geeta.png` (there) | `Paldea Trophy.png` |
 
 ## Held items
 
 These go in `images/items`. Without one the game shows a letter.
 
 `Life Orb.png`, `Amulet Coin.png`, `Scope Lens.png`, `Silk Scarf.png` (used for every Plate), `Focus Band.png`, `Power Herb.png`, `Shiny Charm.png`, `Expert Belt.png`, `Lucky Egg.png`, `Luck Incense.png`, `Quick Claw.png`, `Destiny Knot.png`, `Macho Brace.png`
+
+`Master Ball.png` in the same folder is the symbol that counts how often a shiny was found. Without it the game draws a plain purple ball.
