@@ -56,7 +56,7 @@ Last updated: 2026-12-26.
 - **Creature pictures:** the owner supplied 1,025 PNGs (originals in C:\Users\Kevin\Downloads\Monsters, 475x475). `images/creatures` holds them trimmed to 384px WebP (26 MB), and `images/shiny` the same for the shiny ones (originals in C:\Users\Kevin\Downloads\Monsters Shiny, which also has a "Pixel Sprites" folder that is not used). The website does not pack them: `tools/web_pics.py` puts both beside the game, each with a `manifest.json`, and `pics.gd` downloads each as its creature appears (plus the next one). Godot web downloads need `accept_gzip = false`. Creature names are the real Pokémon names (owner's request; ASCII-safe: "Nidoran F/M", straight apostrophes). The original made-up names are kept in `data/creatures.csv`.
 - **Type icons:** the owner's icons are in `images/types/<type>.png`; they show on the skill buttons, monster rows, badges and creature chips. The Trainer shows a letter until `images/other/trainer.png` exists.
 - **Done in the Godot version:** everything above, plus zones with a Big creature on a 30-second timer every 10th zone, auto advance and zone strip, gold with flying coins, saving, and a game that goes on while closed.
-- **Not yet ported from the web version:** gilds, mystery gifts. See ROADMAP.
+- **Not yet ported from the web version:** mystery gifts. See ROADMAP. Gilds will not come: shinies replace them (owner's decision, 2026-12-26).
 - **Builds:** pushing to main publishes the website. Android APK and iOS library build only when started by hand (docs/BUILDING.md has the web build gotchas: godot-rust pinned to 0.5.0, no wasm exceptions).
 - **Web version:** [Erin's First Incremental web](https://claude.ai/artifact/7LCcv8dgCVkLmtMUUynFKg), kept in `web/` as the reference for features still to port.
 
@@ -76,7 +76,7 @@ Last updated: 2026-12-26.
 
 ## The first web version
 
-Everything from here on describes the older single-file web game in `web/`. It is kept only as a reference for ideas that may still be brought over: gilds, chests and gifts. Its rules are not the current ones.
+Everything from here on describes the older single-file web game in `web/`. It is kept only as a reference for ideas that may still be brought over, like mystery gifts. Its rules are not the current ones.
 
 ## The game
 
