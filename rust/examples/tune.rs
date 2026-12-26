@@ -1,9 +1,9 @@
 //! Sets the HP in `data/balance.json` so that perfect play takes a year from Bulbasaur to the last Champion.
 //! Run `cargo run --release --example tune` (2 minutes) once all features are in: the owner wants one balance pass at the end.
 //!
-//! The target: Pokémon number N takes about N minutes, so the first n of them take a year * (n / 1025)^2.
-//! Each region's league gets the last tenth of the region's time. The tuner plays with `Run::play_ahead` and
-//! looks for one HP growth per stretch, then for the league's HP, one region at a time.
+//! The target is a curve (`target`): quick at the start, slower and slower towards the end. Each region's league gets
+//! the last tenth of the region's time. The tuner plays with `Run::play_ahead`, ascending on the way, and looks for one
+//! HP growth per stretch, then for the league's HP, one region at a time.
 use erins_first_incremental::{bot::*, rules::*};
 
 const YEAR: f64 = 365.25 * 86400.0;
@@ -11,8 +11,11 @@ const LEAGUE_SHARE: f64 = 0.1;
 /// Kanto starts steep and flattens out, so it has more stretches than the other regions.
 const KANTO: [u32; 3] = [17, 67, 151];
 
+/// When the first `n` Pokémon should be beaten. Nearly the third power, so Pokémon number n takes about 0.09 n^2
+/// seconds; the small straight part keeps the very first ones from flying by.
 fn target(n: f64) -> f64 {
-    YEAR * (n / 1025.0).powi(2)
+    let x = n / 1025.0;
+    YEAR * (0.002 * x + 0.998 * x.powi(3))
 }
 
 /// The largest value for which `run` finishes in time, within `lo..hi`, and the position it leads to.
@@ -38,7 +41,7 @@ fn largest(mut lo: f64, mut hi: f64, digits: i32, mut run: impl FnMut(f64) -> Op
 fn main() {
     let mut d = Data::load();
     d.balance.growth.clear();
-    let mut at = Run { quick: true, ..Default::default() };
+    let mut at = Run { quick: true, ascend_at: 1.0, ..Default::default() };
     for r in 0..REGIONS {
         let end = d.region_ends[r];
         let (from, to) = (target(d.region_start(r) as f64 - 1.0), target(end as f64));
@@ -47,7 +50,7 @@ fn main() {
         for &s in &stretches {
             let limit = target(s as f64) - league_time * (target(s as f64) - from) / (to - from);
             d.balance.growth.push((s, 1.0));
-            let (g, run) = largest(1.0, 1.6, 4, |g| {
+            let (g, run) = largest(1.0, 1.8, 4, |g| {
                 d.balance.growth.last_mut().unwrap().1 = g;
                 d.apply_balance();
                 let mut run = at.clone();
@@ -68,7 +71,8 @@ fn main() {
         let ready = at.seconds;
         at = run;
         let hp = d.hp_base(end * PER).log10();
-        println!("{:8} growth {:?} league {h}: ready day {:.2}, Champion day {:.2} (target {:.2}), HP 10^{hp:.0}, top level {}, problems {:?}", d.regions[r].name, &d.balance.growth[d.balance.growth.len() - stretches.len()..], ready / 86400.0, at.seconds / 86400.0, to / 86400.0, at.game.heroes.iter().map(|h| h.level).max().unwrap(), at.watch.problems);
+        println!("{:8} growth {:?} league {h}: ready day {:.2}, Champion day {:.2} (target {:.2}), HP 10^{hp:.0}, top level {}, problems {:?}", d.regions[r].name, &d.balance.growth[d.balance.growth.len() - stretches.len()..], ready / 86400.0, at.seconds / 86400.0, to / 86400.0, at.game.heroes.iter().map(|h| h.level).max().unwrap(), at.watch.problems.iter().take(3).collect::<Vec<_>>());
+        println!("         dps 10^{:.0}, gold 10^{:.0}, {} ascensions, {} points", at.game.dps(&d).log10(), at.game.stats.gold_earned.log10(), at.diary.ascensions.len(), at.game.bp_earned);
     }
     let rows: Vec<String> = d.balance.growth.iter().map(|(n, g)| format!("[{n}, {g}]")).collect();
     let league: Vec<String> = d.balance.league_hp.iter().map(|h| h.to_string()).collect();

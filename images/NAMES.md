@@ -165,3 +165,9 @@ Trainers go in `images/trainers`, badges, ribbons and trophies in `images/badges
 | Elite Four | `Larry.png` (same picture as before) | `Larry's Ribbon.png` |
 | Elite Four | `Hassel.png` | `Hassel's Ribbon.png` |
 | Champion | `Geeta.png` | `Paldea Trophy.png` |
+
+## Held items
+
+These go in `images/items`. Without one the game shows a letter.
+
+`Life Orb.png`, `Amulet Coin.png`, `Scope Lens.png`, `Silk Scarf.png` (used for every Plate), `Focus Band.png`, `Power Herb.png`, `Shiny Charm.png`

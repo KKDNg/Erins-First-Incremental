@@ -182,7 +182,7 @@ impl Team {
                     .map(|h| match d.creature(h.number) {
                         None => 1.0,
                         Some(c) => {
-                            let critical = 1.0 + d.critical_chance(h.number) * (CRITICAL - 1.0);
+                            let critical = 1.0 + d.critical_chance(h.number) * (g.critical_mult() - 1.0);
                             c.types.iter().map(|&t| eff[t]).fold(0.0, f64::max) * c.types.iter().map(|&t| b.by_type[t]).product::<f64>() * critical
                         }
                     })
@@ -227,10 +227,10 @@ pub fn forecast(g: &Game, d: &Data, r: usize, who: usize, press: u8) -> usize {
         wait -= BATTLE_INTRO;
         if press >> (w - who) & 1 == 1 && wait <= 1e-9 {
             on = SKILL_TIME;
-            wait = SKILL_RECHARGE;
+            wait = g.skill_recharge();
         }
         let hot = with_all_skills(g, b);
-        let mut timer = battle_time(w);
+        let mut timer = g.battle_time(w);
         for (&(n, _), mut hp) in d.regions[r].trainers[w].team.iter().zip(d.team_hp(r, w)) {
             let sp = n as usize - 1;
             let (calm_dps, hot_dps) = (calm_game.dps_with(d, sp, &b).round(), calm_game.dps_with(d, sp, &hot).round());
@@ -311,6 +311,8 @@ pub struct Diary {
     pub wins: Vec<(usize, usize, f64)>,
     /// Largest share of the damage each creature (by Pokédex number) ever did, in percent.
     pub best_share: std::collections::BTreeMap<u32, f64>,
+    /// Every ascension: when, the highest zone, and the Battle Points it paid.
+    pub ascensions: Vec<(f64, u32, f64)>,
 }
 
 /// A Big creature beaten.
@@ -362,7 +364,7 @@ impl Watch {
             let expected = before.dps_against(d, a.sp) * (g.stats.seconds - before.stats.seconds);
             let steady = a.intro <= 0.0 && a.dead <= 0.0 && m.sp == a.sp && m.dead <= 0.0;
             let slack = 1e-6 * m.max;
-            self.that(!steady || (expected - slack..=CRITICAL * expected + slack).contains(&(a.hp - m.hp)), || {
+            self.that(!steady || (expected - slack..=before.critical_mult() * expected + slack).contains(&(a.hp - m.hp)), || {
                 format!("a creature in zone {z} lost {} HP, but the DPS shown makes that {expected}", a.hp - m.hp)
             });
         }
@@ -447,6 +449,11 @@ pub struct Run {
     pub watch: Watch,
     /// Skip the checks, to go faster.
     pub quick: bool,
+    /// Ascend once it pays this many times all Battle Points earned so far (and more waiting would pay less). 0 = never.
+    pub ascend_at: f64,
+    /// When this journey started, and the highest zone with the time it was reached.
+    pub started: f64,
+    pub reached: (u32, f64),
 }
 
 impl Run {
@@ -483,6 +490,9 @@ impl Run {
             };
             let g = &self.game;
             let zone = d.creature(g.monster.as_ref().map_or(0, |m| m.sp as u32 + 1)).map_or(g.highest - 1, |_| g.monster.as_ref().unwrap().sp as u32 * PER + PER);
+            if self.diary.stops.last().is_some_and(|s| s.zone >= zone) {
+                continue; // been here before an ascension
+            }
             self.diary.stops.push(Stop { zone, seconds: self.seconds, news, dps: g.dps(d) });
             if !self.quick {
                 self.watch.check_deeply(&self.game, d);
@@ -519,6 +529,7 @@ impl Run {
     fn shop(&mut self, d: &Data, plan: Plan) -> f64 {
         let aims = targets(&self.game, d, plan.think_ahead);
         loop {
+            self.buy_trainer_boosts();
             let g = &self.game;
             let team = Team::new(g, d, &aims);
             let all: Vec<(f64, f64, Offer)> =
@@ -540,6 +551,7 @@ impl Run {
     fn shop_ahead(&mut self, d: &Data, patient: bool) -> (f64, f64) {
         let aims = targets(&self.game, d, true);
         loop {
+            self.buy_trainer_boosts();
             let g = &self.game;
             let team = Team::new(g, d, &aims);
             let can_pay = |price: f64| price * (1.0 + 1e-9) <= g.gold;
@@ -571,6 +583,15 @@ impl Run {
         }
     }
 
+    /// The Trainer's upgrades double everything for the price of ten levels, so they are always worth it at once.
+    fn buy_trainer_boosts(&mut self) {
+        while self.game.can_buy_trainer_boost() {
+            let (gold, price) = (self.game.gold, self.game.trainer_boost(self.game.trainer_boosts).1);
+            let ok = self.game.buy_trainer_boost();
+            self.watch.that(ok && (gold - self.game.gold - price).abs() <= gold * 1e-9 + 1e-6, || "a Trainer upgrade did not cost what it said".into());
+        }
+    }
+
     fn press_skills(&mut self) {
         for t in 0..SKILLS {
             if self.game.use_skill(t) {
@@ -587,13 +608,18 @@ impl Run {
                 g.use_skill(t);
             }
         }
-        // Boosts already running may end during the fight, so only count what lasts.
+        // Boosts already running may end during the fight, so only count fresh ones, for as long as they last.
         for s in &mut g.skills {
             if s.on < SKILL_TIME {
                 s.on = 0.0;
             }
         }
-        g.dps_against(d, d.dex_of(g.highest)) * BOSS_TIME >= (d.hp_base(g.highest) * BOSS_HP).ceil() * (1.0 + 1e-6)
+        let sp = d.dex_of(g.highest);
+        let hot = g.dps_against(d, sp);
+        g.skills.iter_mut().for_each(|s| s.on = 0.0);
+        let calm = g.dps_against(d, sp);
+        let time = g.boss_time();
+        hot * time.min(SKILL_TIME) + calm * (time - SKILL_TIME).max(0.0) >= (d.hp_base(g.highest) * BOSS_HP).ceil() * (1.0 + 1e-6)
     }
 
     fn skills_ready(&self) -> bool {
@@ -651,12 +677,12 @@ impl Run {
             } else {
                 let dps = g.dps_with(d, sp, b).round();
                 let hp = (d.hp_base(zone) * BOSS_HP).ceil();
-                if dps * BOSS_TIME < hp {
+                if dps * g.boss_time() < hp {
                     continue;
                 }
                 (dps / hp).min(SHINY_CHANCES)
             };
-            let seconds = (SHINY_ODDS as f64 - self.diary.kills.get(&c.family).copied().unwrap_or(0.0)).max(1.0) / chances;
+            let seconds = (SHINY_ODDS as f64 / g.shiny_luck() - self.diary.kills.get(&c.family).copied().unwrap_or(0.0)).max(1.0) / chances;
             let doubled = Offer { hero: i, levels: 0, learn: None, price: 0.0, raw: h.raw() * SHINY_BOOST, team: SHINY_TEAM, gold: 0 };
             let worth = team.gain(g, &doubled) / seconds + per_gold * full * (d.zone_gold(zone) / d.zone_gold(self.farm_zone()));
             if best.is_none_or(|x| worth > x.2) {
@@ -671,7 +697,7 @@ impl Run {
         let family = d.creature(number).unwrap().family;
         let sum = self.diary.kills.entry(family).or_default();
         *sum += kills;
-        if *sum >= SHINY_ODDS as f64 && self.game.catch_shiny(d, number) {
+        if *sum >= (SHINY_ODDS as f64 / self.game.shiny_luck()).floor() && self.game.catch_shiny(d, number) {
             self.diary.shinies.push((family, self.seconds, on_purpose));
         }
     }
@@ -726,6 +752,41 @@ impl Run {
         strength(&r.game, d, aims)
     }
 
+    /// Ascend when the next Pokémon would add points more slowly than this journey did on average.
+    fn wants_to_ascend(&mut self) -> bool {
+        if self.reached.0 != self.game.highest {
+            self.reached = (self.game.highest, self.seconds);
+        }
+        let gain = self.game.bp_waiting();
+        if self.ascend_at <= 0.0 || gain < (self.ascend_at * self.game.bp_earned).max(1.0) || self.game.battle.is_some() {
+            return false;
+        }
+        let more = (1.0 + PER as f64 / self.game.highest as f64).powf(BP_POWER) - 1.0;
+        self.seconds - self.reached.1 > more * (self.seconds - self.started)
+    }
+
+    /// Spend all Battle Points: a little on the items with a last level, the rest on what raises damage and gold.
+    fn spend_points(&mut self, d: &Data) {
+        let g = &mut self.game;
+        for i in [FOCUS_BAND, POWER_HERB, SHINY_CHARM] {
+            while g.item_bulk(i, Qty::N(1)).0 >= 1.0 && g.item_bulk(i, Qty::N(1)).1 <= 0.1 * g.bp && g.buy_item(i, Qty::N(1)) {}
+        }
+        g.plate = 2; // Water: the most common type
+        let all = g.bp;
+        for (i, share) in [(AMULET_COIN, 0.3), (SCOPE_LENS, 0.1), (PLATE, 0.15)] {
+            let keep = g.bp - all * share;
+            while g.bp > keep {
+                let n = (((2.0 * g.items[i] + 1.0).powi(2) + 8.0 * (g.bp - keep)).sqrt() - 2.0 * g.items[i] - 1.0) / 2.0;
+                if n < 1.0 || !g.buy_item(i, Qty::N(n.min(4e9) as u32)) {
+                    break;
+                }
+            }
+        }
+        g.buy_item(LIFE_ORB, Qty::Max);
+        let ok = g.bp < 1.0 && g.gold_mult().is_finite() && g.boosts(d).all.is_finite();
+        self.watch.that(ok, || "the Battle Points could not all be spent".into());
+    }
+
     /// Play until `done`, skipping ahead while farming. Stops early at `limit` seconds.
     /// While farming, skills are counted as on for 30 seconds out of every 300.
     pub fn play_ahead(&mut self, d: &Data, done: impl Fn(&Game) -> bool, limit: f64) {
@@ -766,6 +827,15 @@ impl Run {
                 self.step(d, DEATH_TIME);
                 continue;
             }
+            if self.wants_to_ascend() {
+                self.diary.ascensions.push((self.seconds, self.game.highest, self.game.bp_waiting()));
+                let before = self.game.clone();
+                self.game.ascend();
+                self.watch.that(self.game.badges == before.badges && self.game.shinies == before.shinies && self.game.bp > before.bp && self.game.highest == 1, || "ascending lost something".into());
+                self.spend_points(d);
+                self.started = self.seconds;
+                continue;
+            }
             // Farm until the next purchase, or until the skills are back if only they are missing.
             let g = &self.game;
             let zone = self.farm_zone();
@@ -796,7 +866,12 @@ impl Run {
 
 /// The whole journey with one good plan, up to `zone` or `max_seconds`.
 pub fn play_year(d: &Data, zone: u32, max_seconds: f64) -> Run {
-    let mut r = Run { quick: true, ..Default::default() };
+    play_ascending(d, zone, max_seconds, 1.0)
+}
+
+/// The same with ascending: `ascend_at` as in `Run`.
+pub fn play_ascending(d: &Data, zone: u32, max_seconds: f64, ascend_at: f64) -> Run {
+    let mut r = Run { quick: true, ascend_at, ..Default::default() };
     r.play_ahead(d, |g| g.highest > zone, max_seconds);
     r
 }

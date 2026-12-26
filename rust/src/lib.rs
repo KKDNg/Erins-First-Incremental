@@ -40,6 +40,16 @@ fn qty(q: i64) -> Qty {
     }
 }
 
+/// The Plate's real name for every type.
+const PLATE_NAMES: [&str; rules::TYPES] = [
+    "Silk Scarf", "Flame Plate", "Splash Plate", "Zap Plate", "Meadow Plate", "Icicle Plate", "Fist Plate", "Toxic Plate", "Earth Plate",
+    "Sky Plate", "Mind Plate", "Insect Plate", "Stone Plate", "Spooky Plate", "Draco Plate", "Dread Plate", "Iron Plate", "Pixie Plate",
+];
+
+fn ok_item(i: i64) -> Option<usize> {
+    usize::try_from(i).ok().filter(|&i| i < rules::ITEMS)
+}
+
 fn ok_type(i: i64) -> Option<usize> {
     (0..SKILLS as i64).contains(&i).then_some(i as usize)
 }
@@ -243,7 +253,7 @@ impl IncrementalGame {
     }
     #[func]
     fn boss_time_total(&self) -> f64 {
-        self.game.battle.map_or(rules::BOSS_TIME, |b| rules::battle_time(b.who))
+        self.game.battle.map_or(self.game.boss_time(), |b| self.game.battle_time(b.who))
     }
     /// Seconds until a trainer battle begins, 0 once it has.
     #[func]
@@ -478,6 +488,134 @@ impl IncrementalGame {
         })
     }
 
+    // ----- the Trainer's upgrades: one at level 0, then one every 1,000 levels -----
+
+    #[func]
+    fn trainer_boosts(&self) -> i64 {
+        self.game.trainer_boosts as i64
+    }
+    #[func]
+    fn trainer_boost_level(&self, k: i64) -> i64 {
+        self.game.trainer_boost(k.max(0) as u32).0 as i64
+    }
+    #[func]
+    fn trainer_boost_price(&self, k: i64) -> f64 {
+        self.game.trainer_boost(k.max(0) as u32).1
+    }
+    #[func]
+    fn trainer_boost_text(&self) -> GString {
+        GString::from(format!("Whole Team x{:.0} Damage", rules::TRAINER_BOOST).as_str())
+    }
+    #[func]
+    fn can_buy_trainer_boost(&self) -> bool {
+        self.game.can_buy_trainer_boost()
+    }
+    #[func]
+    fn buy_trainer_boost(&mut self) -> bool {
+        self.game.buy_trainer_boost()
+    }
+
+    // ----- ascension and held items -----
+
+    /// Battle Points owned. Only these can be spent and raise damage.
+    #[func]
+    fn points(&self) -> f64 {
+        self.game.bp
+    }
+    /// Battle Points that ascending now would add.
+    #[func]
+    fn points_waiting(&self) -> f64 {
+        self.game.bp_waiting()
+    }
+    /// The zone to beat for one more.
+    #[func]
+    fn points_next_zone(&self) -> i64 {
+        self.game.bp_next_zone() as i64
+    }
+    /// Damage each unspent point adds, in percent.
+    #[func]
+    fn point_percent(&self) -> f64 {
+        rules::BP_HELD * 100.0
+    }
+    #[func]
+    fn ascensions(&self) -> i64 {
+        self.game.ascensions as i64
+    }
+    /// Start again from zone 1 and own the waiting points. False if there are none, or during a battle.
+    #[func]
+    fn ascend(&mut self) -> bool {
+        let ok = self.game.ascend();
+        if ok {
+            self.events.clear();
+        }
+        ok
+    }
+    #[func]
+    fn item_count(&self) -> i64 {
+        rules::ITEMS as i64
+    }
+    #[func]
+    fn item_name(&self, i: i64) -> GString {
+        let name = match i as usize {
+            rules::LIFE_ORB => "Life Orb",
+            rules::AMULET_COIN => "Amulet Coin",
+            rules::SCOPE_LENS => "Scope Lens",
+            rules::PLATE => PLATE_NAMES[self.game.plate],
+            rules::FOCUS_BAND => "Focus Band",
+            rules::POWER_HERB => "Power Herb",
+            _ => "Shiny Charm",
+        };
+        GString::from(name)
+    }
+    /// What the item does at a level, or what one level adds (`each`).
+    #[func]
+    fn item_text(&self, i: i64, each: bool) -> GString {
+        let Some(i) = ok_item(i) else { return GString::new() };
+        let x = if each { rules::ITEM_ADDS[i] } else { self.game.item(i) };
+        let percent = format_number((x * 100.0).round());
+        let text = match i {
+            rules::LIFE_ORB => format!("+{percent}% Damage"),
+            rules::AMULET_COIN => format!("+{percent}% Gold"),
+            rules::SCOPE_LENS => format!("+{percent}% Critical Damage"),
+            rules::PLATE => format!("+{percent}% {} Damage", rules::TYPE_NAMES[self.game.plate]),
+            rules::FOCUS_BAND => format!("+{x:.0}s To Beat Big Ones And Trainers"),
+            rules::POWER_HERB => format!("Skills Recharge {x:.0}s Faster"),
+            _ => format!("+{percent}% Shiny Chance"),
+        };
+        GString::from(text.as_str())
+    }
+    #[func]
+    fn item_level(&self, i: i64) -> f64 {
+        ok_item(i).map_or(0.0, |i| self.game.items[i])
+    }
+    #[func]
+    fn item_is_done(&self, i: i64) -> bool {
+        ok_item(i).is_some_and(|i| self.game.items[i] >= rules::ITEM_MAX[i])
+    }
+    #[func]
+    fn item_levels_for(&self, i: i64, q: i64) -> f64 {
+        ok_item(i).map_or(0.0, |i| self.game.item_bulk(i, qty(q)).0)
+    }
+    #[func]
+    fn item_price(&self, i: i64, q: i64) -> f64 {
+        ok_item(i).map_or(0.0, |i| self.game.item_bulk(i, qty(q)).1)
+    }
+    #[func]
+    fn buy_item(&mut self, i: i64, q: i64) -> bool {
+        ok_item(i).is_some_and(|i| self.game.buy_item(i, qty(q)))
+    }
+    /// The type the Plate is for.
+    #[func]
+    fn plate_type(&self) -> i64 {
+        self.game.plate as i64
+    }
+    #[func]
+    fn set_plate_type(&mut self, t: i64) {
+        if (0..rules::TYPES as i64).contains(&t) {
+            self.game.plate = t as usize;
+        }
+    }
+
     // ----- shinies -----
 
     /// Whether this creature's family is shiny.
@@ -509,7 +647,7 @@ impl IncrementalGame {
     }
     #[func]
     fn shiny_odds(&self) -> i64 {
-        rules::SHINY_ODDS as i64
+        (rules::SHINY_ODDS as f64 / self.game.shiny_luck()).round() as i64
     }
     /// What all shinies together add to the whole team's damage, in percent.
     #[func]

@@ -25,6 +25,9 @@ const GOLD := Color("#ffcc33")
 const GREEN := Color("#4caf50")
 
 ## Place names for the scenery, by the creature's main type.
+## Names of the Trainer's upgrades, one every 1,000 levels.
+const TRAINER_BOOSTS := ["Running Shoes", "Town Map", "Old Rod", "Bicycle", "Good Rod", "Exp. Share", "Super Rod", "Itemfinder", "Poke Radar", "Mega Ring", "Z-Ring", "Dynamax Band", "Tera Orb"]
+const ITEM_COLOURS := [Color("#b0427a"), Color("#c98a12"), Color("#7d8894"), Color("#4d9e57"), Color("#c2502e"), Color("#5a8f2e"), Color("#3f79c9")]
 const Upgrades := preload("res://scripts/upgrades.gd")
 const PLACES := ["Meadow Road", "Cinder Flats", "Brine Shore", "Thunder Ridge", "Greenmeadow", "Frost Hollow",
 	"Dojo Steps", "Murk Bog", "Dune Sea", "Sky Ledge", "Dream Garden", "Hive Woods", "Grumble Caves",
@@ -33,6 +36,7 @@ const Badge := preload("res://scripts/badge.gd")
 const GYMS := 8
 const LEAGUE := 13  # trainers in a region: 8 gyms, 4 Elite Four, 1 Champion
 const CHAMPION := 12
+const PLATE := 3  # the held item that is for one type
 const STELLAR := 18  # the skill that boosts everyone
 
 @onready var game: IncrementalGame = $Game
@@ -73,6 +77,16 @@ var _toast_tween: Tween
 var gold_label: Label
 var dps_label: Label
 var best_label: Label
+var qty_row: HBoxContainer
+var tab_items: Button
+# Ascension page
+var points_label: Label
+var points_note: Label
+var waiting_label: Label
+var ascend_button: Button
+var item_rows: Array[Dictionary] = []
+var plate_buttons: Array[Button] = []
+var ask_box: Control  # the "are you sure" question
 var qty_buttons: Array[Button] = []
 var pages := {}  # "heroes", "gyms", "shiny" -> page control
 var page := "heroes"
@@ -275,23 +289,10 @@ func _build_left() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 4)
 	left.add_child(tabs)
-	tab_heroes = _tab(tabs, "Heroes", "heroes")
+	tab_heroes = _tab(tabs, "Monsters", "heroes")
 	tab_gyms = _tab(tabs, "Gyms", "gyms")
 	tab_shiny = _tab(tabs, "Shiny", "shiny")
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tabs.add_child(spacer)
-	for i in QTYS.size():
-		var b := Button.new()
-		b.text = QTY_LABELS[i]
-		b.custom_minimum_size = Vector2(50, 46)
-		b.add_theme_font_size_override("font_size", 16)
-		b.pressed.connect(func() -> void:
-			qty_index = i
-			_refresh_rows())
-		tabs.add_child(b)
-		qty_buttons.append(b)
-
+	tab_items = _tab(tabs, "Ascend", "items")
 	# Parchment area: totals line, then the list
 	var sheet := PanelContainer.new()
 	sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -315,11 +316,34 @@ func _build_left() -> void:
 	best_label = _label("", 20, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	best_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	totals.add_child(best_label)
-	pages = {"heroes": _build_heroes_page(), "gyms": _build_gyms_page(), "shiny": _build_shiny_page()}
+	# How many levels to buy at once, for monsters and held items
+	qty_row = HBoxContainer.new()
+	qty_row.add_theme_constant_override("separation", 4)
+	sv.add_child(qty_row)
+	for i in QTYS.size():
+		var b := Button.new()
+		b.text = QTY_LABELS[i]
+		b.custom_minimum_size = Vector2(50, 36)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 16)
+		b.pressed.connect(func() -> void:
+			qty_index = i
+			_refresh_qty()
+			_refresh_rows()
+			_refresh_items())
+		qty_row.add_child(b)
+		qty_buttons.append(b)
+	pages = {"heroes": _build_heroes_page(), "gyms": _build_gyms_page(), "shiny": _build_shiny_page(), "items": _build_items_page()}
 	for p in pages.values():
 		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		sv.add_child(p)
+	_refresh_qty()
 	_show_page("heroes")
+
+
+func _refresh_qty() -> void:
+	for i in qty_buttons.size():
+		_style_button(qty_buttons[i], Color("#c07a2c") if i == qty_index else Color("#6b4a2b"), Color("#3a2410"))
 
 
 func _tab(parent: Control, text: String, name_: String) -> Button:
@@ -336,14 +360,15 @@ func _show_page(name_: String) -> void:
 	page = name_
 	for k in pages:
 		pages[k].visible = k == name_
-	for b in qty_buttons:
-		b.visible = name_ == "heroes"
+	qty_row.visible = name_ in ["heroes", "items"]
 	if name_ == "gyms":
 		region_shown = game.region()
 		_rebuild_gyms()
 	elif name_ == "shiny":
 		shiny_region = game.region()
 		_rebuild_shiny()
+	elif name_ == "items":
+		_refresh_items()
 	_refresh_tabs()
 
 
@@ -351,8 +376,9 @@ func _show_page(name_: String) -> void:
 func _refresh_tabs() -> void:
 	var on := Color("#c07a2c")
 	var off := Color("#6b4a2b")
-	_style_button(tab_heroes, off if page in ["gyms", "shiny"] else on, Color("#5c3612"))
+	_style_button(tab_heroes, on if page == "heroes" else off, Color("#5c3612"))
 	_style_button(tab_shiny, on if page == "shiny" else off, Color("#5c3612"))
+	_style_button(tab_items, on if page == "items" else off, Color("#5c3612"))
 	var ready := _gyms_ready > 0
 	tab_gyms.text = "Gyms (%d)" % _gyms_ready if ready else "Gyms"
 	_style_button(tab_gyms, Color("#b8860b") if ready else (on if page == "gyms" else off), GOLD if ready else Color("#5c3612"))
@@ -374,7 +400,6 @@ func _scroll_list(parent: Control) -> Array:
 
 func _build_heroes_page() -> Control:
 	var v := VBoxContainer.new()
-	v.add_child(_label("Beat a Big creature and it joins you as a hero.", 15, SOFT_INK))
 	var made := _scroll_list(v)
 	hero_scroll = made[0]
 	hero_list = made[1]
@@ -480,7 +505,10 @@ func _build_row(i: int) -> Dictionary:
 
 
 ## The hero's upgrades: first one for everything its earlier forms could learn, if it evolved, then its own moves.
+## The Trainer has its own: every one bought so far and the next, numbered from 0.
 func _upgrade_ids(i: int) -> PackedInt32Array:
+	if game.hero_number(i) == 0:
+		return PackedInt32Array(range(game.trainer_boosts() + 1))
 	var ids := game.hero_moves(i)
 	if game.inherited_moves(i) > 0:
 		ids.insert(0, -1)
@@ -492,6 +520,12 @@ func _upgrade_text(i: int, k: int) -> String:
 	if k >= ids.size():
 		return ""
 	var m := ids[k]
+	if game.hero_number(i) == 0:
+		var status := "Learned"
+		if m >= game.trainer_boosts():
+			var at := game.trainer_boost_level(m)
+			status = "Price %s" % game.format_price(game.trainer_boost_price(m)) if game.hero_level(i) >= at else "Needs Level %d" % at
+		return "%s\n%s\n%s" % [TRAINER_BOOSTS[m] if m < TRAINER_BOOSTS.size() else "Training %d" % (m + 1), game.trainer_boost_text(), status]
 	if m < 0:
 		var n := game.inherited_moves(i)
 		return "Evolution\nKnows %s Its Earlier Forms Could Learn" % ("The 1 Move" if n == 1 else "All %d Moves" % n)
@@ -506,6 +540,17 @@ func _refresh_upgrades(row: Dictionary) -> void:
 	var i: int = row["i"]
 	var kinds := PackedInt32Array()
 	var states := PackedInt32Array()
+	if row["number"] == 0:
+		for k in _upgrade_ids(i):
+			kinds.append(Upgrades.Kind.TEAM)
+			if k < game.trainer_boosts():
+				states.append(Upgrades.State.LEARNED)
+			elif game.can_buy_trainer_boost():
+				states.append(Upgrades.State.READY)
+			else:
+				states.append(Upgrades.State.SAVING if game.hero_level(i) >= game.trainer_boost_level(k) else Upgrades.State.LOCKED)
+		row["upgrades"].show_upgrades(kinds, states)
+		return
 	for m in _upgrade_ids(i):
 		kinds.append(Upgrades.Kind.EVOLVED if m < 0 else game.move_kind(m))
 		if m < 0 or game.knows_move(i, m):
@@ -792,6 +837,198 @@ func _build_shiny_page() -> Control:
 	return v
 
 
+# ---------------------------------------------------------------- ascension and held items
+
+func _build_items_page() -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	var pools := HBoxContainer.new()
+	pools.add_theme_constant_override("separation", 6)
+	v.add_child(pools)
+	var made: Array[Label] = []
+	for title in ["Battle Points Owned", "Yours When You Ascend"]:
+		var box := PanelContainer.new()
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_theme_stylebox_override("panel", _box(ROW, 10, ROW_EDGE, 2))
+		pools.add_child(box)
+		var b := VBoxContainer.new()
+		b.add_theme_constant_override("separation", -4)
+		box.add_child(b)
+		b.add_child(_label(title, 15, SOFT_INK, HORIZONTAL_ALIGNMENT_CENTER))
+		var number := _label("0", 30, Color("#6a2c91"), HORIZONTAL_ALIGNMENT_CENTER)
+		b.add_child(number)
+		var note := _label("", 14, Color("#1e7e3e"), HORIZONTAL_ALIGNMENT_CENTER)
+		b.add_child(note)
+		made.append_array([number, note])
+	points_label = made[0]
+	points_note = made[1]
+	waiting_label = made[2]
+	waiting_label.set_meta("note", made[3])
+	ascend_button = Button.new()
+	ascend_button.custom_minimum_size = Vector2(0, 44)
+	ascend_button.pressed.connect(_ask_ascend)
+	v.add_child(ascend_button)
+	v.add_child(_wrapped("Held items are yours for good. A Life Orb level beats an unspent point.", 15))
+	var list: VBoxContainer = _scroll_list(v)[1]
+	for i in game.item_count():
+		list.add_child(_build_item(i))
+	return v
+
+
+func _build_item(i: int) -> Control:
+	var card := PanelContainer.new()
+	var cb := _box(ROW, 10, ROW_EDGE, 2)
+	cb.content_margin_left = 6
+	cb.content_margin_right = 6
+	card.add_theme_stylebox_override("panel", cb)
+	var all := VBoxContainer.new()
+	card.add_child(all)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	all.add_child(h)
+	var buy := Button.new()
+	buy.custom_minimum_size = Vector2(126, 58)
+	buy.clip_text = true
+	buy.add_theme_font_size_override("font_size", 18)
+	_style_button(buy, BLUE, BLUE_EDGE)
+	buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	buy.pressed.connect(func() -> void:
+		game.buy_item(i, QTYS[qty_index])
+		_refresh_items()
+		_refresh_rows())
+	h.add_child(buy)
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_theme_constant_override("separation", 0)
+	h.add_child(mid)
+	var top := HBoxContainer.new()
+	mid.add_child(top)
+	var title := _label("", 21, Color("#6a2c91"))
+	top.add_child(title)
+	var level := _label("", 21, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	level.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(level)
+	var text := _label("", 16, SOFT_INK)
+	text.clip_text = true
+	mid.add_child(text)
+	var file := "res://items/%s.png" % Badge.file_key("Silk Scarf" if i == PLATE else game.item_name(i))
+	if ResourceLoader.exists(file):
+		var pic := _picture(50)
+		pic.texture = load(file)
+		h.add_child(pic)
+	else:
+		var letter := _letter_badge(game.item_name(i).left(1), ITEM_COLOURS[i], 46)
+		letter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(letter)
+	if i == PLATE:
+		# Pick the type it is for
+		var types := HFlowContainer.new()
+		types.add_theme_constant_override("h_separation", 3)
+		types.add_theme_constant_override("v_separation", 3)
+		all.add_child(types)
+		for ty in STELLAR:
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(27, 27)
+			b.tooltip_text = game.type_name(ty)
+			var icon := _type_icon(ty, 23)
+			icon.position = Vector2(2, 2)
+			icon.size = Vector2(23, 23)
+			b.add_child(icon)
+			b.pressed.connect(func() -> void:
+				game.set_plate_type(ty)
+				_refresh_items()
+				_refresh_rows())
+			types.add_child(b)
+			plate_buttons.append(b)
+	item_rows.append({"buy": buy, "title": title, "level": level, "text": text})
+	return card
+
+
+func _refresh_items() -> void:
+	var own := game.points()
+	var waiting := game.points_waiting()
+	points_label.text = game.format_number(own)
+	points_note.text = "Unspent: +%s%% Damage" % game.format_number(own * game.point_percent()) if own > 0.0 else "Unspent: +%d%% Damage Each" % int(game.point_percent())
+	waiting_label.text = game.format_number(waiting)
+	(waiting_label.get_meta("note") as Label).text = "Next One After Zone %d" % game.points_next_zone()
+	ascend_button.disabled = waiting < 1.0 or game.in_battle()
+	ascend_button.text = "Ascend For %s Battle Point%s" % [game.format_number(waiting), "" if waiting == 1.0 else "s"] if waiting >= 1.0 else "Beat Zone %d To Ascend" % game.points_next_zone()
+	_style_button(ascend_button, Color("#7a3fb0"), GOLD)
+	for i in item_rows.size():
+		var r := item_rows[i]
+		var n := game.item_levels_for(i, QTYS[qty_index])
+		var price := game.item_price(i, QTYS[qty_index])
+		var done := game.item_is_done(i)
+		r["title"].text = game.item_name(i)
+		r["level"].text = "Lvl %s" % game.format_number(game.item_level(i))
+		r["text"].text = game.item_text(i, false) if game.item_level(i) > 0.0 else "%s/Lvl" % game.item_text(i, true)
+		r["buy"].disabled = done or price > own
+		r["buy"].text = "MAX" if done else "LVL UP%s\n%s BP" % ["" if n == 1.0 else " x" + game.format_number(n), game.format_number(price)]
+	for ty in plate_buttons.size():
+		var on := ty == game.plate_type()
+		plate_buttons[ty].visible = game.type_visible(ty) or on
+		for look in ["normal", "hover", "pressed"]:
+			plate_buttons[ty].add_theme_stylebox_override(look, _box(GOLD if on else Color("#8a6a45"), 7, Color("#b8860b") if on else Color("#5c3612"), 2, 0))
+
+
+## Make sure, because the journey starts again.
+func _ask_ascend() -> void:
+	if ask_box:
+		return
+	ask_box = ColorRect.new()
+	ask_box.color = Color(0, 0, 0, 0.6)
+	ask_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(ask_box)
+	var middle := CenterContainer.new()
+	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ask_box.add_child(middle)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(520, 0)
+	panel.add_theme_stylebox_override("panel", _box(PARCHMENT, 14, FRAME_EDGE, 4, 18))
+	middle.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	panel.add_child(v)
+	var n := game.points_waiting()
+	v.add_child(_label("Ascend For %s Battle Point%s?" % [game.format_number(n), "" if n == 1.0 else "s"], 26, Color("#6a2c91"), HORIZONTAL_ALIGNMENT_CENTER))
+	for line in ["You start again at zone 1 with only your Trainer. Gold, monsters, levels and upgrades are gone.",
+			"You keep your badges, shinies, held items and Battle Points."]:
+		var l := _wrapped(line, 18)
+		l.custom_minimum_size.x = 480
+		v.add_child(l)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	v.add_child(h)
+	for choice in [["Not Yet", Color("#6b4a2b"), false], ["Ascend", Color("#7a3fb0"), true]]:
+		var b := Button.new()
+		b.text = choice[0]
+		b.custom_minimum_size = Vector2(0, 50)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_button(b, choice[1], GOLD)
+		b.pressed.connect(_answer_ascend.bind(choice[2]))
+		h.add_child(b)
+
+
+func _answer_ascend(yes: bool) -> void:
+	ask_box.queue_free()
+	ask_box = null
+	var n := game.points_waiting()
+	if not yes or not game.ascend():
+		return
+	region_shown = 0
+	_gyms_ready = -1
+	_rebuild_rows()
+	game.tick(0.0)
+	_handle_events()
+	_refresh_monster()
+	_refresh_strip()
+	_refresh_auto()
+	_fit_skills()
+	_refresh_items()
+	_save()
+	_toast("You ascended! %s Battle Point%s for held items." % [game.format_number(n), " is ready" if n == 1.0 else "s are ready"], 5.0)
+
+
 func _plain_button(parent: Control, text: String, pressed: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -934,12 +1171,12 @@ func _refresh_skills() -> void:
 
 
 func _skill_effect(ty: int) -> String:
-	var who := "all your heroes" if ty == STELLAR else "%s heroes" % game.type_name(ty)
+	var who := "all your monsters" if ty == STELLAR else "%s monsters" % game.type_name(ty)
 	return "%s hit twice as hard for %d seconds." % [who, int(game.skill_duration())]
 
 
 func _skill_help(ty: int) -> String:
-	return "This unlocks with the last region." if ty == STELLAR else "Get a %s hero to unlock this skill." % game.type_name(ty)
+	return "This unlocks with the last region." if ty == STELLAR else "Get a %s monster to unlock this skill." % game.type_name(ty)
 
 
 ## 4:05 or 38
@@ -1137,7 +1374,12 @@ func _on_upgrade(i: int, k: int) -> void:
 	var ids := _upgrade_ids(i)
 	if k >= ids.size():
 		return
-	if ids[k] < 0 or not game.learn(i, ids[k]):
+	var bought := false
+	if game.hero_number(i) == 0:
+		bought = k == game.trainer_boosts() and game.buy_trainer_boost()
+	elif ids[k] >= 0:
+		bought = game.learn(i, ids[k])
+	if not bought:
 		_toast(_upgrade_text(i, k))
 	_refresh_rows()
 
@@ -1170,6 +1412,7 @@ func _process(delta: float) -> void:
 		match page:
 			"heroes": _refresh_rows()
 			"shiny": _refresh_shiny()
+			"items": _refresh_items()
 		_count_gyms()
 	_save_timer += delta
 	if _save_timer > 10.0:
@@ -1491,9 +1734,6 @@ func _refresh_auto() -> void:
 func _refresh_rows() -> void:
 	if rows.is_empty():
 		return
-	for i in qty_buttons.size():
-		var sel := i == qty_index
-		_style_button(qty_buttons[i], Color("#c07a2c") if sel else Color("#6b4a2b"), Color("#3a2410"))
 	var q: int = QTYS[qty_index]
 	var gold := game.gold()
 	var view := hero_scroll.get_global_rect().grow(120.0)
@@ -1518,8 +1758,8 @@ func _refresh_rows() -> void:
 		var price := game.hero_price(i, q)
 		buy.text = "%s\n%s" % [("HIRE" if lvl == 0 else "LVL UP") + ("" if n == 1 else " x%d" % n), game.format_price(price)]
 		buy.disabled = price > gold
-		r["upgrades"].visible = lvl >= 1
-		if lvl >= 1:
+		r["upgrades"].visible = lvl >= 1 or r["number"] == 0
+		if r["upgrades"].visible:
 			_refresh_upgrades(r)
 
 
@@ -1608,7 +1848,7 @@ func _load() -> void:
 	var now := Time.get_unix_time_from_system()
 	_time_away(now - float(data.get("saved_at", now)))
 	if game.take_refunded():
-		_toast("Big update! Heroes now learn real moves, and there are gyms to beat. You keep your zone and your team, and your levels are back as gold to spend again.", 12.0)
+		_toast("Big update! Monsters now learn real moves, and there are gyms to beat. You keep your zone and your team, and your levels are back as gold to spend again.", 12.0)
 
 
 ## The game went on while it was closed or asleep: play that time now, then say what happened.
