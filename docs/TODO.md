@@ -25,7 +25,7 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Scientific notation, Capitalised Phrases, newest hero at the bottom, no zone number in names (2026-12-26)
 - [x] Trainer boosts the whole team; "Super Effective" and similar labels removed (2026-12-26)
 - [x] Saves keep their worth when the balance changes (2026-12-26)
-- [x] Shiny Pokémon, with the owner's 1,025 shiny sprites, a Shiny tab and hunting (2026-12-26)
+- [x] Shiny Pokémon, with the owner's 1,025 shiny sprites, a Shiny tab and hunting; only Big final evolutions can be shiny (2026-12-26)
 - [x] Overkill: leftover damage goes on to the next ones (2026-12-26)
 - [x] Moves for Metapod and the 23 others that had none (2026-12-26)
 
@@ -37,6 +37,9 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [ ] Gilds (shinies may replace them)
 - [ ] Same-type bonus for moves (Claude asked, no answer yet)
 - [ ] Mystery gifts
+
+## At the end, when all features are in
+- [ ] One balance pass to a year of perfect play (owner: not after every change)
 
 ## Pictures the owner can add, if wanted
 - [ ] images/other/trainer.png, images/badges (Boulder Badge.png ...), images/trainers (Brock.png ...)

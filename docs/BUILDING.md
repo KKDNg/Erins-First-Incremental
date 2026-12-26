@@ -87,6 +87,6 @@ Without it the game still runs, with drawn placeholders and letters in place of 
     cd rust && cargo test --release          # rules
     cd rust && cargo run --release --example bot             # the bot plays the game and reports problems and times (under a minute)
     cd rust && cargo run --release --example bot -- --save   # the same, and saves the report as the one to compare with next time
-    cd rust && cargo run --release --example tune            # find the HP again so the journey takes a year (after any balance change)
+    cd rust && cargo run --release --example tune            # find the HP again so the journey takes a year (once, at the end: see HANDOVER)
     cd rust && cargo run --release --example year            # when each region is reached and beaten
     cd godot && godot --path . --resolution 720x1280 --script res://tests/screenshots.gd -- /tmp   # screenshots

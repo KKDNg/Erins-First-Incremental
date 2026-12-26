@@ -836,7 +836,7 @@ func _build_shiny_page() -> Control:
 	shiny_next = _plain_button(head, ">", turn.bind(1))
 	shiny_bonus = _label("", 16, Color("#1e7e3e"), HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(shiny_bonus)
-	v.add_child(_wrapped("Any wild Pokémon can be shiny. Beat one and its whole family turns shiny: twice the damage, and the whole team gets +2%. Press a Pokémon to hunt for it.", 15))
+	v.add_child(_wrapped("Only a Big final evolution can be shiny. Beat a shiny one and its whole family turns shiny: twice the damage, and the whole team gets +2%. Press one to hunt it.", 15))
 	var list: VBoxContainer = _scroll_list(v)[1]
 	shiny_grid = GridContainer.new()
 	shiny_grid.columns = 4
@@ -855,14 +855,13 @@ func _plain_button(parent: Control, text: String, pressed: Callable) -> Button:
 	return b
 
 
-## One cell per evolution family that starts in this region, shown as the member you have.
+## One cell per evolution family, shown as its final evolution, which is the one to hunt.
 func _rebuild_shiny() -> void:
 	for c in shiny_grid.get_children():
 		c.queue_free()
 	shiny_cells.clear()
 	(shiny_grid.get_parent().get_parent() as ScrollContainer).scroll_vertical = 0
 	for first in game.shiny_families(shiny_region):
-		var number := game.family_member(first)
 		var cell := Button.new()
 		cell.custom_minimum_size = Vector2(60, 118)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -875,14 +874,14 @@ func _rebuild_shiny() -> void:
 		v.add_theme_constant_override("separation", -2)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(v)
-		var pic := _creature_picture(number, 66, game.is_shiny(first))
+		var pic := _creature_picture(first, 66, game.is_shiny(first))
 		v.add_child(pic)
-		var title := _label(game.name_of(number), 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		var title := _label(game.name_of(first), 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		title.clip_text = true
 		v.add_child(title)
 		var state := _label("", 14, SOFT_INK, HORIZONTAL_ALIGNMENT_CENTER)
 		v.add_child(state)
-		shiny_cells.append({"first": first, "cell": cell, "picture": pic, "title": title, "state": state, "now": ""})
+		shiny_cells.append({"number": first, "cell": cell, "picture": pic, "title": title, "state": state, "now": ""})
 	_refresh_shiny()
 
 
@@ -893,9 +892,9 @@ func _refresh_shiny() -> void:
 	shiny_next.disabled = r >= game.region_count() - 1
 	var n := game.shiny_count(-1)
 	shiny_bonus.text = "Your %d Shin%s: Whole Team +%s%%" % [n, "y" if n == 1 else "ies", game.format_number(roundf(game.shiny_boost()))] if n > 0 \
-		else "1 In %s Is Shiny" % game.format_number(game.shiny_odds())
+		else "1 In %s Big Final Evolutions Is Shiny" % game.format_number(game.shiny_odds())
 	for c in shiny_cells:
-		var first: int = c["first"]
+		var first: int = c["number"]
 		var zone := game.hunt_zone(first)
 		var now := "Hunt"
 		if game.is_shiny(first):
@@ -911,7 +910,7 @@ func _refresh_shiny() -> void:
 		c["state"].add_theme_color_override("font_color", Color("#b8860b") if now == "Shiny" else (Color("#1e7e3e") if now.begins_with("Hunt") else SOFT_INK))
 		var met := game.highest_zone() >= zone
 		c["picture"].modulate = Color.WHITE if met else Color(0, 0, 0, 0.45)
-		c["title"].text = game.name_of(game.family_member(first)) if met else "?"
+		c["title"].text = game.name_of(first) if met else "?"
 		c["cell"].disabled = not met or now == "Shiny"
 		var look := _box(Color("#fff0b0") if now == "Shiny" else (ROW if met else Color("#dccba0")), 10, GOLD if now == "Shiny" else (GREEN if now == "Hunting..." else ROW_EDGE), 3 if now in ["Shiny", "Hunting..."] else 2, 2)
 		for style in ["normal", "hover", "pressed", "disabled"]:
@@ -926,7 +925,7 @@ func _on_hunt(first: int) -> void:
 	_handle_events()
 	_refresh_strip()
 	_refresh_shiny()
-	_toast("Hunting for a shiny %s. Auto is off, so you stay here." % game.name_of(first), 3.0)
+	_toast("Hunting for a shiny Big %s. Auto is off, so you stay here." % game.name_of(first), 3.0)
 
 
 # ---------------------------------------------------------------- type skills
@@ -1363,10 +1362,12 @@ func _update_hud(delta: float) -> void:
 	var z := game.zone()
 	if game.monster_is_boss():
 		var left_s := game.boss_time_left()
-		timer_bar.visible = true
+		timer_bar.visible = not game.monster_is_shiny()
 		timer_bar.value = left_s / game.boss_time_total()
 		progress_label.text = "Starts In %d" % ceili(game.battle_intro()) if game.battle_intro() > 0.0 else "%d Seconds Left" % ceili(left_s)
-		trainer_picture.visible = trainer_picture.texture != null and game.battle_intro() > 0.0
+		if game.monster_is_shiny():
+			progress_label.text = "No Time Limit"
+		trainer_picture.visible = game.in_battle() and trainer_picture.texture != null and game.battle_intro() > 0.0
 		creature.visible = not trainer_picture.visible
 	else:
 		trainer_picture.visible = false

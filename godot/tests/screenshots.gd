@@ -116,33 +116,35 @@ func _run() -> void:
 	await _shot("03_moves")
 	main._show_page("heroes")
 
-	# Overkill: 10 at a time in a zone far below you. Then a shiny Bulbasaur turns Venusaur shiny.
+	# Overkill: 10 at a time in a zone far below you.
 	g.set_auto_advance(false)
 	g.go_zone(3)
 	await _frames(60)
 	_check("Best Zone button when farming lower down", main.best_button.visible)
 	_check("overkill beats 10 at a time", main.fx_layer.get_children().any(func(n: Node) -> bool: return n is Label and n.text == "Overkill x10"))
 	await _shot("03b_overkill")
+	# Hunt Big Venusaur from the Shiny page, and let the next one be shiny.
+	main._show_page("shiny")
+	await _frames(3)
+	main._on_hunt(3)
+	await _frames(20)
+	_check("hunting Big Venusaur in zone 30: %s, %s" % [main.shiny_label.text, main.name_label.text], g.zone() == 30 and not g.auto_advance() and main.name_label.text == "Big Venusaur")
+	await _shot("03d_shiny_page")
 	_edit(func(d: Dictionary) -> void:
 		d["monster"] = null
 		for s in d["skills"]:  # so no boost runs out while comparing damage
 			s["on"] = 0
-		d["next"] = {"zone": 3, "shiny": true, "carry": 0})
+		d["next"] = {"zone": 30, "shiny": true, "carry": 0})
 	was = g.hero_dps(1)
 	await _until("a shiny appears", func() -> bool: return g.monster_is_shiny())
-	await _frames(6)
-	_check("it is named: " + main.name_label.text, main.name_label.text == "Shiny Bulbasaur")
-	_check("it has its own picture", main.creature.picture != null and main.creature.picture == load("res://shiny/0001.webp"))
+	await _frames(2)
+	_check("it is named: %s, %s" % [main.name_label.text, main.progress_label.text], main.name_label.text == "Shiny Big Venusaur")
+	_check("it has its own picture", main.creature.picture != null and main.creature.picture == load("res://shiny/0003.webp"))
 	await _shot("03c_shiny")
 	await _until("Venusaur is shiny", func() -> bool: return g.is_shiny(3))
-	await _frames(20)
+	await _frames(10)
 	_check("twice the damage and 2%% for the team: %s" % main.toast_label.text.replace("\n", " / "), absf(g.hero_dps(1) / was - 2.04) < 0.001)
-	main._show_page("shiny")
-	await _frames(3)
-	main._on_hunt(4)
-	await _frames(20)
-	_check("hunting Charmander in zone 31: " + main.shiny_label.text, g.zone() == 31 and not g.auto_advance())
-	await _shot("03d_shiny_page")
+	await _shot("03f_shiny_page_done")
 	main.best_button.pressed.emit()
 	_check("back to the best zone", g.zone() == g.highest_zone() and g.auto_advance())
 	main._show_page("heroes")
