@@ -98,6 +98,7 @@ Last updated: 2026-12-26.
 - `godot/tests/screenshots.gd`: plays through monsters, moves, a gym, the league, the next region and an old save, prints FAILED for anything wrong, and saves screenshots (`xvfb-run` on Linux; run it at 1280x720 and 600x1066).
 - `tools/web_check.mjs`: GitHub runs it on every push after building the website: it opens the game in a real Chrome, waits for it to start, reloads it, and tries the save codes. A broken website is never published. What it saw is in the run's notices.
 - `rust/examples/load.rs`: shows what an old save turns into. `rust/examples/dump.rs` and `godot/tests/look.gd` together show the screen at nine points of the journey, up to 579 monsters.
+- `godot/tests/monkey.gd`: presses random buttons at eight points of the journey (saves from `dump.rs`) and lets time pass in between. Anything that breaks prints a SCRIPT ERROR. Two runs with 3,520 presses found none (2026-12-26).
 - Saves: `user://save.json` = {"game": Rust JSON, "saved_at": unix time}. The Rust loader accepts Godot-style floats for whole numbers.
 - Numbers are f64, up to about 1e308. The year ends with about 1e253 DPS and 1e267 gold, so there is room for more. If a new boost brings them near 1e300, lower `TEAM_MOVE`: it has by far the most effect.
 
