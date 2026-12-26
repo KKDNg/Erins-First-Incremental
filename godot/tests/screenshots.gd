@@ -256,6 +256,42 @@ func _run() -> void:
 	_check("zones were won while closed", g.highest_zone() > reached and "3 hours" in main.toast_label.text)
 	_check("the list caught up", main.rows.size() == g.hero_count())
 	await _shot("12_away")
+	# The Trainer's own upgrades, and ascending.
+	main._show_page("heroes")
+	_edit(func(d: Dictionary) -> void:
+		d["gold"] = 1e42
+		d["badges"][0] = 1)
+	var had: float = g.hero_dps(0)
+	main._on_upgrade(0, 0)
+	_check("the Trainer's first upgrade needs no level: " + main._upgrade_text(0, 0).replace("\n", " / "), g.trainer_boosts() == 1 and absf(g.hero_dps(0) / had - 2.0) < 0.01)
+	print("next: ", main._upgrade_text(0, 1).replace("\n", " / "))
+	main.hero_scroll.scroll_vertical = 0
+	await _frames(20)
+	await _shot("13_trainer_upgrades")
+	g.set_auto_advance(false)
+	var waiting: float = g.points_waiting()
+	_check("points are waiting and none are owned (%s)" % waiting, waiting > 1.0 and g.points() == 0.0)
+	main._show_page("items")
+	main.toast_panel.visible = false
+	await _frames(20)
+	await _shot("14_ascend_page")
+	main._ask_ascend()
+	await _frames(5)
+	await _shot("15_ascend_question")
+	main._answer_ascend(true)
+	await _frames(20)
+	print("ascended: ", main.toast_label.text, " roster: ", _names())
+	_check("ascended to zone 1 with the points", g.highest_zone() <= 2 and g.points() == waiting and main.rows.size() == 1 and g.has_badge(0, 0))
+	for i in g.item_count():
+		g.buy_item(i, 1)
+	g.set_plate_type(2)
+	g.buy_item(0, 0)
+	await _frames(20)
+	_check("all points spent", g.points() == 0.0)
+	for r in main.item_rows:
+		print("   ", r["title"].text, " ", r["level"].text, ": ", r["text"].text, " [", r["buy"].text.replace("\n", " "), "]")
+	await _shot("16_items")
+	main._show_page("heroes")
 	# Crowns on a few heads.
 	_edit(func(d: Dictionary) -> void:
 		for h in d["heroes"]:

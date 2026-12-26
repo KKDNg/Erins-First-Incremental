@@ -9,6 +9,7 @@ images/shiny      -> godot/shiny/0001.webp ...  the same, for shiny creatures
 images/types      -> godot/types/fire.png ...   file name = type name
 images/badges     -> godot/badges/boulder.png   optional: "Boulder Badge.png" and "boulder.png" both work
 images/trainers   -> godot/trainers/brock.png   optional: gym leaders, Elite Four members and Champions by name
+images/items      -> godot/items/lifeorb.png    optional: held items by name
 images/other      -> godot/other/trainer.png    only trainer.png is used so far
 
 If two files are for the same creature or type, a newly added PNG/JPG beats an existing WebP,
@@ -89,7 +90,7 @@ def main() -> int:
     for name, f in types.items():
         shrink(Image.open(f), TYPE_PX).save(out / f"{name}.png")
     odd3 = []
-    for kind in ("badges", "trainers"):
+    for kind in ("badges", "trainers", "items"):
         src = ROOT / "images" / kind
         found, odd = pick(src, plain_name) if src.is_dir() else ({}, [])
         odd3 += odd

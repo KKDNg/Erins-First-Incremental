@@ -14,7 +14,7 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] All pictures in one place: images/ (2026-12-25)
 - [x] Damage numbers match the DPS shown (2026-12-25)
 - [x] One hit a second: HP drops by exactly your DPS (2026-12-25)
-- [x] Creatures as heroes: Big creatures join, evolutions replace (2026-12-25)
+- [x] Creatures as monsters: Big creatures join, evolutions replace (2026-12-25)
 - [x] 15 type skills in the middle column (2026-12-25)
 - [x] A bot that plays the game well and tests every change before the website updates (2026-12-26)
 - [x] Base stats, real moves, evolution fix (2026-12-26)
@@ -22,7 +22,7 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Elite Four and Champion at the end of all 9 regions (2026-12-26)
 - [x] Dark, Steel, Fairy and Stellar arrive with their generations (2026-12-26)
 - [x] Balance: a year of perfect play (2026-12-26)
-- [x] Scientific notation, Capitalised Phrases, newest hero at the bottom, no zone number in names (2026-12-26)
+- [x] Scientific notation, Capitalised Phrases, newest monster at the bottom, no zone number in names (2026-12-26)
 - [x] Trainer boosts the whole team; "Super Effective" and similar labels removed (2026-12-26)
 - [x] Saves keep their worth when the balance changes (2026-12-26)
 - [x] Shiny Pokémon, with the owner's 1,025 shiny sprites, a Shiny tab and hunting; only Big final evolutions can be shiny (2026-12-26)
@@ -34,11 +34,13 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Smooth damage, no damage numbers (2026-12-26)
 - [x] Upgrades as pictures, names on mouse-over (2026-12-26)
 - [x] Evolutions know all moves of their earlier forms (2026-12-26)
+- [x] Ascension with two pools of Battle Points, and held items as ancients (2026-12-26)
+- [x] Trainer upgrades at level 0 and every 1,000 levels (2026-12-26)
+- [x] Quick start, slow end: a new pace over the year (2026-12-26)
+- [x] "Monsters" instead of "heroes" (2026-12-26)
 - [x] Crowns on every Big Pokémon's head (2026-12-26)
 
 ## Later (owner asked to be reminded)
-- [ ] Ascension: souls, +10% damage per soul, and a reset (idea: New Game+)
-- [ ] Ancients, including Affinity (idea: held items)
 - [ ] Treasure chests (idea: roaming legendaries)
 - [ ] Gilds (shinies may replace them)
 - [ ] Same-type bonus for moves (Claude asked, no answer yet)
@@ -49,7 +51,7 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 
 ## Pictures to add (owner)
 - [ ] Gym leaders, Elite Four and Champions in images/trainers (owner wants these; the game is ready, names in images/NAMES.md)
-- [ ] Badges in images/badges (the game draws its own until then), and images/other/trainer.png
+- [ ] Badges in images/badges (the game draws its own until then), images/other/trainer.png, and held items in images/items
 
 ## Known issues to fix at some point
 - [ ] Some type matchups make a single late creature take days while others take minutes
@@ -57,4 +59,4 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [ ] Sound
 - [ ] Test on a real phone
 - [ ] Move off godot-rust 0.5.0 once a newer version builds for the web
-- [ ] The game data spreadsheet still describes the old rules (types as heroes)
+- [ ] The game data spreadsheet still describes the old rules (types as monsters)

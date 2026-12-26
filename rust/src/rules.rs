@@ -26,6 +26,8 @@
 //! - Critical hits: once a second every creature rolls, with its base Speed / 512 as the chance. If it wins, it does
 //!   double damage for that second.
 //! - Evolving keeps the level and price, and everything the earlier forms could have learned counts as learned.
+//! - Ascension: from the first gym on you can start the journey again for Battle Points. They buy held items, which
+//!   are kept for good, as are badges and shinies. Unspent points raise damage too, but only half as much.
 //! - There is no clicking or tapping on monsters. The game goes on just the same while it is closed.
 
 use serde::{Deserialize, Serialize};
@@ -55,7 +57,7 @@ pub const BOSS_TIME: f64 = 30.0;
 pub const APPEAR: f64 = 0.25;
 /// Seconds a defeated monster stays on screen before the next one appears.
 pub const DEATH_TIME: f64 = 0.35;
-/// One in this many Big final evolutions is shiny. Must be a power of two (see `roll_shiny`).
+/// One in this many Big final evolutions is shiny. 
 pub const SHINY_ODDS: u32 = 4096;
 /// A creature's chance of a critical hit is its base Speed out of this, as in the first games: Pikachu 18%,
 /// Slowpoke 3%. Must be a power of two (see `roll_criticals`).
@@ -89,6 +91,10 @@ pub const TRAINER_COST: f64 = 5.0;
 pub const TRAINER_DAMAGE: f64 = 1.0;
 /// Each Trainer level adds this to the whole team's damage. Levels add up, so level 100 is +100%.
 pub const TRAINER_TEAM: f64 = 0.01;
+/// The Trainer's upgrades: one at level 0 and one more every TRAINER_STEP levels. Each multiplies the whole team's
+/// damage by TRAINER_BOOST.
+pub const TRAINER_STEP: u32 = 1000;
+pub const TRAINER_BOOST: f64 = 2.0;
 /// A hero's first level costs this many kills' worth of gold from the zone where it joins.
 pub const HERO_COST_KILLS: f64 = 5.0;
 /// A hero's damage per level is DAMAGE_SCALE * value^DAMAGE_POWER * its attack stat / AVERAGE_ATTACK.
@@ -113,6 +119,28 @@ const GOLD_MOVES: [&str; 3] = ["Pay Day", "Make It Rain", "Happy Hour"];
 pub const SKILL_TIME: f64 = 30.0;
 pub const SKILL_BOOST: f64 = 2.0;
 pub const SKILL_RECHARGE: f64 = 300.0;
+
+/// Battle Points waiting for the next ascension: (highest zone beaten / BP_ZONE) to the power of BP_POWER. So the
+/// first one comes with zone BP_ZONE.
+pub const BP_ZONE: f64 = 100.0;
+pub const BP_POWER: f64 = 1.5;
+/// Every Battle Point you own and have not spent adds this to the whole team's damage. They add up.
+pub const BP_HELD: f64 = 0.05;
+/// Held items, bought with Battle Points and kept for good. The Life Orb costs 1 a level and adds twice what an
+/// unspent point does, to the same sum. So however many you have, spending them always beats holding on to them.
+pub const LIFE_ORB: usize = 0;
+pub const AMULET_COIN: usize = 1;
+pub const SCOPE_LENS: usize = 2;
+pub const PLATE: usize = 3;
+pub const FOCUS_BAND: usize = 4;
+pub const POWER_HERB: usize = 5;
+pub const SHINY_CHARM: usize = 6;
+pub const ITEMS: usize = 7;
+/// What a level adds: damage, gold, critical damage, damage of one type, seconds on the timer, seconds off a skill's
+/// recharge, shiny chance.
+pub const ITEM_ADDS: [f64; ITEMS] = [0.10, 0.10, 0.10, 0.20, 1.0, 10.0, 0.25];
+/// The last level of an item, if it has one.
+pub const ITEM_MAX: [f64; ITEMS] = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::INFINITY, 30.0, 20.0, 20.0];
 
 /// Trainer battles in a region: 8 gyms, 4 of the Elite Four and the Champion.
 pub const REGIONS: usize = 9;
@@ -472,6 +500,10 @@ impl Data {
 }
 
 /// Zones 1 to 10 have their own curve, so the very start is quick.
+fn bp_for(beaten: u32) -> f64 {
+    ((beaten as f64 / BP_ZONE).powf(BP_POWER) + 1e-9).floor()
+}
+
 /// Fast and good enough: xorshift. `x` must not be 0.
 fn next_random(x: &mut u32) -> u32 {
     *x ^= *x << 13;
@@ -763,6 +795,21 @@ pub struct Game {
     pub auto_advance: bool,
     pub monster: Option<Monster>,
     pub stats: Stats,
+    /// How many of the Trainer's upgrades are bought. They come one after another.
+    #[serde(default)]
+    pub trainer_boosts: u32,
+    /// Battle Points owned, and all ever earned. The ones waiting for the next ascension are not in here.
+    #[serde(default)]
+    pub bp: f64,
+    #[serde(default)]
+    pub bp_earned: f64,
+    /// Level of every held item, and the type the Plate is for.
+    #[serde(default)]
+    pub items: Vec<f64>,
+    #[serde(default)]
+    pub plate: usize,
+    #[serde(default)]
+    pub ascensions: u32,
     /// Seconds until the next roll for critical hits, and the heroes (by place in the list) that have one now.
     #[serde(default)]
     pub critical_clock: f64,
@@ -812,6 +859,12 @@ impl Default for Game {
             auto_advance: true,
             monster: None,
             stats: Stats::default(),
+            trainer_boosts: 0,
+            bp: 0.0,
+            bp_earned: 0.0,
+            items: vec![0.0; ITEMS],
+            plate: 0,
+            ascensions: 0,
             critical_clock: 0.0,
             critical: vec![],
             hp_note: Some((1, first_zones_hp(1) * ZONE_GOLD)),
@@ -915,6 +968,135 @@ impl Game {
         }
     }
 
+    /// Hero level and price of one of the Trainer's upgrades, counted from 0.
+    pub fn trainer_boost(&self, k: u32) -> (u32, f64) {
+        (k * TRAINER_STEP, self.heroes[0].move_price(k * TRAINER_STEP))
+    }
+
+    pub fn can_buy_trainer_boost(&self) -> bool {
+        let (level, price) = self.trainer_boost(self.trainer_boosts);
+        self.heroes[0].level >= level && self.gold >= price
+    }
+
+    pub fn buy_trainer_boost(&mut self) -> bool {
+        let ok = self.can_buy_trainer_boost();
+        if ok {
+            self.gold -= self.trainer_boost(self.trainer_boosts).1;
+            self.trainer_boosts += 1;
+        }
+        ok
+    }
+
+    // ----- ascension and held items -----
+
+    /// Battle Points waiting: what ascending now would add to the ones owned. They do nothing until then.
+    pub fn bp_waiting(&self) -> f64 {
+        bp_for(self.highest - 1)
+    }
+
+    /// The zone to beat for one more waiting point.
+    pub fn bp_next_zone(&self) -> u32 {
+        let want = self.bp_waiting() + 1.0;
+        let mut z = (BP_ZONE * want.powf(1.0 / BP_POWER)).floor() as u32;
+        while bp_for(z) < want {
+            z += 1;
+        }
+        z
+    }
+
+    /// Start the journey again for Battle Points. Badges, shinies, held items and Battle Points stay.
+    pub fn ascend(&mut self) -> bool {
+        let gain = self.bp_waiting();
+        if gain <= 0.0 || self.battle.is_some() {
+            return false;
+        }
+        let old = std::mem::take(self);
+        *self = Game {
+            bp: old.bp + gain,
+            bp_earned: old.bp_earned + gain,
+            items: old.items,
+            plate: old.plate,
+            ascensions: old.ascensions + 1,
+            badges: old.badges,
+            shinies: old.shinies,
+            random: old.random,
+            stats: old.stats,
+            ..Game::default()
+        };
+        true
+    }
+
+    /// What an item adds in all.
+    pub fn item(&self, i: usize) -> f64 {
+        self.items.get(i).copied().unwrap_or(0.0) * ITEM_ADDS[i]
+    }
+
+    /// The whole team's damage from Battle Points in hand and the Life Orb.
+    pub fn bp_mult(&self) -> f64 {
+        1.0 + self.bp * BP_HELD + self.item(LIFE_ORB)
+    }
+
+    /// Levels of an item and their price in Battle Points. "Max" is at least 1 level, like for heroes, and a finished
+    /// item gives 0.
+    pub fn item_bulk(&self, i: usize, q: Qty) -> (f64, f64) {
+        let level = self.items[i];
+        let left = ITEM_MAX[i] - level;
+        let price = |n: f64| match i {
+            LIFE_ORB => n,
+            // Level 1 costs 1, level 2 costs 2 and so on
+            AMULET_COIN | SCOPE_LENS | PLATE => n * level + n * (n + 1.0) / 2.0,
+            _ => (0..n as u32).map(|k| (5.0 * 1.5f64.powf(level + k as f64)).ceil()).sum(),
+        };
+        let n = match q {
+            Qty::N(n) => n as f64,
+            Qty::Max if i == LIFE_ORB => self.bp.floor(),
+            Qty::Max if left.is_finite() => (1..=left as u32).take_while(|&n| price(n as f64) <= self.bp).last().unwrap_or(1) as f64,
+            Qty::Max => {
+                let b = 2.0 * level + 1.0;
+                let mut n = (((b * b + 8.0 * self.bp).sqrt() - b) / 2.0).floor().max(1.0);
+                while n > 1.0 && price(n) > self.bp {
+                    n = (n * (1.0 - 1e-12)).floor().min(n - 1.0); // rounding of very large numbers
+                }
+                n
+            }
+        };
+        let n = n.max(1.0).min(left);
+        (n, price(n))
+    }
+
+    pub fn buy_item(&mut self, i: usize, q: Qty) -> bool {
+        let (n, price) = self.item_bulk(i, q);
+        if n < 1.0 || price > self.bp {
+            return false;
+        }
+        self.bp -= price;
+        self.items[i] += n;
+        true
+    }
+
+    /// Seconds to beat a Big creature, and seconds a skill takes to recharge.
+    pub fn boss_time(&self) -> f64 {
+        BOSS_TIME + self.item(FOCUS_BAND)
+    }
+
+    pub fn battle_time(&self, who: usize) -> f64 {
+        battle_time(who) + self.item(FOCUS_BAND)
+    }
+
+    pub fn skill_recharge(&self) -> f64 {
+        SKILL_RECHARGE - self.item(POWER_HERB)
+    }
+
+    /// How much damage a critical hit does, compared with a normal one.
+    pub fn critical_mult(&self) -> f64 {
+        CRITICAL + self.item(SCOPE_LENS)
+    }
+
+    /// How many times likelier shinies are.
+    pub fn shiny_luck(&self) -> f64 {
+        1.0 + self.item(SHINY_CHARM)
+    }
+
     // ----- type skills -----
 
     fn unlock_skill(&mut self, t: usize, ev: &mut Vec<Event>) {
@@ -932,7 +1114,7 @@ impl Game {
         if !self.skill_unlocked(t) || self.skills[t].wait > 0.0 {
             return false;
         }
-        self.skills[t] = Skill { on: SKILL_TIME, wait: SKILL_RECHARGE };
+        self.skills[t] = Skill { on: SKILL_TIME, wait: self.skill_recharge() };
         true
     }
 
@@ -957,7 +1139,7 @@ impl Game {
     }
 
     fn roll_shiny(&mut self) -> bool {
-        self.random() >> (32 - SHINY_ODDS.trailing_zeros()) == 0
+        (self.random() as f64) < self.shiny_luck() * (u32::MAX as f64 + 1.0) / SHINY_ODDS as f64
     }
 
     pub fn is_shiny(&self, data: &Data, number: u32) -> bool {
@@ -1009,7 +1191,7 @@ impl Game {
 
     /// True when the region's last Big creature is beaten and only its league is left. Holds the region.
     pub fn at_league(&self, data: &Data) -> Option<usize> {
-        data.league_after(self.highest).filter(|_| self.kills >= 1)
+        data.league_after(self.highest).filter(|&r| self.kills >= 1 && !self.has_badge(r, CHAMPION))
     }
 
     /// Whether this trainer can be challenged now. The league always starts with its first member.
@@ -1035,7 +1217,7 @@ impl Game {
     fn start_battle(&mut self, data: &Data, r: usize, who: usize, ev: &mut Vec<Event>) {
         self.battle = Some(Battle { region: r, who, mon: 0 });
         ev.push(Event::BattleStarted { region: r, who });
-        self.spawn_opponent(data, battle_time(who), BATTLE_INTRO, ev);
+        self.spawn_opponent(data, self.battle_time(who), BATTLE_INTRO, ev);
     }
 
     /// Give up a trainer battle and go back to the zone.
@@ -1081,12 +1263,6 @@ impl Game {
         self.battle = None;
         if who == CHAMPION {
             self.open_next_zone(data, ev);
-            if r + 1 < REGIONS {
-                ev.push(Event::RegionOpened(r + 1));
-            }
-            if r + 1 == TYPE_REGION[STELLAR] {
-                self.unlock_skill(STELLAR, ev);
-            }
             if self.auto_advance {
                 self.zone = self.highest;
             }
@@ -1103,7 +1279,8 @@ impl Game {
 
     pub fn boosts(&self, data: &Data) -> Boosts {
         let mut b = self.badge_boosts(data);
-        b.all *= self.trainer_mult();
+        b.all *= self.trainer_mult() * TRAINER_BOOST.powi(self.trainer_boosts as i32) * self.bp_mult();
+        b.by_type[self.plate] *= 1.0 + self.item(PLATE);
         b.all *= SHINY_TEAM.powi(self.shinies.len() as i32);
         b.all *= TEAM_MOVE.powi(self.on_team().map(|h| h.team_moves).sum());
         for t in 0..TYPES {
@@ -1118,7 +1295,7 @@ impl Game {
     }
 
     pub fn gold_mult(&self) -> f64 {
-        GOLD_MOVE.powi(self.on_team().map(|h| h.gold_moves).sum())
+        GOLD_MOVE.powi(self.on_team().map(|h| h.gold_moves).sum()) * (1.0 + self.item(AMULET_COIN))
     }
 
     /// Heroes with at least one level. Others do nothing yet, not even with moves they know from the start.
@@ -1192,7 +1369,7 @@ impl Game {
     }
 
     fn average_extra(&self, data: &Data, eff: &[f64; TYPES], b: &Boosts) -> f64 {
-        self.on_team().map(|h| h.damage_with(data, eff, b) * data.critical_chance(h.number)).sum::<f64>() * (CRITICAL - 1.0) * b.all
+        self.on_team().map(|h| h.damage_with(data, eff, b) * data.critical_chance(h.number)).sum::<f64>() * (self.critical_mult() - 1.0) * b.all
     }
 
     fn sum_dps(&self, data: &Data, eff: &[f64; TYPES], b: &Boosts) -> f64 {
@@ -1231,7 +1408,7 @@ impl Game {
                 (most, who) = (extra, h.number);
             }
         }
-        (sum * (CRITICAL - 1.0) * b.all, who)
+        (sum * (self.critical_mult() - 1.0) * b.all, who)
     }
 
     /// Damage per second right now against the creature on screen, critical hits included.
@@ -1259,7 +1436,7 @@ impl Game {
             gold: data.gold_for(z, hp),
             boss,
             sp: data.dex_of(z),
-            timer: if boss { BOSS_TIME } else { 0.0 },
+            timer: if boss { self.boss_time() } else { 0.0 },
             dead: 0.0,
             appear: APPEAR,
             intro,
@@ -1314,7 +1491,7 @@ impl Game {
             if self.kills >= KILLS_NEEDED {
                 self.open_next_zone(data, ev);
             }
-        } else if let Some(r) = data.league_after(self.zone) {
+        } else if let Some(r) = data.league_after(self.zone).filter(|&r| !self.has_badge(r, CHAMPION)) {
             // The end of a region: the creature joins, but the way on is through the league.
             if self.kills == 0 {
                 self.kills = 1;
@@ -1334,7 +1511,13 @@ impl Game {
         self.kills = 0;
         ev.push(Event::ZoneOpened(self.highest));
         let r = data.region_of(self.highest);
-        for who in (0..GYMS).filter(|&w| data.gym_zone(r, w) == self.highest) {
+        if r > data.region_of(self.highest - 1) {
+            ev.push(Event::RegionOpened(r));
+            if r == TYPE_REGION[STELLAR] {
+                self.unlock_skill(STELLAR, ev);
+            }
+        }
+        for who in (0..GYMS).filter(|&w| data.gym_zone(r, w) == self.highest && !self.has_badge(r, w)) {
             ev.push(Event::GymOpened { region: r, who });
         }
     }
@@ -1488,10 +1671,10 @@ impl Game {
             return;
         }
         let (gold, time) = self.farm(data, self.zone);
-        let beatable = !is_boss(self.zone) || time <= BOSS_TIME; // critical hits usually help out
+        let beatable = !is_boss(self.zone) || time <= self.boss_time(); // critical hits usually help out
         let kills = if beatable { (seconds / time).floor() } else { 0.0 };
-        let met = if beatable { kills.min(seconds * SHINY_CHANCES) } else { seconds / BOSS_TIME };
-        let shinies = if data.can_be_shiny(self.zone) { met / SHINY_ODDS as f64 } else { 0.0 };
+        let met = if beatable { kills.min(seconds * SHINY_CHANCES) } else { seconds / self.boss_time() };
+        let shinies = if data.can_be_shiny(self.zone) { met * self.shiny_luck() / SHINY_ODDS as f64 } else { 0.0 };
         self.earn((kills + shinies * (SHINY_GOLD - 1.0)) * gold, seconds);
         self.stats.kills += kills;
         let number = data.dex_of(self.zone) as u32 + 1;
@@ -1538,6 +1721,8 @@ impl Game {
             g.heroes.insert(0, Hero::new(data, TRAINER));
         }
         g.random = g.random.max(1);
+        g.items.resize(ITEMS, 0.0);
+        g.plate = g.plate.min(TYPES - 1);
         for h in &mut g.heroes {
             h.shiny = data.creature(h.number).is_some_and(|c| g.shinies.contains(&c.family));
             h.known.retain(|&m| (m as usize) < data.moves.len());
@@ -1740,6 +1925,25 @@ mod tests {
         g.recruit(&d, 169, &mut vec![]);
         assert_eq!(g.heroes[i].number, 169);
         assert!(g.hero_dps(&d, i) / before < 2.0);
+    }
+
+    #[test]
+    fn the_trainer_has_an_upgrade_every_1000_levels() {
+        let d = data();
+        let mut g = after(&d, 4);
+        g.heroes[1].level = 50;
+        let before = g.hero_dps(&d, 1);
+        assert!(!g.buy_trainer_boost(), "it costs gold");
+        g.gold = 60.0;
+        assert_eq!(g.trainer_boost(0), (0, 50.0));
+        assert!(g.buy_trainer_boost() && g.gold == 10.0, "the first one needs no level");
+        assert_eq!(g.hero_dps(&d, 1), before * 2.0);
+        g.gold = 1e60;
+        g.heroes[0].level = 999;
+        assert!(!g.buy_trainer_boost());
+        g.heroes[0].level = 1000;
+        assert!(g.buy_trainer_boost() && !g.buy_trainer_boost() && g.trainer_boosts == 2);
+        assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().trainer_boosts, 2);
     }
 
     #[test]
@@ -2208,6 +2412,111 @@ mod tests {
         assert_eq!(d.chart[17][14], 2.0); // Fairy beats Dragon
     }
 
+    // ----- ascension and held items -----
+
+    #[test]
+    fn ascending_starts_again_and_keeps_what_is_for_good() {
+        let d = data();
+        let mut g = after(&d, 9);
+        assert!(g.bp_waiting() == 0.0 && g.bp_next_zone() == 100 && !g.ascend());
+        let mut g = after(&d, 10);
+        assert!(g.bp_waiting() == 1.0 && g.bp_mult() == 1.0, "waiting points do nothing yet");
+        assert!(g.ascend() && g.bp == 1.0 && g.bp_mult() == 1.0 + BP_HELD);
+        let mut g = after(&d, 151);
+        (g.gold, g.badges[0], g.shinies) = (1e50, 0xff, vec![1]);
+        let gain = g.bp_waiting();
+        assert!((30.0..500.0).contains(&gain), "{gain}");
+        assert!(g.ascend());
+        assert_eq!((g.highest, g.zone, g.gold, numbers(&g), g.kills), (1, 1, 0.0, vec![0], 0));
+        assert_eq!((g.bp, g.bp_earned, g.ascensions, g.badges[0], g.shinies.clone()), (gain, gain, 1, 0xff, vec![1]));
+        assert_eq!(g.skills_unlocked, 0);
+        let back = Game::from_json(&d, &g.to_json()).unwrap();
+        assert_eq!((back.bp, back.items, back.badges), (g.bp, g.items.clone(), g.badges));
+        // More zones, more points
+        let at = |z: u32| Game { highest: z, ..Game::default() }.bp_waiting();
+        assert!(at(401) == 8.0 && at(1601) == 64.0);
+        for z in [1, 101, 500, 1511, 9000] {
+            let next = Game { highest: z, ..Game::default() }.bp_next_zone();
+            assert!(at(next + 1) == at(z) + 1.0 && at(next) == at(z));
+        }
+        // A save from before there were items
+        let mut old: serde_json::Value = serde_json::from_str(&g.to_json()).unwrap();
+        for k in ["bp", "bp_earned", "items", "plate", "ascensions"] {
+            old.as_object_mut().unwrap().remove(k);
+        }
+        assert_eq!(Game::from_json(&d, &old.to_string()).unwrap().items, vec![0.0; ITEMS]);
+    }
+
+    #[test]
+    fn beaten_leagues_stay_open_after_ascending() {
+        let d = data();
+        let mut g = strong(&d, 150);
+        g.badges[0] = 0x1fff;
+        (g.highest, g.zone, g.auto_advance) = (1510, 1510, true);
+        g.spawn(&d, &mut vec![]);
+        let ev = run(&mut g, &d, |g| g.highest == 1511);
+        assert!(ev.contains(&Event::RegionOpened(1)) && !ev.iter().any(|e| matches!(e, Event::LeagueReached(_))));
+        assert!(g.heroes.iter().any(|h| h.number == 151), "Mew joins again");
+    }
+
+    /// The owner's rule: spending all Battle Points is always better than holding on to them.
+    #[test]
+    fn spending_always_beats_holding() {
+        for bp in [1.0, 7.0, 250.0, 1e6, 1e15] {
+            for spent in [0.0, 3.0, 1e4, 1e12] {
+                let mut g = Game { bp, ..Game::default() };
+                g.items[LIFE_ORB] = spent;
+                let mut last = g.bp_mult();
+                for part in [0.25, 0.5, 0.75, 1.0] {
+                    let mut h = g.clone();
+                    let n = (bp * part).ceil();
+                    (h.bp, h.items[LIFE_ORB]) = (bp - n, spent + n);
+                    assert!(h.bp_mult() > last || n == (bp * (part - 0.25)).ceil() || bp < 1e-6 * spent);
+                    last = h.bp_mult();
+                }
+                assert!(g.buy_item(LIFE_ORB, Qty::Max) && g.bp < 1.0);
+            }
+        }
+    }
+
+    #[test]
+    fn held_items_do_what_they_say() {
+        let d = data();
+        let mut g = after(&d, 30);
+        g.heroes.iter_mut().for_each(|h| h.level = 50);
+        g.bp = 1e6;
+        let (dps, gold) = (g.neutral_dps(&d, &g.boosts(&d)), g.gold_mult());
+        assert!((g.bp_mult() - 50_001.0).abs() < 1e-6);
+        assert_eq!(g.item_bulk(AMULET_COIN, Qty::N(3)), (3.0, 6.0));
+        assert!(g.buy_item(AMULET_COIN, Qty::N(10)) && (g.gold_mult() / gold - 2.0).abs() < 1e-9);
+        assert_eq!(g.bp, 1e6 - 55.0);
+        assert!(g.neutral_dps(&d, &g.boosts(&d)) < dps, "points in hand count, too");
+        g.plate = 1; // Fire, for Charizard
+        let i = g.heroes.iter().position(|h| h.number == 6).unwrap();
+        let (fire, all) = (g.hero_dps(&d, i), g.bp_mult());
+        assert!(g.buy_item(PLATE, Qty::N(5)) && (g.hero_dps(&d, i) / g.bp_mult() / (fire / all) - 2.0).abs() < 1e-9);
+        assert!(g.buy_item(SCOPE_LENS, Qty::N(5)) && (g.critical_mult() - 2.5).abs() < 1e-9);
+        assert!(g.buy_item(FOCUS_BAND, Qty::Max) && g.boss_time() > 40.0 && g.boss_time() <= 60.0);
+        g.bp = 1e9;
+        assert!(g.buy_item(FOCUS_BAND, Qty::Max) && g.boss_time() == 60.0 && !g.buy_item(FOCUS_BAND, Qty::Max), "up to 30 levels");
+        assert!(g.buy_item(POWER_HERB, Qty::Max) && g.skill_recharge() == 100.0);
+        g.use_skill(4);
+        assert_eq!(g.skills[4].wait, 100.0);
+        assert!(g.buy_item(SHINY_CHARM, Qty::Max) && g.shiny_luck() == 6.0);
+        let found = (0..4096 * 200).filter(|_| g.roll_shiny()).count();
+        assert!((1050..1350).contains(&found), "{found}");
+        // Max never costs more than there is, however large the numbers
+        for bp in [1.0, 2.0, 3.0, 1e3, 1e9, 1e15, 1e19] {
+            for i in 0..ITEMS {
+                let mut g = Game { bp, ..Game::default() };
+                let (n, price) = g.item_bulk(i, Qty::Max);
+                assert!(n >= 1.0 && (price <= bp || n == 1.0));
+                assert_eq!(g.buy_item(i, Qty::Max), price <= bp);
+                assert!(g.bp >= 0.0);
+            }
+        }
+    }
+
     // ----- gyms and leagues -----
 
     #[test]
@@ -2234,7 +2543,7 @@ mod tests {
     fn strong(d: &Data, number: u32) -> Game {
         let mut g = after(d, number);
         g.heroes[0].level = 1;
-        g.heroes[0].damage = 1e60;
+        g.heroes[0].damage = 1e80;
         g
     }
 

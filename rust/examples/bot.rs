@@ -59,11 +59,11 @@ fn waits(d: &Data, year: &Run) -> Vec<(usize, f64, u32)> {
 /// Nothing here is broken, but the game's maker may want to know.
 fn worth_a_look(d: &Data, best: &Run, year: &Run) -> Vec<String> {
     let mut notes = vec![];
-    // The rule is N minutes for creature number N. List the ones that take far longer.
+    // The plan (see examples/tune.rs) is about 0.09 N^2 seconds for Pokémon number N. List the ones that take far longer.
     let mut slow: Vec<(f64, String)> = waits(d, year)
         .iter()
-        .filter(|(_, s, n)| *s > 8.0 * 60.0 * *n as f64 && *s > 7200.0)
-        .map(|(_, s, n)| (*s / (60.0 * *n as f64), format!("{} ({})", d.dex[*n as usize - 1].name, clock(*s))))
+        .filter(|(_, s, n)| *s > 8.0 * 0.09 * (*n as f64).powi(2) && *s > 7200.0)
+        .map(|(_, s, n)| (*s / (0.09 * (*n as f64).powi(2)), format!("{} ({})", d.dex[*n as usize - 1].name, clock(*s))))
         .collect();
     slow.sort_by(|a, b| b.0.total_cmp(&a.0));
     if !slow.is_empty() {
@@ -133,7 +133,7 @@ fn main() {
     list(w, "Worth a look", "Nothing stood out.", &worth_a_look(&d, &best, &year));
 
     let _ = writeln!(w, "## The whole journey (Year)\n");
-    let _ = writeln!(w, "It takes {} of perfect play. The plan is a year: creature number N in about N minutes.\n", clock(year.seconds));
+    let _ = writeln!(w, "It takes {} of perfect play. The plan is a year, quick at first and slower and slower: Pokémon number N in about 0.09 x N x N seconds. It ascended {} times: {}.\n", clock(year.seconds), year.diary.ascensions.len(), year.diary.ascensions.iter().map(|a| format!("day {:.1} at zone {} for {} points", a.0 / 86400.0, a.1, a.2)).collect::<Vec<_>>().join(", "));
     let _ = writeln!(w, "| Region | First gym badge | Eighth badge | Last creature | First Elite Four member | Champion | Since last time | Typical creature | Longest creature |");
     let _ = writeln!(w, "| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
     let each = waits(&d, &year);
