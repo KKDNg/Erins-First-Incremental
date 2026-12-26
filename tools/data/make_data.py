@@ -1,4 +1,4 @@
-"""Makes data/dex.json (types), chart.json, moves.json, attack.json and leagues.json.
+"""Makes data/dex.json (types), chart.json, moves.json, attack.json, speed.json and leagues.json.
 
     python3 tools/data/make_data.py <folder with the PokeAPI CSV files>
 
@@ -71,6 +71,7 @@ S = {}
 for r in R("pokemon_stats"):
     if int(r["pokemon_id"]) <= 1025: S.setdefault(int(r["pokemon_id"]), {})[r["stat_id"]] = int(r["base_stat"])
 json.dump([max(S[i]["2"], S[i]["4"]) for i in range(1, 1026)], open(OUT / "attack.json", "w"), separators=(",", ":"))
+json.dump([S[i]["6"] for i in range(1, 1026)], open(OUT / "speed.json", "w"), separators=(",", ":"))
 
 plain = lambda s: re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower())
 number = {plain(e[0]): i for i, e in enumerate(dex, 1)}

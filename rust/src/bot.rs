@@ -106,6 +106,11 @@ fn offers(g: &Game, d: &Data) -> Vec<Offer> {
                 o.price += g.bulk(i, Qty::N(levels)).1;
             }
             let level = h.level + levels;
+            if h.level == 0 {
+                // Moves it knows from the start count from its first level on
+                o.team *= TEAM_MOVE.powi(h.team_moves);
+                o.gold += h.gold_moves;
+            }
             if h.number == TRAINER {
                 o.team = (1.0 + TRAINER_TEAM * level as f64) / g.trainer_mult();
             }
@@ -115,7 +120,7 @@ fn offers(g: &Game, d: &Data) -> Vec<Offer> {
                 match d.moves[m as usize].kind {
                     MoveKind::Attack(x) => o.raw *= x,
                     MoveKind::Team => o.team *= TEAM_MOVE,
-                    MoveKind::Gold => o.gold = 1,
+                    MoveKind::Gold => o.gold += 1,
                 }
             }
             out.push(o);
@@ -177,7 +182,8 @@ impl Team {
                     .map(|h| match d.creature(h.number) {
                         None => 1.0,
                         Some(c) => {
-                            c.types.iter().map(|&t| eff[t]).fold(0.0, f64::max) * c.types.iter().map(|&t| b.by_type[t]).product::<f64>()
+                            let critical = 1.0 + d.critical_chance(h.number) * (CRITICAL - 1.0);
+                            c.types.iter().map(|&t| eff[t]).fold(0.0, f64::max) * c.types.iter().map(|&t| b.by_type[t]).product::<f64>() * critical
                         }
                     })
                     .collect();
@@ -191,7 +197,7 @@ impl Team {
     /// How much better off you are with this offer, as the logarithm of damage times gold.
     fn gain(&self, g: &Game, o: &Offer) -> f64 {
         let was = g.heroes[o.hero].raw();
-        let mut total = if o.gold > 0 { GOLD_MOVE.ln() } else { 0.0 };
+        let mut total = o.gold as f64 * GOLD_MOVE.ln();
         for (share, all, sum, each) in &self.parts {
             let now = BASE_DPS + sum * all;
             let after = BASE_DPS + (sum + (o.raw - was) * each[o.hero]) * all * o.team;
@@ -204,7 +210,7 @@ impl Team {
 /// How strong a position is: damage times gold, against the creatures that matter.
 fn strength(g: &Game, d: &Data, t: &Targets) -> f64 {
     let b = g.boosts(d);
-    t.iter().map(|&(sp, w)| w * g.dps_with(d, sp, &b).ln()).sum::<f64>() / t.iter().map(|x| x.1).sum::<f64>() + g.gold_mult().ln()
+    t.iter().map(|&(sp, w)| w * g.exact_average_dps(d, sp, &b).ln()).sum::<f64>() / t.iter().map(|x| x.1).sum::<f64>() + g.gold_mult().ln()
 }
 
 /// How many trainers in a row would be beaten from `who` on, starting with every skill ready.
@@ -228,23 +234,19 @@ pub fn forecast(g: &Game, d: &Data, r: usize, who: usize, press: u8) -> usize {
         for (&(n, _), mut hp) in d.regions[r].trainers[w].team.iter().zip(d.team_hp(r, w)) {
             let sp = n as usize - 1;
             let (calm_dps, hot_dps) = (calm_game.dps_with(d, sp, &b).round(), calm_game.dps_with(d, sp, &hot).round());
-            let mut next = FIRST_HIT;
-            loop {
-                if timer < next - 1e-9 {
-                    return won;
-                }
-                timer -= next;
-                on -= next;
-                wait -= next;
-                hp -= if on > 1e-9 { hot_dps } else { calm_dps };
-                if hp <= 0.0 {
-                    break;
-                }
-                if timer <= 1e-9 {
-                    return won;
-                }
-                next = HIT_EVERY;
+            // Damage while the skills are on, then the rest without them
+            let mut time = hp / hot_dps;
+            if time > on.max(0.0) {
+                hp -= hot_dps * on.max(0.0);
+                time = on.max(0.0) + hp / calm_dps;
             }
+            let time = time.max(APPEAR);
+            timer -= time;
+            if timer < 1e-6 {
+                return won;
+            }
+            on -= time;
+            wait -= time;
             on -= DEATH_TIME;
             wait -= DEATH_TIME;
         }
@@ -351,18 +353,20 @@ impl Watch {
             self.that((0..GYMS).all(|w| !g.has_badge(r, w) || g.highest >= d.gym_zone(r, w)), || format!("a badge of region {r} came too early"));
         }
         if let Some(m) = &g.monster {
-            self.that(m.hp.fract() == 0.0 && (0.0..=m.max).contains(&m.hp), || format!("a creature in zone {z} has {} HP", m.hp));
+            self.that(m.hp.is_finite() && m.hp <= m.max && m.max.fract() == 0.0, || format!("a creature in zone {z} has {} HP", m.hp));
             let right = g.battle.as_ref().map_or(d.dex_of(z), |b| d.regions[b.region].trainers[b.who].team[b.mon].0 as usize - 1);
             self.that(m.sp == right, || format!("the wrong creature is in zone {z}"));
         }
+        // The HP bar falls by the DPS shown, or up to double with critical hits.
+        if let (Some(a), Some(m), true) = (&before.monster, &g.monster, ev.is_empty() && g.heroes == before.heroes) {
+            let expected = before.dps_against(d, a.sp) * (g.stats.seconds - before.stats.seconds);
+            let steady = a.intro <= 0.0 && a.dead <= 0.0 && m.sp == a.sp && m.dead <= 0.0;
+            let slack = 1e-6 * m.max;
+            self.that(!steady || (expected - slack..=CRITICAL * expected + slack).contains(&(a.hp - m.hp)), || {
+                format!("a creature in zone {z} lost {} HP, but the DPS shown makes that {expected}", a.hp - m.hp)
+            });
+        }
         for e in ev {
-            if let (Event::Hit(x), Some(m)) = (e, &before.monster) {
-                let shown = g.dps_against(d, m.sp);
-                // A boost can end in the same step as a hit, so allow either number.
-                self.that(*x == shown || *x == before.dps_against(d, m.sp) || g.heroes != before.heroes || g.badges != before.badges || g.shinies != before.shinies, || {
-                    format!("a hit in zone {z} did {x}, but the DPS shown was {shown}")
-                });
-            }
             if let Event::HeroEvolved { from, to } = e {
                 self.that(d.creature(*to).is_some_and(|c| c.evolves_from == *from), || format!("creature {from} evolved into {to}"));
             }
@@ -589,7 +593,7 @@ impl Run {
                 s.on = 0.0;
             }
         }
-        g.dps_against(d, d.dex_of(g.highest)) * (BOSS_TIME / HIT_EVERY) >= (d.hp_base(g.highest) * BOSS_HP).ceil()
+        g.dps_against(d, d.dex_of(g.highest)) * BOSS_TIME >= (d.hp_base(g.highest) * BOSS_HP).ceil() * (1.0 + 1e-6)
     }
 
     fn skills_ready(&self) -> bool {
@@ -604,10 +608,10 @@ impl Run {
         let mut won = 0;
         while let Some(b) = self.game.battle {
             let m = self.game.monster.as_ref().unwrap();
-            if b.mon == 0 && m.intro <= 0.0 && m.hp == m.max && m.next_hit == FIRST_HIT && press >> (b.who - who) & 1 == 1 {
+            if b.mon == 0 && m.intro <= 0.0 && m.hp == m.max && m.appear == APPEAR && press >> (b.who - who) & 1 == 1 {
                 self.press_skills();
             }
-            let ev = self.step(d, self.game.next_moment());
+            let ev = self.step(d, self.game.next_moment(d));
             won += ev.iter().filter(|e| matches!(e, Event::BattleWon { .. })).count();
         }
         self.watch.that(won >= expected, || {
@@ -615,54 +619,24 @@ impl Run {
         });
     }
 
-    /// Where gold comes in fastest, with this damage multiplier on top of the current one.
-    fn best_farm(&self, d: &Data, b: &Boosts) -> (u32, f64) {
-        let g = &self.game;
-        let top = if g.at_league(d).is_some() { g.highest + 1 } else { g.highest };
-        let mut best = (1, 0.0);
-        let mut last = (usize::MAX, 0.0);
-        for z in (top.saturating_sub(40).max(1)..top).rev().filter(|&z| !is_boss(z)) {
-            let sp = d.dex_of(z);
-            if sp != last.0 {
-                last = (sp, g.dps_with(d, sp, b).round());
-            }
-            let (gold, time) = g.farm_with(d, z, last.1);
-            if gold / time > best.1 {
-                best = (z, gold / time);
-            }
-        }
-        best
+    /// Where gold comes in fastest: always the highest normal zone (`rules` has a test for that).
+    fn farm_zone(&self) -> u32 {
+        let top = self.game.highest;
+        if is_boss(top) { top - 1 } else { top }
     }
 
-    /// The year player's farm: of the zones that pay about the best, the Big one where a shiny is still to be
-    /// found and most fall. Returns the zone, gold per second and kills per second.
-    fn best_farm_for_shinies(&self, d: &Data, b: &Boosts) -> (u32, f64, f64) {
-        let g = &self.game;
-        let top = if g.at_league(d).is_some() { g.highest + 1 } else { g.highest };
-        let mut all: Vec<(u32, f64, f64)> = vec![];
-        let mut last = (usize::MAX, 0.0);
-        for z in (top.saturating_sub(120).max(1)..top).rev().filter(|&z| !is_boss(z) || d.can_be_shiny(z)) {
-            let sp = d.dex_of(z);
-            if sp != last.0 {
-                last = (sp, g.dps_with(d, sp, b).round());
-            }
-            if is_boss(z) && last.1 * BOSS_TIME < (d.hp_base(z) * BOSS_HP).ceil() {
-                continue;
-            }
-            let (gold, time) = g.farm_with(d, z, last.1);
-            all.push((z, gold / time, 1.0 / time));
-        }
-        let most = all.iter().map(|x| x.1).fold(0.0, f64::max);
-        let fresh = |x: &&(u32, f64, f64)| x.1 >= 0.98 * most && is_boss(x.0) && !g.is_shiny(d, d.dex_of(x.0) as u32 + 1);
-        let best = all.iter().filter(fresh).max_by(|a, b| a.2.total_cmp(&b.2));
-        *best.or(all.iter().max_by(|a, b| a.1.total_cmp(&b.1))).unwrap_or(&(1, 1.0, 1.0))
+    /// Gold per second in a zone with these boosts.
+    fn gold_rate(&self, d: &Data, zone: u32, b: &Boosts) -> f64 {
+        let (gold, time) = self.game.farm_with(d, zone, b);
+        gold / time
     }
 
     /// The shiny most worth hunting on purpose: its hero's place in the list, the seconds an average hunt still
-    /// takes, and what it is worth per second.
-    fn best_hunt(&self, d: &Data, b: &Boosts) -> Option<(usize, f64, f64)> {
+    /// takes, and what it is worth per second. `per_gold` is what a gold piece is worth: old zones pay less.
+    fn best_hunt(&self, d: &Data, b: &Boosts, per_gold: f64) -> Option<(usize, f64, f64)> {
         let g = &self.game;
         let team = Team::new(g, d, &targets(g, d, true));
+        let full = self.gold_rate(d, self.farm_zone(), b);
         let mut best: Option<(usize, f64, f64)> = None;
         for (i, h) in g.heroes.iter().enumerate().filter(|(_, h)| h.number != TRAINER && !h.shiny) {
             let c = d.creature(h.number).unwrap();
@@ -671,19 +645,20 @@ impl Run {
             if zone >= g.highest {
                 continue; // its final evolution has not been beaten yet
             }
-            // Old zones fall to 10 a hit whatever the matchup, so only work out the damage for recent ones.
-            let time = if d.hp_base(zone) * 1e7 < d.hp_base(g.highest) {
-                (FIRST_HIT + DEATH_TIME) / OVERKILL as f64
+            // Each hit has at most SHINY_CHANCES chances. That is all of old zones, so skip working out the damage.
+            let chances = if d.hp_base(zone) * 1e7 < d.hp_base(g.highest) {
+                SHINY_CHANCES
             } else {
                 let dps = g.dps_with(d, sp, b).round();
-                if dps * BOSS_TIME < (d.hp_base(zone) * BOSS_HP).ceil() {
+                let hp = (d.hp_base(zone) * BOSS_HP).ceil();
+                if dps * BOSS_TIME < hp {
                     continue;
                 }
-                g.farm_with(d, zone, dps).1
+                (dps / hp).min(SHINY_CHANCES)
             };
-            let seconds = (SHINY_ODDS as f64 - self.diary.kills.get(&c.family).copied().unwrap_or(0.0)).max(1.0) * time;
+            let seconds = (SHINY_ODDS as f64 - self.diary.kills.get(&c.family).copied().unwrap_or(0.0)).max(1.0) / chances;
             let doubled = Offer { hero: i, levels: 0, learn: None, price: 0.0, raw: h.raw() * SHINY_BOOST, team: SHINY_TEAM, gold: 0 };
-            let worth = team.gain(g, &doubled) / seconds;
+            let worth = team.gain(g, &doubled) / seconds + per_gold * full * (d.zone_gold(zone) / d.zone_gold(self.farm_zone()));
             if best.is_none_or(|x| worth > x.2) {
                 best = Some((i, seconds, worth));
             }
@@ -705,7 +680,7 @@ impl Run {
     fn play(&mut self, d: &Data, plan: Plan, until: f64, max_zone: u32) {
         let mut waiting_for = 0.0;
         while self.game.highest <= max_zone && self.seconds < until {
-            let ev = self.step(d, self.game.next_moment());
+            let ev = self.step(d, self.game.next_moment(d));
             if ev.iter().any(|e| matches!(e, Event::BossFailed { .. })) {
                 let z = self.game.highest;
                 self.watch.that(false, || format!("the bot had enough damage for zone {z} but still lost"));
@@ -734,7 +709,7 @@ impl Run {
                 self.press_skills();
                 top
             } else {
-                self.best_farm(d, &self.game.boosts(d)).0
+                self.farm_zone()
             };
             if plan.skills == SkillUse::Always && !hold {
                 self.press_skills();
@@ -762,11 +737,9 @@ impl Run {
             let boss_next = is_boss(g.highest) && g.at_league(d).is_none();
             let calm = g.boosts(d);
             if fight.is_none() && !is_boss(g.highest) {
-                let sp = d.dex_of(g.highest);
-                let dps = g.dps_with(d, sp, &calm).round();
-                if g.farm_with(d, g.highest, dps).1 < 60.0 {
+                if g.farm_with(d, g.highest, &calm).1 < 60.0 {
                     let mut ev = vec![];
-                    self.seconds += self.game.sweep_zone(d, dps, &mut ev);
+                    self.seconds += self.game.sweep_zone(d, &calm, &mut ev);
                     continue;
                 }
             }
@@ -784,7 +757,7 @@ impl Run {
                 let before = self.game.heroes.len() + self.game.badges.len();
                 let top = self.game.highest;
                 while self.game.highest == top && self.game.at_league(d).is_none() {
-                    let ev = self.step(d, self.game.next_moment());
+                    let ev = self.step(d, self.game.next_moment(d));
                     if ev.iter().any(|e| matches!(e, Event::BossFailed { .. })) {
                         self.watch.that(false, || format!("the bot had enough damage for zone {top} but still lost ({before})"));
                         break;
@@ -795,36 +768,27 @@ impl Run {
             }
             // Farm until the next purchase, or until the skills are back if only they are missing.
             let g = &self.game;
-            let (farm_zone, farm_rate, kill_rate) = self.best_farm_for_shinies(d, &calm);
-            let rate = 0.9 * farm_rate + 0.1 * self.best_farm(d, &with_all_skills(g, calm)).1;
+            let zone = self.farm_zone();
+            let rate = 0.9 * self.gold_rate(d, zone, &calm) + 0.1 * self.gold_rate(d, zone, &with_all_skills(g, calm));
             let mut dt = ((need * (1.0 + 1e-9) - g.gold) / rate).max(1.0);
             if !ready {
                 dt = dt.min(g.skills.iter().map(|s| s.wait).fold(1.0, f64::max));
             }
-            let mut dt = dt.min(limit - self.seconds + 1.0);
+            let dt = dt.min(limit - self.seconds + 1.0);
             // Hunt a shiny instead when that makes the team stronger faster than gold would.
             if dt > 60.0 {
-                if let Some((i, seconds, worth)) = self.best_hunt(d, &calm) {
+                if let Some((i, seconds, worth)) = self.best_hunt(d, &calm, deal) {
                     if worth > deal * rate {
                         let number = g.heroes[i].number;
-                        self.game.earn(0.0, seconds); // old zones pay next to nothing
+                        let gold = self.gold_rate(d, zone, &calm) * (d.zone_gold(d.hunt_zone(number)) / d.zone_gold(zone));
+                        self.game.earn(gold * seconds, seconds);
                         self.seconds += seconds;
                         self.count_kills(d, number, SHINY_ODDS as f64, true);
                         continue;
                     }
                 }
             }
-            // Stop when the family being farmed should have turned shiny.
-            let number = d.dex_of(farm_zone) as u32 + 1;
-            let shiny_here = is_boss(farm_zone) && !g.is_shiny(d, number);
-            if shiny_here {
-                let so_far = self.diary.kills.get(&d.dex[number as usize - 1].family).copied().unwrap_or(0.0);
-                dt = dt.min(((SHINY_ODDS as f64 - so_far) / kill_rate).max(1.0));
-            }
             self.game.earn(rate * dt, dt);
-            if shiny_here {
-                self.count_kills(d, number, dt * kill_rate, false);
-            }
             self.seconds += dt;
         }
     }
@@ -909,7 +873,7 @@ pub fn play_casual(d: &Data, every: f64, max_zone: u32, max_seconds: f64) -> Run
             }
             r.game.auto_advance = true;
         }
-        let dt = r.game.next_moment().min((look - r.seconds).max(1e-3));
+        let dt = r.game.next_moment(d).min((look - r.seconds).max(1e-3));
         r.step(d, dt);
     }
     r
@@ -922,10 +886,10 @@ mod tests {
     #[test]
     fn the_best_player_finds_no_problems_and_beats_a_casual_one() {
         let d = Data::load();
-        let best = play_best(&d, &[SkillUse::Bosses, SkillUse::Always], 2, 230, 24.0 * 3600.0);
+        let best = play_best(&d, &[SkillUse::Bosses, SkillUse::Always], 2, 400, 24.0 * 3600.0);
         assert_eq!(best.watch.problems, Vec::<String>::new());
         assert!(best.game.has_badge(0, 0), "Brock opens at zone 170");
-        let casual = play_casual(&d, 120.0, 230, 96.0 * 3600.0);
+        let casual = play_casual(&d, 120.0, 400, 96.0 * 3600.0);
         assert_eq!(casual.watch.problems, Vec::<String>::new());
         assert!(best.game.highest > 230 && casual.game.highest > 230);
         assert!(best.seconds < casual.seconds);
@@ -964,9 +928,14 @@ mod tests {
         assert!(find(|g| g.highest = 1600) > 0, "past Mew without beating the league");
         assert!(find(|g| g.badges[0] = 1 << 7) > 0, "a badge from a gym that is not open");
         assert!(find(|g| g.heroes.push(g.heroes[1].clone())) > 0);
-        assert!(find(|g| g.monster.as_mut().unwrap().hp = 0.5) > 0);
+        assert!(find(|g| g.monster.as_mut().unwrap().hp = 1e300) > 0);
         let mut w = Watch::default();
-        w.check(&good, &good, &d, &[Event::Hit(good.dps(&d) + 1.0)]);
+        let mut good = good.clone();
+        let m = good.monster.as_mut().unwrap();
+        (m.intro, m.dead, m.hp) = (0.0, 0.0, m.max);
+        let mut hurt = good.clone();
+        hurt.monster.as_mut().unwrap().hp *= 0.5; // damage out of nowhere
+        w.check(&good, &hurt, &d, &[]);
         assert_eq!(w.problems.len(), 1);
     }
 }

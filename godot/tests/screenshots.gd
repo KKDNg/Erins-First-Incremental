@@ -68,17 +68,21 @@ func _run() -> void:
 	await _frames(10)
 	await _shot("01_start")
 
-	# Each hit must take exactly the DPS label off the HP label, once a second.
+	# HP falls in a straight line at the DPS shown, with no numbers flying off.
 	g.add_gold(5)
 	g.buy(0, 1)
-	var log := []
-	var before := [main.hp_label.text]  # in an array, because lambdas copy plain variables
-	await _until("three hits", func() -> bool:
-		if main.hp_label.text != before[0]:
-			log.append("%s -> %s" % [before[0], main.hp_label.text])
-			before[0] = main.hp_label.text
-		return log.size() >= 3)
-	print("hits with ", main.dps_label.text, ": ", log)
+	_jump(9)
+	await _frames(20)
+	var bar := []
+	for k in 40:
+		await process_frame
+		bar.append(main.hp_bar.value)
+	var steps := 0
+	for k in 39:
+		steps += int(bar[k + 1] < bar[k])
+	_check("the HP bar moves in every frame (%d of 39)" % steps, steps >= 38)
+	_check("no numbers on the creature", main.fx_layer.get_children().all(func(n: Node) -> bool: return not n is Label))
+	_jump(1)
 	_check("no zone number under the strip or by the name", not ("Zone" in main.place_label.text or "Zone" in main.name_label.text))
 
 	# Beat Big Bulbasaur, Ivysaur, Venusaur and Charmander for real, one after another.
@@ -100,8 +104,8 @@ func _run() -> void:
 	var ember: int = g.hero_moves(2)[0]
 	_check("Charmander's first move is Ember at level 90", g.move_name(ember) == "Ember" and g.move_level(2, ember) == 90)
 	var was: float = g.hero_dps(2)
-	main._on_learn(2, ember)
-	_check("Ember adds 80%% (%s)" % main.toast_label.text, absf(g.hero_dps(2) / was - 1.8) < 0.001)
+	main._on_upgrade(2, 0)
+	_check("Ember adds 40%", absf(g.hero_dps(2) / was - 1.4) < 0.001)
 	main._on_skill(4)
 	_check("Grass boost: " + main.toast_label.text, g.skill_time_left(4) > 0.0)
 	main._on_skill(2)
@@ -112,16 +116,34 @@ func _run() -> void:
 	_check("the Trainer boosts the team by 1%% a level (%s)" % main.rows[0]["detail"].text,
 		main.rows[0]["detail"].text.begins_with("Whole Team +%d%%" % g.hero_level(0)))
 	await _shot("02_heroes")
-	main._open_moves(2)
-	await _shot("03_moves")
-	main._show_page("heroes")
+	# Upgrades are pictures; the name only shows on mouse-over.
+	var strip: Control = main.rows[1]["upgrades"]
+	print("Venusaur, first upgrade: ", strip._get_tooltip(Vector2(5, 5)).replace("\n", " / "))
+	_check("Venusaur knows what its earlier forms could learn", strip._get_tooltip(Vector2(5, 5)).begins_with("Evolution"))
+	var ch: Control = main.rows[2]["upgrades"]
+	print("Charmander: ", range(ch.kinds.size()).map(func(k: int) -> String: return main._upgrade_text(2, k).replace("\n", " / ")))
+	_check("Ember's picture shows it is learned", ch.states[0] == 3 and ch.kinds[0] == 0)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = ch._corner(1) + Vector2(10, 10)
+	ch._gui_input(click)
+	_check("clicking one you can't have says what it is: " + main.toast_label.text.replace("\n", " / "), "Needs Level" in main.toast_label.text or ch.states[1] == 3)
+	var move := InputEventMouseMotion.new()
+	move.position = ch.get_global_transform_with_canvas() * Vector2(15, 15)
+	move.global_position = move.position
+	root.push_input(move)
+	await _frames(30)
+	await _shot("03_upgrades")
 
-	# Overkill: 10 at a time in a zone far below you.
+	# Overkill, without a limit, in a zone far below you.
 	g.set_auto_advance(false)
 	g.go_zone(3)
 	await _frames(60)
 	_check("Best Zone button when farming lower down", main.best_button.visible)
-	_check("overkill beats 10 at a time", main.fx_layer.get_children().any(func(n: Node) -> bool: return n is Label and n.text == "Overkill x10"))
+	var over: Array = main.fx_layer.get_children().filter(func(n: Node) -> bool: return n is Label and n.text.begins_with("Overkill x"))
+	_check("overkill has no limit", over.size() > 0 and float(over[-1].text.trim_prefix("Overkill x").replace(",", "")) > 1000.0)
+	if over.size() > 0:
+		print(over[-1].text)
 	await _shot("03b_overkill")
 	# Hunt Big Venusaur from the Shiny page, and let the next one be shiny.
 	main._show_page("shiny")
@@ -153,10 +175,9 @@ func _run() -> void:
 
 	# Brock opens at zone 170.
 	_jump(169, 9)
-	g.add_gold(1e30)
 	for i in g.hero_count():
+		g.add_gold(1e42)
 		g.buy(i, 0)
-		g.buy(i, 200)
 	await _until("Brock's gym opens", func() -> bool: return g.can_challenge(0, 0))
 	main._show_page("gyms")
 	await _frames(20)
@@ -214,5 +235,33 @@ func _run() -> void:
 	print("old save: ", _names(), ", gold ", g.format_number(g.gold()), ", best zone ", g.highest_zone())
 	_check("old save message", main.toast_panel.visible and g.highest_zone() == 131)
 	await _shot("11_old_save")
+	# Closed for 3 hours: the game went on.
+	_edit(func(d: Dictionary) -> void:
+		d["heroes"][0]["level"] = 1500
+		d["zone"] = d["highest"]
+		d["auto_advance"] = true)
+	main._save()
+	var saved := JSON.parse_string(FileAccess.get_file_as_string("user://save.json")) as Dictionary
+	saved["saved_at"] -= 3 * 3600
+	f = FileAccess.open("user://save.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(saved))
+	f.close()
+	var reached: int = g.highest_zone()
+	main._load()
+	await _frames(20)
+	print("away: ", main.toast_label.text.replace("\n", " / "))
+	_check("zones were won while closed", g.highest_zone() > reached and "3 hours" in main.toast_label.text)
+	_check("the list caught up", main.rows.size() == g.hero_count())
+	await _shot("12_away")
+	# Crowns on a few heads.
+	_edit(func(d: Dictionary) -> void:
+		for h in d["heroes"]:
+			h["level"] = 0)
+	main.toast_panel.modulate = Color.TRANSPARENT
+	for z in [30, 60, 180, 250, 1300, 1490]:
+		_jump(z)
+		main.toast_panel.visible = false
+		await _frames(25)
+		await _shot("crown_%d" % z)
 	print("done")
 	quit()

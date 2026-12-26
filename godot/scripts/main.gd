@@ -25,6 +25,7 @@ const GOLD := Color("#ffcc33")
 const GREEN := Color("#4caf50")
 
 ## Place names for the scenery, by the creature's main type.
+const Upgrades := preload("res://scripts/upgrades.gd")
 const PLACES := ["Meadow Road", "Cinder Flats", "Brine Shore", "Thunder Ridge", "Greenmeadow", "Frost Hollow",
 	"Dojo Steps", "Murk Bog", "Dune Sea", "Sky Ledge", "Dream Garden", "Hive Woods", "Grumble Caves",
 	"Hushwood", "Wyrm Peak", "Shadow Alley", "Iron Works", "Fairy Glade"]
@@ -72,7 +73,7 @@ var gold_label: Label
 var dps_label: Label
 var best_label: Label
 var qty_buttons: Array[Button] = []
-var pages := {}  # "heroes", "gyms", "shiny", "moves" -> page control
+var pages := {}  # "heroes", "gyms", "shiny" -> page control
 var page := "heroes"
 var tab_heroes: Button
 var tab_gyms: Button
@@ -98,11 +99,6 @@ var shiny_prev: Button
 var shiny_next: Button
 var shiny_grid: GridContainer
 var shiny_cells: Array[Dictionary] = []
-# Moves page
-var moves_title: Label
-var moves_list: VBoxContainer
-var moves_hero := -1
-var move_rows: Array[Dictionary] = []
 var _waiting := {}  # Pokédex number -> small pictures to fill in once it has downloaded
 
 
@@ -318,7 +314,7 @@ func _build_left() -> void:
 	best_label = _label("", 20, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	best_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	totals.add_child(best_label)
-	pages = {"heroes": _build_heroes_page(), "gyms": _build_gyms_page(), "shiny": _build_shiny_page(), "moves": _build_moves_page()}
+	pages = {"heroes": _build_heroes_page(), "gyms": _build_gyms_page(), "shiny": _build_shiny_page()}
 	for p in pages.values():
 		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		sv.add_child(p)
@@ -462,20 +458,13 @@ func _build_row(i: int) -> Dictionary:
 	detail.clip_text = true  # long text must not push the panel wider
 	mid.add_child(detail)
 
-	# Moves: how many it knows (opens the full list), then the next two to learn.
+	# Its moves, as pictures. The names only show on mouse-over.
 	var types := game.hero_types(i)
 	var colour: Color = game.type_colour(types[0]) if types.size() > 0 else Color("#8a5a2b")
-	var moves := HBoxContainer.new()
-	moves.add_theme_constant_override("separation", 4)
-	mid.add_child(moves)
-	var all_button := _move_button(moves, 0.62)
-	all_button.pressed.connect(func() -> void: _open_moves(i))
-	_style_button(all_button, Color("#8a5a2b"), Color("#4d3015"), 1)
-	var next: Array[Button] = []
-	for k in 2:
-		var b := _move_button(moves, 1.0)
-		b.pressed.connect(func() -> void: _on_learn(i, int(b.get_meta("move", -1))))
-		next.append(b)
+	var upgrades: Control = Upgrades.new()
+	upgrades.describe = func(k: int) -> String: return _upgrade_text(i, k)
+	upgrades.pressed.connect(func(k: int) -> void: _on_upgrade(i, k))
+	mid.add_child(upgrades)
 
 	var picture := _picture(72)
 	h.add_child(picture)
@@ -484,24 +473,47 @@ func _build_row(i: int) -> Dictionary:
 	stand_in.position = Vector2(5, 5)
 	stand_in.size = Vector2(62, 62)
 
-	return {"i": i, "number": number, "card": card, "buy": buy, "level": level_l, "detail": detail, "moves": moves,
-		"all": all_button, "next": next, "picture": picture, "stand_in": stand_in, "colour": colour,
+	return {"i": i, "number": number, "card": card, "buy": buy, "level": level_l, "detail": detail, "upgrades": upgrades,
+		"picture": picture, "stand_in": stand_in, "colour": colour,
 		"tag": shiny_tag}
 
 
-func _move_button(parent: Control, share: float) -> Button:
-	var b := Button.new()
-	# Shares of the row, clipped, so long names never push the panel wider.
-	b.custom_minimum_size = Vector2(30, 40)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.size_flags_stretch_ratio = share
-	b.clip_text = true
-	b.add_theme_font_size_override("font_size", 13)
-	b.add_theme_constant_override("line_spacing", -3)
-	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.95))
-	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
-	parent.add_child(b)
-	return b
+## The hero's upgrades: first one for everything its earlier forms could learn, if it evolved, then its own moves.
+func _upgrade_ids(i: int) -> PackedInt32Array:
+	var ids := game.hero_moves(i)
+	if game.inherited_moves(i) > 0:
+		ids.insert(0, -1)
+	return ids
+
+
+func _upgrade_text(i: int, k: int) -> String:
+	var ids := _upgrade_ids(i)
+	if k >= ids.size():
+		return ""
+	var m := ids[k]
+	if m < 0:
+		var n := game.inherited_moves(i)
+		return "Evolution\nKnows %s Its Earlier Forms Could Learn" % ("The 1 Move" if n == 1 else "All %d Moves" % n)
+	var state := "Learned"
+	if not game.knows_move(i, m):
+		var level := game.move_level(i, m)
+		state = "Price %s" % game.format_price(game.move_price(i, m)) if game.hero_level(i) >= level else "Needs Level %d" % level
+	return "%s\n%s\n%s" % [game.move_name(m), game.move_text(m), state]
+
+
+func _refresh_upgrades(row: Dictionary) -> void:
+	var i: int = row["i"]
+	var kinds := PackedInt32Array()
+	var states := PackedInt32Array()
+	for m in _upgrade_ids(i):
+		kinds.append(Upgrades.Kind.EVOLVED if m < 0 else game.move_kind(m))
+		if m < 0 or game.knows_move(i, m):
+			states.append(Upgrades.State.LEARNED)
+		elif game.can_learn(i, m):
+			states.append(Upgrades.State.READY)
+		else:
+			states.append(Upgrades.State.SAVING if game.hero_level(i) >= game.move_level(i, m) else Upgrades.State.LOCKED)
+	row["upgrades"].show_upgrades(kinds, states)
 
 
 func _picture(px: int) -> TextureRect:
@@ -569,80 +581,6 @@ func _letter_badge(text: String, colour: Color, px: int) -> Control:
 	letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	badge.add_child(letter)
 	return badge
-
-
-# ---------------------------------------------------------------- moves page
-
-func _build_moves_page() -> Control:
-	var v := VBoxContainer.new()
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
-	v.add_child(head)
-	var back := Button.new()
-	back.text = "Back"
-	back.custom_minimum_size = Vector2(90, 44)
-	back.pressed.connect(func() -> void: _show_page("heroes"))
-	head.add_child(back)
-	moves_title = _label("", 24, Color("#6a2c91"))
-	head.add_child(moves_title)
-	moves_list = _scroll_list(v)[1]
-	return v
-
-
-func _open_moves(i: int) -> void:
-	moves_hero = i
-	moves_title.text = "%s's Moves" % game.name_of(game.hero_number(i))
-	for c in moves_list.get_children():
-		c.queue_free()
-	move_rows.clear()
-	var ids := game.hero_moves(i)
-	if ids.is_empty():
-		moves_list.add_child(_label("%s learns no moves." % game.name_of(game.hero_number(i)), 18, SOFT_INK))
-	for m in ids:
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _box(ROW, 10, ROW_EDGE, 2))
-		moves_list.add_child(card)
-		var h := HBoxContainer.new()
-		card.add_child(h)
-		var v := VBoxContainer.new()
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.add_theme_constant_override("separation", -2)
-		h.add_child(v)
-		v.add_child(_label(game.move_name(m), 20))
-		v.add_child(_label(game.move_text(m), 16, Color("#1e7e3e")))
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(130, 44)
-		b.add_theme_font_size_override("font_size", 18)
-		b.pressed.connect(func() -> void: _on_learn(i, m))
-		h.add_child(b)
-		move_rows.append({"id": m, "button": b})
-	_refresh_moves()
-	_show_page("moves")
-
-
-func _refresh_moves() -> void:
-	for r in move_rows:
-		var m: int = r["id"]
-		_paint_move(r["button"], moves_hero, m, "")
-
-
-## A move button: green when learned, coloured with its price when you can learn it, grey before its level.
-func _paint_move(b: Button, i: int, m: int, title: String) -> void:
-	var level := game.move_level(i, m)
-	var state := "Level %d" % level
-	if game.knows_move(i, m):
-		state = "Learned"
-		b.disabled = true
-		b.add_theme_stylebox_override("disabled", _box(GREEN, 10, GREEN.darkened(0.45), 2, 1))
-	elif game.hero_level(i) >= level:
-		state = game.format_price(game.move_price(i, m))
-		b.disabled = not game.can_learn(i, m)
-		var col: Color = rows[i]["colour"]
-		_style_button(b, col, GOLD if not b.disabled else col.darkened(0.4), 1)
-	else:
-		b.disabled = true
-		b.add_theme_stylebox_override("disabled", _box(Color("#a08a6a"), 10, Color("#6b5a40"), 2, 1))
-	b.text = state if title == "" else "%s\n%s" % [title, state]
 
 
 # ---------------------------------------------------------------- gyms page
@@ -1178,11 +1116,14 @@ func _capital(s: String) -> String:
 	return s.left(1).to_upper() + s.substr(1)
 
 
-func _on_learn(i: int, m: int) -> void:
-	if game.learn(i, m):
-		_toast("%s learned %s! %s." % [game.name_of(game.hero_number(i)), game.move_name(m), game.move_text(m)])
-		_refresh_rows()
-		_refresh_moves()
+## Buy an upgrade by clicking its picture. If you can't have it yet, say what it is, as a phone has no mouse-over.
+func _on_upgrade(i: int, k: int) -> void:
+	var ids := _upgrade_ids(i)
+	if k >= ids.size():
+		return
+	if ids[k] < 0 or not game.learn(i, ids[k]):
+		_toast(_upgrade_text(i, k))
+	_refresh_rows()
 
 
 func _on_challenge(r: int, w: int) -> void:
@@ -1206,13 +1147,12 @@ func _process(delta: float) -> void:
 	_clock_at = now
 	game.tick(delta)
 	_handle_events()
-	_update_hud(delta)
+	_update_hud()
 	_row_timer += delta
 	if _row_timer > 0.25:
 		_row_timer = 0.0
 		match page:
 			"heroes": _refresh_rows()
-			"moves": _refresh_moves()
 			"shiny": _refresh_shiny()
 		_count_gyms()
 	_save_timer += delta
@@ -1221,12 +1161,16 @@ func _process(delta: float) -> void:
 		_save()
 
 
-## A hit landed (once a second): pop up its damage and make the creature flinch.
-func _show_hit(damage: float) -> void:
-	var at := creature.position + creature.size * Vector2(randf_range(0.35, 0.65), randf_range(0.35, 0.6))
-	_float_text(game.format_number(damage), at, Color.WHITE, 30)
-	_spark(at)
-	creature.hit()
+## A critical hit: this hero does double damage for a second. Its row lights up, and a big one makes the creature flinch.
+func _show_critical(number: int, share: float) -> void:
+	if share >= 0.1:
+		_spark(creature.position + creature.size * Vector2(randf_range(0.35, 0.65), randf_range(0.35, 0.6)))
+		creature.hit()
+	for r in rows:
+		if r["number"] == number:
+			var card: Control = r["card"]
+			card.modulate = Color(1.0, 0.86, 0.45)
+			create_tween().tween_property(card, "modulate", Color.WHITE, 0.6)
 
 
 func _show_new_shiny(name_: String) -> void:
@@ -1265,16 +1209,15 @@ func _handle_events() -> void:
 		match String(e["kind"]):
 			"spawned":
 				_refresh_monster()
-				hp_bar.value = game.monster_hp() / maxf(1.0, game.monster_max_hp())  # overkill may have hurt it already
 				if game.zone() != _strip_zone or game.in_battle() or leave_button.visible:
 					_refresh_strip()
-			"hit":
-				_show_hit(float(e["damage"]))
+			"critical":
+				_show_critical(int(e["number"]), float(e["share"]))
 			"killed":
 				creature.defeat()
 				_coins(float(e["gold"]), bool(e["boss"]))
-				if int(e["count"]) > 1:
-					_float_text("Overkill x%d" % int(e["count"]), creature.position + creature.size * Vector2(0.86, 0.42), Color("#ff8a5c"), 24)
+				if float(e["count"]) > 1.0:
+					_float_text("Overkill x%s" % game.format_number(e["count"]), creature.position + creature.size * Vector2(0.86, 0.42), Color("#ff8a5c"), 24)
 			"shiny_appeared":
 				news = "A shiny %s appeared!" % game.name_of(int(e["number"]))
 				hold = 3.0
@@ -1338,7 +1281,7 @@ func _handle_events() -> void:
 				_refresh_auto()
 				_refresh_strip()
 			"doubled":
-				_toast("%s now hits twice as hard!" % game.name_of(int(e["number"])))
+				_toast("%s now does twice the damage!" % game.name_of(int(e["number"])))
 	if news != "":
 		if new_skills.size() > 0:
 			news += "\nNew Skill%s: %s" % ["s" if new_skills.size() > 1 else "", _names(new_skills)]
@@ -1348,17 +1291,14 @@ func _handle_events() -> void:
 		_update_rows()
 
 
-func _update_hud(delta: float) -> void:
+func _update_hud() -> void:
 	gold_label.text = game.format_number(game.gold())
 	dps_label.text = "%s DPS" % game.format_number(game.dps())
 	best_label.text = "Best Zone %d" % game.highest_zone()
 	_refresh_skills()
 	var hp := game.monster_hp()
-	var mx := game.monster_max_hp()
-	# The number drops at once; the bar slides down to it quickly so each hit is easy to see.
-	var target := clampf(hp / mx, 0.0, 1.0) if mx > 0.0 else 0.0
-	hp_bar.value = lerpf(hp_bar.value, target, 1.0 - exp(-18.0 * delta))
-	hp_label.text = "%s HP" % game.format_number(ceilf(hp))
+	hp_bar.value = game.monster_hp_share()
+	hp_label.text = "%s HP" % game.format_number(hp)
 	var z := game.zone()
 	if game.monster_is_boss():
 		var left_s := game.boss_time_left()
@@ -1387,6 +1327,7 @@ func _refresh_monster() -> void:
 	var shiny := game.monster_is_shiny()
 	var pic := _creature_texture(dex, shiny)
 	creature.set_creature(main, second, types.size() > 1, game.monster_stage(), game.monster_family(), game.monster_is_boss(), pic)
+	creature.crown = game.crown(dex)
 	creature.shiny = shiny
 	_set_filter(pic)
 	# Website: fetch the next creature's picture while this one is on screen.
@@ -1545,34 +1486,17 @@ func _refresh_rows() -> void:
 		var eff := game.hero_effectiveness(i)
 		r["level"].text = "Lvl %d" % lvl
 		var does := "+%s/Lvl" % game.format_number(game.hero_next_level_gain(i) * eff) if lvl == 0 else \
-			"%s DPS" % game.format_number(game.hero_dps(i) * eff)
+			"%s DPS  ·  %d%% Critical" % [game.format_number(game.hero_dps(i) * eff), roundi(game.critical_chance(r["number"]) * 100.0)]
 		if r["number"] == 0:
-			does = "Whole Team +1%/Lvl" if lvl == 0 else "Whole Team +%s%%  ·  %s" % [game.format_number(roundf(game.trainer_boost())), does]
+			does = "Whole Team +1%/Lvl" if lvl == 0 else "Whole Team +%s%%  ·  %s DPS" % [game.format_number(roundf(game.trainer_boost())), game.format_number(game.hero_dps(i) * eff)]
 		r["detail"].text = does
 		var n := game.hero_levels_for(i, q)
 		var price := game.hero_price(i, q)
 		buy.text = "%s\n%s" % [("HIRE" if lvl == 0 else "LVL UP") + ("" if n == 1 else " x%d" % n), game.format_price(price)]
 		buy.disabled = price > gold
-		var ids := game.hero_moves(i)
-		r["moves"].visible = lvl >= 1 and ids.size() > 0
-		if not r["moves"].visible:
-			continue
-		var known := 0
-		var next_ids := PackedInt32Array()
-		for m in ids:
-			if game.knows_move(i, m):
-				known += 1
-			elif next_ids.size() < 2:
-				next_ids.append(m)
-		r["all"].text = "Moves\n%d/%d" % [known, ids.size()]
-		for k in 2:
-			var b: Button = r["next"][k]
-			b.visible = k < next_ids.size()
-			if b.visible:
-				var m := next_ids[k]
-				b.set_meta("move", m)
-				b.tooltip_text = "%s: %s" % [game.move_name(m), game.move_text(m)]
-				_paint_move(b, i, m, game.move_name(m))
+		r["upgrades"].visible = lvl >= 1
+		if lvl >= 1:
+			_refresh_upgrades(r)
 
 
 # ---------------------------------------------------------------- effects
@@ -1657,18 +1581,55 @@ func _load() -> void:
 		return
 	if not game.load_json(String(data["game"])):
 		return
-	_time_away(Time.get_unix_time_from_system() - float(data.get("saved_at", 0.0)))
+	var now := Time.get_unix_time_from_system()
+	_time_away(now - float(data.get("saved_at", now)))
 	if game.take_refunded():
 		_toast("Big update! Heroes now learn real moves, and there are gyms to beat. You keep your zone and your team, and your levels are back as gold to spend again.", 12.0)
 
 
+## The game went on while it was closed or asleep: play that time now, then say what happened.
 func _time_away(seconds: float) -> void:
 	var got := game.come_back(seconds)
-	var shiny := int(got["shiny"])
-	if shiny > 0:
-		_show_new_shiny(game.name_of(shiny))
-	elif seconds >= 60.0 and float(got["gold"]) > 0.0:
-		_toast("Welcome back! You earned %s gold while away." % game.format_number(got["gold"]))
+	var joined := PackedStringArray()
+	for i in game.hero_count():
+		if game.hero_number(i) in got["joined"]:
+			joined.append(game.name_of(game.hero_number(i)))
+	if joined.size() > 3:
+		joined = joined.slice(-2) + PackedStringArray(["%d More" % (joined.size() - 2)])
+	var shinies := PackedStringArray()
+	for n in got["shinies"]:
+		shinies.append(game.name_of(n))
+	if is_node_ready():  # when starting up, everything is drawn right after this anyway
+		_refresh_monster()
+		_refresh_strip()
+		_refresh_auto()
+		_evolved = true  # makes the list of heroes catch up
+		if shinies.size() > 0:
+			for row in rows:
+				_set_row_picture(row)
+			if page == "shiny":
+				_rebuild_shiny()
+	if seconds < 60.0 and shinies.is_empty():
+		return
+	var news := "Welcome back! Your team kept going for %s." % _long_time(seconds)
+	if float(got["gold"]) > 0.0:
+		news += "\nGold: +%s" % game.format_number(got["gold"])
+	if int(got["zones"]) > 0:
+		news += "\nNew Zones: %d" % int(got["zones"])
+	if joined.size() > 0:
+		news += "\nJoined: %s" % _names(joined)
+	if shinies.size() > 0:
+		news += "\nNow Shiny: %s" % _names(shinies)
+	_toast(news, 8.0)
+
+
+func _long_time(seconds: float) -> String:
+	var minutes := int(seconds / 60.0)
+	if minutes < 1:
+		return "a moment"
+	if minutes < 120:
+		return "%d minute%s" % [minutes, "" if minutes == 1 else "s"]
+	return "%d hours" % (minutes / 60) if minutes < 48 * 60 else "%d days" % (minutes / 1440)
 
 
 func _notification(what: int) -> void:

@@ -28,13 +28,20 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Shiny Pokémon, with the owner's 1,025 shiny sprites, a Shiny tab and hunting; only Big final evolutions can be shiny (2026-12-26)
 - [x] Overkill: leftover damage goes on to the next ones (2026-12-26)
 - [x] Moves for Metapod and the 23 others that had none (2026-12-26)
+- [x] Overkill without a limit; the highest zone always pays best (2026-12-26)
+- [x] The game goes on while it is closed (2026-12-26)
+- [x] Critical hits from base Speed (2026-12-26)
+- [x] Smooth damage, no damage numbers (2026-12-26)
+- [x] Upgrades as pictures, names on mouse-over (2026-12-26)
+- [x] Evolutions know all moves of their earlier forms (2026-12-26)
+- [x] Crowns on every Big Pokémon's head (2026-12-26)
 
 ## Later (owner asked to be reminded)
 - [ ] Ascension: souls, +10% damage per soul, and a reset (idea: New Game+)
 - [ ] Ancients, including Affinity (idea: held items)
-- [ ] Critical hits (idea: chance from base Speed)
 - [ ] Treasure chests (idea: roaming legendaries)
 - [ ] Gilds (shinies may replace them)
+- [ ] Idea: an Auto Level switch, so the team also spends its gold while closed
 - [ ] Same-type bonus for moves (Claude asked, no answer yet)
 - [ ] Mystery gifts
 

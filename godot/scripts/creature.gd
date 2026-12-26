@@ -9,6 +9,8 @@ var has_second := false
 var stage := 0
 var family := 1
 var big := false
+## Where the top of the head is in the picture: across, down and the crown's half width, in percent.
+var crown := Vector3(50, 0, 13)
 var shiny := false:
 	set(v):
 		if v and not shiny:
@@ -142,7 +144,8 @@ func _draw_creature() -> void:
 		var w := tex_size * fit
 		draw_texture_rect(picture, Rect2(Vector2(-w.x * 0.5, -w.y), w), false)
 		if big:
-			_draw_crown(Vector2(0, -w.y - r * 0.12), r * 0.3)
+			var half := maxf(w.x, w.y) * crown.z / 100.0
+			_draw_crown(Vector2(w.x * (crown.x / 100.0 - 0.5), w.y * (crown.y / 100.0 - 1.0) - half * 0.45), half)
 		return
 
 	var centre := Vector2(0, -r)
