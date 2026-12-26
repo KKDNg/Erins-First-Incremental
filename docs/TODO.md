@@ -81,6 +81,5 @@ Last updated: 2026-12-27. Claude shows this list at the end of each finished tas
 
 ## Known issues to fix at some point
 - [ ] Test on a real phone
-- [ ] In the test browser the very first mouse click after loading the page does nothing; the second works. Giving the canvas the focus at the start did not help (2026-12-27)
 - [ ] Move off godot-rust 0.5.0 once a newer version builds for the web
 - [ ] The game data spreadsheet still describes the old rules (types as monsters)
