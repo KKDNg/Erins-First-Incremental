@@ -63,6 +63,7 @@ var auto_button: Button
 var leave_button: Button
 var best_button: Button
 var trainer_picture: TextureRect
+var trainer_aside: TextureRect  # the same trainer, smaller, watching the battle
 var strip: HBoxContainer
 var fx_layer: Control
 var toast_panel: PanelContainer
@@ -682,6 +683,13 @@ func _build_card(parent: Control, r: int, w: int) -> void:
 		var l := _label(line[0], line[1], line[2])
 		l.clip_text = true
 		about.add_child(l)
+	var face := _trainer_texture(r, w)
+	if face:
+		badge.custom_minimum_size = Vector2(46, 46)
+		var who := _picture(32)
+		who.custom_minimum_size.y = 56
+		who.texture = face
+		h.add_child(who)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 1)
 	v.add_child(foot)
@@ -1050,6 +1058,14 @@ func _build_stage() -> void:
 	trainer_picture.anchor_bottom = 0.74
 	trainer_picture.visible = false
 	stage.add_child(trainer_picture)
+	trainer_aside = _picture(0)
+	trainer_aside.anchor_left = 0.01
+	trainer_aside.anchor_right = 0.24
+	trainer_aside.anchor_top = 0.34
+	trainer_aside.anchor_bottom = 0.72
+	trainer_aside.visible = false
+	stage.add_child(trainer_aside)
+	stage.move_child(trainer_aside, creature.get_index())
 
 	fx_layer = Control.new()
 	fx_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1308,9 +1324,11 @@ func _update_hud() -> void:
 		if game.monster_is_shiny():
 			progress_label.text = "No Time Limit"
 		trainer_picture.visible = game.in_battle() and trainer_picture.texture != null and game.battle_intro() > 0.0
+		trainer_aside.visible = game.in_battle() and trainer_aside.texture != null and not trainer_picture.visible
 		creature.visible = not trainer_picture.visible
 	else:
 		trainer_picture.visible = false
+		trainer_aside.visible = false
 		creature.visible = true
 		timer_bar.visible = false
 		if z == game.highest_zone():
@@ -1438,13 +1456,19 @@ func _refresh_strip() -> void:
 	_refresh_auto()
 
 
+## The owner's picture of a gym leader, Elite Four member or Champion (images/trainers), or null.
+func _trainer_texture(r: int, w: int) -> Texture2D:
+	var file := "res://trainers/%s.png" % Badge.file_key(game.trainer_name(r, w))
+	return load(file) if ResourceLoader.exists(file) else null
+
+
 ## During a trainer battle: their whole team, with the beaten ones faded and the current one in gold.
 func _team_strip() -> void:
 	var r := game.battle_region()
 	var w := game.battle_who()
 	var now := game.battle_beaten()
-	var file := "res://trainers/%s.png" % Badge.file_key(game.trainer_name(r, w))
-	trainer_picture.texture = load(file) if ResourceLoader.exists(file) else null
+	trainer_picture.texture = _trainer_texture(r, w)
+	trainer_aside.texture = trainer_picture.texture
 	var team := game.trainer_team(r, w)
 	for k in team.size():
 		var slot := PanelContainer.new()

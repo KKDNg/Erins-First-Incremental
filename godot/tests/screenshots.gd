@@ -188,6 +188,9 @@ func _run() -> void:
 	_check("battle: %s, %s, %s" % [main.place_label.text, main.name_label.text, main.progress_label.text],
 		main.place_label.text == "Pewter City Gym" and main.name_label.text == "Brock's Geodude" and main.leave_button.visible and not main.auto_button.visible)
 	await _shot("05_battle")
+	await _until("the battle starts", func() -> bool: return g.battle_intro() <= 0.0)
+	await _frames(6)
+	await _shot("05b_battle_on")
 	await _until("the Boulder Badge", func() -> bool: return g.has_badge(0, 0), 70.0)
 	await _frames(5)
 	print("message: ", main.toast_label.text.replace("\n", " / "))

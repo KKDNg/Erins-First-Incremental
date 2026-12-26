@@ -6,7 +6,7 @@ All the pictures the game uses. This is the only place to add or change them.
 - `shiny/`: the 1,025 shiny pictures, named by Pokédex number like `creatures/`. To replace one, add yours with the same number.
 - `types/`: the type icons, named by type (`fire.png`). To replace one, save over it. Kanto uses 15 types; `dark` and `steel` appear with Johto, `fairy` with Kalos and `stellar` with Paldea.
 - `badges/`: optional. Add `Boulder Badge.png` (or just `boulder.png`) to replace the drawn badge. The same goes for ribbons (`Lorelei's Ribbon.png`) and trophies (`Kanto Trophy.png`).
-- `trainers/`: optional. Add `Brock.png`, `Lorelei.png`, `Blue.png` and so on, and they appear when their battle is about to start.
+- `trainers/`: optional. Add `Brock.png`, `Lorelei.png`, `Blue.png` and so on, and they appear on their gym card and in their battle. All names are in `NAMES.md`.
 - `skills/`: empty. The skill buttons use the type icons, so nothing is needed here for now.
 - `other/`: add `trainer.png` here to give the Trainer (the first hero) a picture. Anything else (backgrounds, coins, buttons, the app icon) can go here too: name it after what it is for and tell Claude.
 
