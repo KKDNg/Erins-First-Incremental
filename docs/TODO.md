@@ -49,23 +49,25 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Roaming legendaries (2026-12-26)
 - [x] Same-type bonus for moves (2026-12-26)
 - [x] Shinies can be hunted again after ascending, with a ball that counts them (2026-12-26)
+- [x] Mystery gifts, and Who's That Pokémon (2026-12-26)
+- [x] Weather, real abilities, Mega Evolution, Pokérus (2026-12-26)
+- [x] Poké Jobs (the expeditions) and Eggs (2026-12-26)
+- [x] Choose a partner; a key item from every Champion (2026-12-26)
+- [x] Pokédex, Battle Tower, medals, Hall of Fame, Trainer Card (2026-12-26)
+- [x] Get Ready before battles, Best party, Learn All (2026-12-26)
+- [x] Save codes, sound, options, statistics (2026-12-26)
+- [x] Balance pass to a year with all of it; the longest wait for one Pokémon is now about a week, at the very end (2026-12-26)
 - [x] Gilds: settled, shinies replace them (owner, 2026-12-26)
 - [x] Crowns on every Big Pokémon's head (2026-12-26)
 
 ## Later (owner asked to be reminded)
-- [ ] Mystery gifts
-- [ ] More mechanics to make the game more complex and interactive (ideas: expeditions, weather)
-
-## At the end, when all features are in
-- [ ] One balance pass to a year of perfect play, with walls and power spikes (owner: not after every change). Now about a year, retuned because the same-type bonus broke the pace
+- [ ] Tell Claude which of the new mechanics are fun and which are too much
+- [ ] More ideas if wanted: natures, berries, a rival, music
 
 ## Pictures to add (owner)
 - [ ] Optional: images/items/Master Ball.png for the shiny counter, ribbons, trophies and Alola's Z-Crystals in images/badges, images/other/trainer.png, and held items in images/items
 
 ## Known issues to fix at some point
-- [ ] Some type matchups make a single late creature take days while others take minutes
-- [ ] Save code export, so progress can move between browsers and devices
-- [ ] Sound
 - [ ] Test on a real phone
 - [ ] Move off godot-rust 0.5.0 once a newer version builds for the web
 - [ ] The game data spreadsheet still describes the old rules (types as monsters)

@@ -97,6 +97,44 @@ func _new_mechanics() -> void:
 	await _frames(5)
 	_check("collected: " + main.toast_label.text, "brought back" in main.toast_label.text and int(g.job(0)["state"]) == 0 and g.gold() >= before)
 	main.toast_panel.visible = false
+	# An Egg from the Day Care
+	_edit(func(d: Dictionary) -> void:
+		d["jobs"][0] = {"wants": 1, "length": 2, "points": false, "egg": true, "name": 3, "team": [], "worth": 0.0, "left": 0.0})
+	await _frames(20)
+	await _shot("23d_egg_job")
+	_edit(func(d: Dictionary) -> void:
+		d["jobs"][0]["team"] = [2]
+		d["jobs"][0]["worth"] = 1.0)
+	await _frames(20)
+	await _click(main.jobs_page.cards[0]["button"])
+	await _frames(5)
+	_check("an Egg: " + main.toast_label.text, "hatched" in main.toast_label.text and g.statistics()["shinies"] == 0)
+	main.toast_panel.visible = false
+	# Who's That Pokémon
+	_edit(func(d: Dictionary) -> void: d["quiz_wait"] = 0.0)
+	await _frames(5)
+	_check("a shadow waits", main.quiz_button.visible)
+	await _click(main.quiz_button)
+	await _frames(20)
+	await _shot("32_quiz")
+	var ask: PackedInt32Array = g.quiz()
+	var gold_was: float = g.gold()
+	await _click(main.popup.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == String(g.name_of(ask[4])))[0])
+	await _frames(40)
+	_check("named it", g.gold() > gold_was and g.quiz_streak() == 1 and g.quiz().is_empty())
+	await _shot("32b_quiz_right")
+	main._close_popup()
+	await _frames(5)
+	_check("the button is gone", not main.quiz_button.visible)
+	# A Big one that got tired
+	_edit(func(d: Dictionary) -> void:
+		d["zone"] = d["highest"]
+		d["kills"] = 0
+		d["stuck"] = 3600.0 * 25.5
+		d["monster"] = null)
+	await _frames(10)
+	print("stuck: ", main.progress_label.text, " in zone ", g.zone(), " of ", g.highest_zone())
+	await _shot("33_tired")
 	# Pokédex
 	await _click(main.tab_dex)
 	await _frames(40)
@@ -182,6 +220,12 @@ func _new_mechanics() -> void:
 	await _shot("25_tower")
 	await _click(main.tower_parts["button"])
 	await _frames(20)
+	await _shot("25c_get_ready")
+	await _click(_button("Best"))
+	await _frames(10)
+	await _shot("25d_ready_best")
+	await _click(_button("Battle!"))
+	await _frames(20)
 	_check("a floor begins: " + main.toast_label.text, g.in_tower() and main.place_label.text == "Battle Tower, Floor 1")
 	for k in 5:
 		g.tick(1.0)
@@ -218,6 +262,11 @@ func _new_mechanics() -> void:
 		d["trainer_boosts"] = 0
 		d["jobs"] = [])
 	main.hints_seen = main.HINTS.keys()
+
+
+## A button in the window that is open, by its text.
+func _button(text: String) -> Button:
+	return main.popup.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == text)[0]
 
 
 func _click(on: Control) -> void:
@@ -389,6 +438,8 @@ func _run() -> void:
 	_check("the tab counts it: " + main.tab_gyms.text, main.tab_gyms.text == "Gyms (1)")
 	await _shot("04_gyms")
 	main._on_challenge(0, 0)
+	await _frames(5)
+	main.ready_page._go()
 	await _frames(30)
 	_check("battle: %s, %s, %s" % [main.place_label.text, main.name_label.text, main.progress_label.text],
 		main.place_label.text == "Pewter City Gym" and main.name_label.text == "Brock's Geodude" and main.leave_button.visible and not main.auto_button.visible)
@@ -416,6 +467,9 @@ func _run() -> void:
 	main.gym_list.get_parent().scroll_vertical = 700
 	await _shot("07_league")
 	main._on_challenge(0, 8)
+	await _frames(5)
+	await _shot("07b_league_ready")
+	main.ready_page._go()
 	await _until("Lorelei is beaten and Bruno is next", func() -> bool: return g.battle_who() == 9, 40.0)
 	await _frames(10)
 	await _shot("08_elite_four")
@@ -473,6 +527,9 @@ func _run() -> void:
 	_check("the legendary's button shows", main.roamer_button.visible and "Nearby" in main.roamer_label.text)
 	await _shot("17_roamer_near")
 	await _click(main.roamer_button)
+	await _frames(10)
+	await _shot("17f_ready")
+	await _click(_button("Battle!"))
 	await _frames(20)
 	_check("the fight starts: " + main.toast_label.text, g.is_roaming() and not main.roamer_button.visible and main.name_label.text == "Mewtwo")
 	await _shot("17b_roamer_intro")
@@ -490,6 +547,9 @@ func _run() -> void:
 	_check("it is back: " + main.roamer_label.text.replace("\n", " "), "HP Left" in main.roamer_label.text)
 	await _shot("17d_roamer_back")
 	await _click(main.roamer_button)
+	await _frames(10)
+	await _shot("17f_ready")
+	await _click(_button("Battle!"))
 	var had_points: float = g.points_waiting()
 	for k in 6:
 		g.tick(1.0)

@@ -49,6 +49,8 @@ func _card(parent: Control, k: int) -> Dictionary:
 	about.add_child(wants)
 	var pay: Label = m._label("", 17, GREEN)
 	about.add_child(pay)
+	for l in [title, wants, pay]:
+		l.clip_text = true  # long text must not push the panel wider
 	var button := Button.new()
 	button.custom_minimum_size = Vector2(120, 56)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -86,14 +88,19 @@ func refresh() -> void:
 			var icon: Control = m._type_icon(ty, 46)
 			icon.size = Vector2(46, 46)
 			c["icon"].add_child(icon)
-		c["title"].text = TITLES[ty][int(j["name"]) % 2]
+		c["title"].text = "Day Care" if j["egg"] else TITLES[ty][int(j["name"]) % 2]
 		c["wants"].text = "Wants %s  ·  %d Hour%s" % [game.type_name(ty), j["hours"], "" if int(j["hours"]) == 1 else "s"]
 		var what := "Battle Point%s" if j["points"] else "Gold"
 		var pay: float = maxf(1.0, roundf(j["pay"]) if j["points"] else float(j["pay"]))
 		if j["points"]:
 			what = what % ("" if pay == 1.0 else "s")
 		var team: PackedInt32Array = j["team"]
-		c["pay"].text = "Brings %s%s %s" % ["About " if j["points"] and state == 0 else "", game.format_number(pay), what] if team.size() > 0 else "Pays In %s" % ("Battle Points" if j["points"] else "Gold")
+		if j["egg"]:
+			c["pay"].text = "Brings An Egg From A %s Family" % game.type_name(ty)
+		elif team.is_empty():
+			c["pay"].text = "Pays In %s" % ("Battle Points" if j["points"] else "Gold")
+		else:
+			c["pay"].text = "Brings %s%s %s" % ["About " if j["points"] and state == 0 else "", game.format_number(pay), what]
 		if c["team"] != team:
 			c["team"] = team
 			for old in c["who"].get_children():
@@ -137,9 +144,14 @@ func _on_button(k: int) -> void:
 	elif int(j["state"]) == 2:
 		var got := game.finish_job(k)
 		m.sounds.play("points")
-		if got.y > 0.0:
-			m._toast("They brought back %s Battle Point%s!" % [game.format_number(got.y), "" if got.y == 1.0 else "s"], 4.0)
+		if got.is_empty():
+			return
+		if int(got["hatched"]) > 0:
+			m.sounds.play("join")
+			m._toast("The Egg hatched: %s! Its whole family does +%d%% damage for good." % [game.name_of(got["hatched"]), game.egg_percent()], 5.0)
+		elif float(got["points"]) > 0.0:
+			m._toast("They brought back %s Battle Point%s!" % [game.format_number(got["points"]), "" if float(got["points"]) == 1.0 else "s"], 4.0)
 		else:
-			m._toast("They brought back %s gold!" % game.format_number(j["pay"]), 4.0)
+			m._toast("They brought back %s gold!" % game.format_number(got["gold"]), 4.0)
 	refresh()
 	m._count_jobs()

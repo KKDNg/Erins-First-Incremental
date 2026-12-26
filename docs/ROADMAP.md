@@ -1,6 +1,6 @@
 # Roadmap
 
-Last updated: 2026-12-26. Status: **The whole journey is in: nine regions, gyms, leagues and moves. Next: one of the features below.**
+Last updated: 2026-12-26. Status: **The whole journey is in: nine regions, gyms, leagues and moves. So are weather, abilities, Mega Evolution and the rest of the evening of 2026-12-26. Next: playing it, and changing what is not fun.**
 
 The rule for every step: if it makes the game harder to explain, leave it out.
 
@@ -46,37 +46,38 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] Roaming legendaries: one comes near every hour or two, and stays hurt if it gets away
 - [x] Attacks of a monster's own type have x1.5 power
 - [x] Pictures of every trainer
+- [x] A partner for every journey, and a key item from every Champion
+- [x] Weather, real abilities, Mega Evolution, Pokérus
+- [x] Mystery gifts and Who's That Pokémon
+- [x] Poké Jobs (the expeditions) and Eggs
+- [x] A Pokédex, and the Battle Tower
+- [x] Medals, a Hall of Fame and a Trainer Card to share
+- [x] Get Ready before battles, Best party, Learn All
+- [x] Sound, options, save codes to move between devices, statistics
+- [x] Big ones that stand in the way get tired, and a new balance over the year
+- [x] The website can go on a phone's home screen; every version is played in a real browser before it is published
 - [x] Trainer upgrades every 1,000 levels
 - [x] A pace that starts quick and slows down over the year
 - [x] Room for trainer pictures on gym cards and in battles
 - [x] Crowns on the heads of all 1,025 Big creatures
 - [x] Scientific notation, Capitalised Phrases, newest monster at the bottom, no zone number in names
 
-## Next (owner: "the things you are reminding me of, unless you come up with cooler ideas")
+## Next
 
-Ideas from Claude, none decided:
-
-- [ ] **Weather** that changes every few minutes and boosts some types
-- [ ] **Expeditions**: send monsters away for hours to bring back gold or Battle Points
-
-## Still to come from the web version
-
-- [ ] Mystery gifts
-- [ ] Options screen: sound, delete save
+- [ ] Hear from the owner which of the new things are fun, and which are too much
+- [ ] Ideas, none decided: natures, berries, a rival who turns up now and then, music
 
 ## Then: feel like a phone game
 
-- [ ] Sounds and haptics on kill and level up
-- [ ] App icon and splash screen
+- [ ] Haptics
+- [ ] Splash screen (the app icon is there)
 - [ ] Handle notches and very tall or short screens (test on real phones)
 - [ ] Release signing for Android; iPhone via Xcode
 
 ## Later ideas
 
 - [ ] Port the game data spreadsheet so creatures and rules can be edited without code
-- [ ] Achievements and a stats screen
 - [ ] Try it: keep 1 of 3 random perks after each restart
-- [ ] A share picture of your progress
 - [ ] A daily challenge that is the same for everyone
 
 ## Left out on purpose

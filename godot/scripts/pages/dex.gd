@@ -136,6 +136,8 @@ func show_entry(n: int) -> void:
 		more.append("Can Mega Evolve")
 	if game.times_shiny(n) > 0:
 		more.append("Found Shiny x%d" % game.times_shiny(n))
+	if game.eggs_of(n) > 0:
+		more.append("Hatched x%d: +%d%%" % [game.eggs_of(n), game.eggs_of(n) * game.egg_percent()])
 	if more.size() > 0:
 		v.add_child(m._label("  ·  ".join(more), 18, Color("#b8860b"), HORIZONTAL_ALIGNMENT_CENTER))
 	m._popup_button(v, "Close", Color("#6b4a2b"), m._close_popup)

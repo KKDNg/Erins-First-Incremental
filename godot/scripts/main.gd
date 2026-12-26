@@ -26,7 +26,7 @@ const GREEN := Color("#4caf50")
 
 ## Place names for the scenery, by the creature's main type.
 ## Names of the Trainer's upgrades, one every 1,000 levels.
-const TRAINER_BOOSTS := ["Running Shoes", "Town Map", "Old Rod", "Bicycle", "Good Rod", "Exp. Share", "Super Rod", "Itemfinder", "Poke Radar", "Mega Ring", "Z-Ring", "Dynamax Band", "Tera Orb"]
+const TRAINER_BOOSTS := ["Running Shoes", "Town Map", "Old Rod", "Bicycle", "Good Rod", "Exp. Share", "Super Rod", "Itemfinder", "Vs. Seeker", "Poké Flute", "Silph Scope", "Coin Case", "S.S. Ticket"]
 const ITEM_COLOURS := [Color("#b0427a"), Color("#c98a12"), Color("#7d8894"), Color("#4d9e57"), Color("#c2502e"), Color("#5a8f2e"), Color("#3f79c9"), Color("#8c3b2e"), Color("#5fa35a"), Color("#b58a2a"), Color("#8b8f98"), Color("#a8324a"), Color("#4f6fb0")]
 const Upgrades := preload("res://scripts/upgrades.gd")
 const PLACES := ["Meadow Road", "Cinder Flats", "Brine Shore", "Thunder Ridge", "Greenmeadow", "Frost Hollow",
@@ -40,6 +40,8 @@ const DexPage := preload("res://scripts/pages/dex.gd")
 const Options := preload("res://scripts/pages/options.gd")
 const PartnerPage := preload("res://scripts/pages/partner.gd")
 const CardPage := preload("res://scripts/pages/card.gd")
+const QuizPage := preload("res://scripts/pages/quiz.gd")
+const ReadyPage := preload("res://scripts/pages/ready.gd")
 const TOWER := 9  # the Battle Tower, as a region
 const GYMS := 8
 const LEAGUE := 13  # trainers in a region: 8 gyms, 4 Elite Four, 1 Champion
@@ -89,6 +91,9 @@ var sounds: Node
 var options: RefCounted
 var partner_page: RefCounted
 var card_page: RefCounted
+var quiz_page: RefCounted
+var ready_page: RefCounted
+var quiz_button: Button
 var trainer_name := "Erin"
 var popup: Control  # a window over the whole game, if one is open
 var x_label: Label  # X Attack
@@ -161,6 +166,8 @@ func _ready() -> void:
 	options = Options.new(self)
 	partner_page = PartnerPage.new(self)
 	card_page = CardPage.new(self)
+	quiz_page = QuizPage.new(self)
+	ready_page = ReadyPage.new(self)
 	_build()
 	Pics.setup(self, _on_picture_ready)
 	_load()
@@ -891,9 +898,7 @@ func _build_tower() -> Control:
 	b.custom_minimum_size = Vector2(90, 44)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_style_button(b, Color("#d9532c"), GOLD)
-	b.pressed.connect(func() -> void:
-		if game.fight_tower():
-			_handle_events())
+	b.pressed.connect(func() -> void: ready_page.open(TOWER, 0))
 	h.add_child(b)
 	tower_parts = {"title": title, "pay": pay, "team": team, "button": b, "floor": -1}
 	return card
@@ -1608,6 +1613,26 @@ func _build_stage() -> void:
 	gift_button.add_child(gift_label)
 	stage.add_child(gift_button)
 
+	# Who's That Pokémon?
+	quiz_button = Button.new()
+	quiz_button.offset_left = 12
+	quiz_button.offset_right = 92
+	quiz_button.offset_top = 286
+	quiz_button.offset_bottom = 376
+	quiz_button.visible = false
+	quiz_button.tooltip_text = "Who's That Pokémon?"
+	_style_button(quiz_button, Color("#2f62c4"), GOLD)
+	quiz_button.pressed.connect(func() -> void: quiz_page.open())
+	var mark := _label("?", 46, Color("#ffd447"), HORIZONTAL_ALIGNMENT_CENTER, 8)
+	mark.position = Vector2(0, -2)
+	mark.size = Vector2(80, 60)
+	quiz_button.add_child(mark)
+	var whos := _label("Who's That?", 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 4)
+	whos.position = Vector2(0, 62)
+	whos.size = Vector2(80, 24)
+	quiz_button.add_child(whos)
+	stage.add_child(quiz_button)
+
 	# A roaming legendary that is near. Press it to fight.
 	roamer_button = Button.new()
 	roamer_button.anchor_left = 1.0
@@ -1860,8 +1885,8 @@ func _refresh_party() -> void:
 
 
 func _on_challenge(r: int, w: int) -> void:
-	if game.challenge(r, w):
-		_handle_events()
+	if game.can_challenge(r, w):
+		ready_page.open(r, w)
 
 
 func _on_gift() -> void:
@@ -1874,6 +1899,7 @@ func _on_gift() -> void:
 func _refresh_gifts() -> void:
 	var n := game.gifts()
 	gift_button.visible = n > 0
+	quiz_button.visible = not game.in_battle() and game.quiz().size() > 0
 	if n > 0:
 		gift_label.text = "Gift" if n == 1 else "%d Gifts" % n
 		gift_button.get_child(0).position.y = 6.0 - 4.0 * absf(sin(Time.get_ticks_msec() / 300.0))
@@ -1916,8 +1942,7 @@ func _refresh_weather() -> void:
 
 
 func _on_roamer() -> void:
-	if game.fight_roamer():
-		_handle_events()
+	ready_page.open(ReadyPage.ROAMER, 0)
 
 
 ## The button for the legendary that is near. It glows softly, and says how hurt it is after a first fight.
@@ -2028,6 +2053,8 @@ func _count_jobs() -> void:
 const HINTS := {
 	"gift": "A Mystery Gift! Press the parcel to open it. Up to three wait for you, also while you are away.",
 	"weather": "The weather is changing! It makes some types stronger for a while. The bar under the place name shows which.",
+	"quiz": "Who's That Pokémon? Press the question mark and name the shadow. Right answers pay gold.",
+	"tired": "Stuck? A Big one loses 1% of its HP for every hour it stands in your way. Try again later!",
 	"jobs": "Poké Jobs are open! Under Jobs you can send monsters away to earn gold and Battle Points.",
 	"roamer": "A roaming legendary is near! It waits for you. Pick a good party first, then press its button.",
 	"party": "You have a team now! Put six monsters in your party for x3 damage: press + Party on their rows, or Best.",
@@ -2042,7 +2069,7 @@ func _look_for_hints() -> void:
 	if toast_panel.visible or popup or game.in_battle():
 		return
 	var now := {"party": game.hero_count() > 4, "gift": game.gifts() > 0, "weather": game.weather() >= 0, "jobs": game.has_jobs(), "ascend": game.points_waiting() >= 1.0,
-		"roamer": game.roamer_near() > 0, "mega": game.has_key_stone(), "tower": game.has_tower()}
+		"roamer": game.roamer_near() > 0, "mega": game.has_key_stone(), "tower": game.has_tower(), "quiz": quiz_button.visible, "tired": game.tired_percent() >= 1}
 	for k in now:
 		if now[k] and k not in hints_seen:
 			hints_seen.append(k)
@@ -2221,6 +2248,8 @@ func _update_hud() -> void:
 		progress_label.text = "Starts In %d" % ceili(game.battle_intro()) if game.battle_intro() > 0.0 else "%d Seconds Left" % ceili(left_s)
 		if game.monster_is_shiny():
 			progress_label.text = "No Time Limit"
+		elif z == game.highest_zone() and not game.in_battle() and game.tired_percent() > 0:
+			progress_label.text += "  ·  Tired: -%d%% HP" % game.tired_percent()
 		trainer_picture.visible = game.in_battle() and trainer_picture.texture != null and game.battle_intro() > 0.0
 		trainer_aside.visible = game.in_battle() and trainer_aside.texture != null and not trainer_picture.visible
 		creature.visible = not trainer_picture.visible

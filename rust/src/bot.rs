@@ -471,7 +471,7 @@ impl Watch {
                     && back.battle == g.battle
                     && (back.roamer, back.roaming, back.found == g.found) == (g.roamer, g.roaming, true)
                     && (&back.megas, &back.jobs, back.gifts, back.weather, back.tower) == (&g.megas, &g.jobs, g.gifts, g.weather, g.tower)
-                    && (back.partner, &back.medals, &back.hall) == (g.partner, &g.medals, &g.hall)
+                    && (back.partner, &back.medals, &back.hall, &back.eggs) == (g.partner, &g.medals, &g.hall, &g.eggs)
                     && back.best_ever == g.best_ever.max(g.highest)
                     && (back.roam_wait - g.roam_wait).abs() < 1e-6
                     && (&back.shinies, back.random, back.next) == (&g.shinies, g.random, g.next)
@@ -777,8 +777,11 @@ impl Run {
                 self.diary.gift_points += n;
             }
         }
+        if let Some((right, _)) = self.game.quiz(d) {
+            self.game.answer_quiz(d, right);
+        }
         for k in 0..self.game.jobs.len() {
-            if let Some((_, points)) = self.game.finish_job(d, k) {
+            if let Some((_, points, _)) = self.game.finish_job(d, k) {
                 self.diary.jobs += 1;
                 self.diary.job_points += points;
             }
