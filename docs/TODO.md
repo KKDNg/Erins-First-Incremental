@@ -41,15 +41,15 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [ ] Ancients, including Affinity (idea: held items)
 - [ ] Treasure chests (idea: roaming legendaries)
 - [ ] Gilds (shinies may replace them)
-- [ ] Idea: an Auto Level switch, so the team also spends its gold while closed
 - [ ] Same-type bonus for moves (Claude asked, no answer yet)
 - [ ] Mystery gifts
 
 ## At the end, when all features are in
 - [ ] One balance pass to a year of perfect play (owner: not after every change)
 
-## Pictures the owner can add, if wanted
-- [ ] images/other/trainer.png, images/badges (Boulder Badge.png ...), images/trainers (Brock.png ...)
+## Pictures to add (owner)
+- [ ] Gym leaders, Elite Four and Champions in images/trainers (owner wants these; the game is ready, names in images/NAMES.md)
+- [ ] Badges in images/badges (the game draws its own until then), and images/other/trainer.png
 
 ## Known issues to fix at some point
 - [ ] Some type matchups make a single late creature take days while others take minutes

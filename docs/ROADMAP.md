@@ -73,4 +73,4 @@ Ideas from Claude, none decided:
 
 ## Left out on purpose
 
-Anything the owner has not asked for. Clans, mercenaries, relics and the second prestige layer from Clicker Heroes are not in.
+Anything the owner has not asked for. Auto levelling (the owner said no, 2026-12-26). Clans, mercenaries, relics and the second prestige layer from Clicker Heroes are not in.
