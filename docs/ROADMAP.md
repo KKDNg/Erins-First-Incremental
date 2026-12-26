@@ -53,7 +53,7 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] A Pokédex, and the Battle Tower
 - [x] Medals, a Hall of Fame and a Trainer Card to share
 - [x] Get Ready before battles, Best party, Learn All
-- [x] Sound, options, save codes to move between devices, statistics
+- [x] Sound, options, statistics (save codes were in for a day; the owner did not want them)
 - [x] Big ones that stand in the way get tired, and a new balance over the year
 - [x] The website can go on a phone's home screen; every version is played in a real browser before it is published
 - [x] Trainer upgrades every 1,000 levels
@@ -63,6 +63,8 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] A Pokédex page for everyone, with an own text
 - [x] How It Works and Key Items windows
 - [x] Messages close with a press
+- [x] Natures and berries
+- [x] A Key Items tab
 - [x] A pace that starts quick and slows down over the year
 - [x] Room for trainer pictures on gym cards and in battles
 - [x] Crowns on the heads of all 1,025 Big creatures
@@ -71,7 +73,9 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 ## Next
 
 - [ ] Hear from the owner which of the new things are fun, and which are too much
-- [ ] Ideas, none decided: natures, berries, a rival who turns up now and then, music
+- [ ] Proposed to the owner, waiting for a decision (2026-12-27): a rival in every region who comes three times, always with the partner that beats yours; Poké, Great, Ultra and Master Balls to catch roaming legendaries for good (10%, 15%, 20%, always)
+- [ ] The owner likes all new mechanics but wants to change how they work: ask what. Idea: gifts, jobs and Who's That Pokémon also give berries and balls
+- [ ] Idea, not decided: music
 
 ## Then: feel like a phone game
 

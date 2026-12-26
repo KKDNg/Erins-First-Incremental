@@ -9,7 +9,7 @@ images/shiny      -> godot/shiny/0001.webp ...  the same, for shiny creatures
 images/types      -> godot/types/fire.png ...   file name = type name
 images/badges     -> godot/badges/boulder.png   optional: "Boulder Badge.png" and "boulder.png" both work
 images/trainers   -> godot/trainers/brock.png   optional: gym leaders, Elite Four members and Champions by name
-images/items      -> godot/items/lifeorb.png    optional: held items by name
+images/items      -> godot/items/lifeorb.png    optional: held items, key items and berries by name
 images/other      -> godot/other/trainer.png    only trainer.png is used so far
 
 If two files are for the same creature or type, a newly added PNG/JPG beats an existing WebP,
@@ -62,7 +62,7 @@ def type_name(f: Path):
 
 def plain_name(f: Path):
     """Same as Badge.file_key in godot/scripts/badge.gd: 'Lt. Surge' -> 'ltsurge', 'Boulder Badge' -> 'boulder'."""
-    return re.sub(r"[^a-z0-9]", "", f.stem.lower().replace("badge", "")) or None
+    return re.sub(r"[^a-z0-9]", "", f.stem.lower().replace("é", "e").replace("e\u0301", "e").replace("badge", "")) or None
 
 
 def shrink(im: Image.Image, px: int) -> Image.Image:

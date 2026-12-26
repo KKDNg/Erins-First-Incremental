@@ -474,7 +474,7 @@ impl Data {
     }
 
     /// The same out of CRITICAL_ODDS: its base Speed, twice that with the right ability.
-    fn critical_points(&self, number: u32) -> u32 {
+    pub fn critical_points(&self, number: u32) -> u32 {
         let twice = self.ability(number).is_some_and(|a| a.kind == AbilityKind::Crit);
         self.creature(number).map_or(0, |c| (c.speed * if twice { 2 } else { 1 }).min(CRITICAL_ODDS))
     }
@@ -671,6 +671,10 @@ fn one() -> f64 {
     1.0
 }
 
+fn no_nature() -> u8 {
+    NO_NATURE
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Hero {
     /// Pokédex number, or TRAINER.
@@ -699,6 +703,9 @@ pub struct Hero {
     /// Has had Pokérus.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub virus: bool,
+    /// Position in NATURES. The Trainer has none.
+    #[serde(default = "no_nature")]
+    pub nature: u8,
     #[serde(skip)]
     pub ability: Option<AbilityKind>,
     // Worked out from the above by `refresh`, so damage is quick to add up.
@@ -728,6 +735,7 @@ impl Hero {
             away: false,
             eggs: 0,
             virus: false,
+            nature: NO_NATURE,
             ability: None,
             first_cost: 0.0,
             damage: 0.0,
@@ -792,6 +800,7 @@ impl Hero {
     pub fn raw_at(&self, level: u32) -> f64 {
         self.damage * level as f64 * level_mult(level) * self.mult * (1.0 + SHINY_BOOST * self.shiny as f64)
             * if level >= MASTER_LEVEL && self.number != TRAINER { MASTER_BOOST } else { 1.0 }
+            * if self.flavour() == Some(SPICY) { NATURE_POWER } else { 1.0 }
             * self.party_boost
             * (1.0 + EGG_BOOST * self.eggs as f64)
             * if self.mega { MEGA_BOOST } else { 1.0 }
@@ -878,6 +887,8 @@ pub struct Stats {
     pub wrong: u32,
     #[serde(default)]
     pub streak: u32,
+    #[serde(default)]
+    pub berries: u32,
 }
 
 /// What happened during a tick, for the screens to animate.
@@ -920,6 +931,9 @@ pub enum Event {
     Doubled(u32),
     /// This monster reached MASTER_LEVEL.
     Mastered(u32),
+    /// The berry of this plot is ripe. This flavour (or the gold, after them) has worn off.
+    BerryRipe(usize),
+    TreatOver(usize),
     GymOpened { region: usize, who: usize },
     /// The region's last Big creature is beaten; only the league stands in the way now.
     LeagueReached(usize),
@@ -1019,6 +1033,11 @@ pub struct Game {
     pub gift_wait: f64,
     #[serde(default)]
     pub x_attack: f64,
+    /// The berry patch, and the seconds each flavour still works. The last one is the Pinap's gold.
+    #[serde(default)]
+    pub patch: [Plot; PLOTS],
+    #[serde(default)]
+    pub treats: [f64; FLAVOURS.len() + 1],
     #[serde(default)]
     pub jobs: Vec<Job>,
     /// The Mega Evolved heroes, by their place in the list. (`mega` is from the first version, which had only one.)
@@ -1117,6 +1136,7 @@ impl Default for Game {
             away: false,
             eggs: 0,
             virus: false,
+            nature: NO_NATURE,
             ability: None,
             first_cost: TRAINER_COST,
             damage: TRAINER_DAMAGE,
@@ -1152,6 +1172,8 @@ impl Default for Game {
             gifts: 0,
             gift_wait: GIFT_WAIT,
             x_attack: 0.0,
+            patch: Default::default(),
+            treats: Default::default(),
             jobs: vec![],
             megas: vec![],
             mega: None,
@@ -1196,6 +1218,8 @@ pub struct Boosts {
     pub weather: usize,
     pub big: bool,
     pub skills_on: u32,
+    /// Flavours of the berries that are working, one bit each.
+    pub treats: u32,
 }
 
 impl Boosts {
@@ -1279,6 +1303,7 @@ impl Game {
                 let mut h = Hero::new(data, number);
                 h.shiny = self.times_shiny(c.family);
                 h.eggs = self.eggs_of(c.family);
+                h.nature = self.roll_nature();
                 self.heroes.push(h);
                 ev.push(Event::HeroJoined(number));
             }
@@ -1381,6 +1406,8 @@ impl Game {
             gifts: old.gifts,
             gift_wait: old.gift_wait,
             x_attack: old.x_attack,
+            patch: old.patch,
+            treats: old.treats,
             ..Game::default()
         };
         true
@@ -1629,7 +1656,7 @@ impl Game {
         let mut plain = self.clone();
         plain.skills = [Skill::default(); SKILLS];
         plain.party.clear();
-        (plain.x_attack, plain.weather, plain.weather_left) = (0.0, NO_WEATHER, 0.0);
+        (plain.x_attack, plain.weather, plain.weather_left, plain.treats) = (0.0, NO_WEATHER, 0.0, Default::default());
         plain.show_party();
         plain.average(data, &[1.0; TYPES], &plain.boosts(data))
     }
@@ -1730,7 +1757,7 @@ impl Game {
 
     /// What all badges together do: everyone's multiplier and each type's.
     pub fn badge_boosts(&self, data: &Data) -> Boosts {
-        let mut b = Boosts { all: 1.0, by_type: [1.0; TYPES], weather: NO_WEATHER, big: false, skills_on: 0 };
+        let mut b = Boosts { all: 1.0, by_type: [1.0; TYPES], weather: NO_WEATHER, big: false, skills_on: 0, treats: self.treat_bits() };
         for (r, region) in data.regions.iter().enumerate().filter(|(r, _)| self.badges[*r] != 0) {
             for (w, t) in region.trainers.iter().enumerate().filter(|(w, _)| self.has_badge(r, *w)) {
                 if w == CHAMPION {
@@ -1880,6 +1907,8 @@ impl Game {
             * (1.0 + MEDAL_GOLD * self.medal_count() as f64)
             * GOLD_ABILITY.powi(self.on_team().filter(|h| h.ability == Some(AbilityKind::Gold)).count() as i32)
             * (1.0 + self.item(AMULET_COIN))
+            * self.nature_gold()
+            * if self.treats[SWEET + 1] > 0.0 { PINAP_GOLD } else { 1.0 }
     }
 
     /// Heroes with at least one level. Others do nothing yet, not even with moves they know from the start.
@@ -1956,7 +1985,7 @@ impl Game {
     }
 
     fn average_extra(&self, data: &Data, eff: &[f64; TYPES], b: &Boosts) -> f64 {
-        self.on_team().map(|h| h.damage_with(data, eff, b) * data.critical_chance(h.number)).sum::<f64>() * (self.critical_mult() - 1.0) * b.all
+        self.on_team().map(|h| h.damage_with(data, eff, b) * h.critical_chance(data)).sum::<f64>() * (self.critical_mult() - 1.0) * b.all
     }
 
     fn sum_dps(&self, data: &Data, eff: &[f64; TYPES], b: &Boosts) -> f64 {
@@ -1968,7 +1997,7 @@ impl Game {
         self.critical.clear();
         let mut luck = self.random;
         for (i, h) in self.heroes.iter().enumerate().filter(|(_, h)| h.level > 0 && h.number != TRAINER && !h.away) {
-            if next_random(&mut luck) >> (32 - CRITICAL_ODDS.trailing_zeros()) < data.critical_points(h.number) {
+            if next_random(&mut luck) >> (32 - CRITICAL_ODDS.trailing_zeros()) < h.critical_points(data) {
                 self.critical.push(i);
             }
         }
@@ -2362,6 +2391,15 @@ impl Game {
         g.medals.resize(MEDALS.len(), 0);
         g.weather = g.weather.min(WEATHERS - 1);
         g.gifts = g.gifts.min(GIFTS);
+        for p in &mut g.patch {
+            p.berry = p.berry.filter(|&b| b < BERRIES.len());
+        }
+        // Saves from before natures: everyone gets one now
+        for i in 0..g.heroes.len() {
+            if g.heroes[i].number != TRAINER && g.heroes[i].nature as usize >= NATURES.len() {
+                g.heroes[i].nature = g.roll_nature();
+            }
+        }
         // Saves from before the Pokédex: as far as the badges and shinies prove you have been
         let champions = (0..REGIONS).filter(|&r| g.badges[r] >> CHAMPION & 1 == 1).map(|r| data.region_ends[r] * PER + 1).max().unwrap_or(1);
         g.best_ever = g.best_ever.max(g.highest).max(champions);
@@ -2742,6 +2780,7 @@ mod tests {
         for h in &mut g.heroes {
             h.level = [25, 26, 79].contains(&h.number) as u32 * 50 + (h.number == TRAINER) as u32;
         }
+        g.heroes.iter_mut().for_each(|h| h.nature = NO_NATURE); // some have more critical hits
         g.zone = 599;
         g.auto_advance = false;
         g.highest = 600;

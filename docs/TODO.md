@@ -66,13 +66,17 @@ Last updated: 2026-12-27. Claude shows this list at the end of each finished tas
 - [x] Pokédex texts, category, size and evolutions (2026-12-27)
 - [x] How It Works and Key Items windows (2026-12-27)
 - [x] Level 1000 gives every monster x10 damage, and a new balance for it: 302 to 430 days of perfect play depending on luck (2026-12-27)
+- [x] Key Items tab (2026-12-27)
+- [x] Save codes removed (2026-12-27)
+- [x] Natures, and a berry patch (2026-12-27)
 
 ## Later (owner asked to be reminded)
-- [ ] Tell Claude which of the new mechanics are fun and which are too much (mystery gifts and Who's That Pokémon: loved)
-- [ ] More ideas if wanted: natures, berries, a rival, music
+- [ ] Decide: how should the new mechanics change? (the owner likes them all, but wants to change how they work)
+- [ ] Decide: the rival, and what Poké, Great, Ultra and Master Balls do
+- [ ] More ideas if wanted: music
 
 ## Pictures to add (owner)
-- [ ] Optional: images/items/Master Ball.png for the shiny counter, ribbons, trophies and Alola's Z-Crystals in images/badges, images/other/trainer.png, and held items in images/items
+- [ ] Optional, see images/NAMES.md: balls, berries, key items and held items (images/items), Z-Crystals and trophies (images/badges), the Trainer (images/other). The Elite Four's ribbons are not needed
 
 ## Known issues to fix at some point
 - [ ] Test on a real phone

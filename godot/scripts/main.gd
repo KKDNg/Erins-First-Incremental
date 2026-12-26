@@ -44,6 +44,8 @@ const QuizPage := preload("res://scripts/pages/quiz.gd")
 const ReadyPage := preload("res://scripts/pages/ready.gd")
 const HelpPage := preload("res://scripts/pages/help.gd")
 const PickPage := preload("res://scripts/pages/pick.gd")
+const KeysPage := preload("res://scripts/pages/keys.gd")
+const BerriesPage := preload("res://scripts/pages/berries.gd")
 const TOWER := 9  # the Battle Tower, as a region
 const UPRIGHT := Vector2i(600, 1066)
 const GYMS := 8
@@ -51,6 +53,7 @@ const LEAGUE := 13  # trainers in a region: 8 gyms, 4 Elite Four, 1 Champion
 const CHAMPION := 12
 const ABILITY := -2  # stands for the ability in a row of upgrades
 const MASTER := -3  # and this for the boost at level 1000
+const NATURE := -4  # and this for its nature
 const PLATE := 3  # the held item that is for one type
 const STELLAR := 18  # the skill that boosts everyone
 
@@ -98,6 +101,15 @@ var options: RefCounted
 var partner_page: RefCounted
 var help_page: RefCounted
 var pick_page: RefCounted
+var keys_page: Control
+var berries_page: Control
+var tab_keys: Button
+var tab_berries: Button
+var tabs: HFlowContainer
+var _berries_ready := 0
+var treat_box: PanelContainer  # berries that are working, under the weather
+var _treats_shown := -1
+var _treat_times: Array[Label] = []
 var card_page: RefCounted
 var quiz_page: RefCounted
 var ready_page: RefCounted
@@ -208,8 +220,6 @@ func _web_hooks() -> void:
 			"save":
 				_save()
 				out = "ok"
-			"show_code": options.show_code()
-			"ask_code": options.ask_code()
 			"page":
 				_show_page(String(args[1]))
 		JavaScriptBridge.get_interface("window").erinSays = out)
@@ -327,6 +337,10 @@ func _fit_layout() -> void:
 		layout.move_child(left, 2)
 		stage.size_flags_stretch_ratio = 1.0
 		left.size_flags_stretch_ratio = 1.1
+	# All eight tabs just fit in one row. With several numbers on them they may take two.
+	for b: Button in tabs.get_children():
+		b.add_theme_font_size_override("font_size", 15 if wide else 16)
+		b.custom_minimum_size = Vector2(38, 44)
 	_fit_skills()
 
 
@@ -405,14 +419,17 @@ func _build_left() -> void:
 	gh.add_child(gold_label)
 
 	# Tabs and buy amount
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 4)
+	tabs = HFlowContainer.new()
+	tabs.add_theme_constant_override("h_separation", 3)
+	tabs.add_theme_constant_override("v_separation", 4)
 	left.add_child(tabs)
 	tab_heroes = _tab(tabs, "Monsters", "heroes")
 	tab_gyms = _tab(tabs, "Gyms", "gyms")
 	tab_jobs = _tab(tabs, "Jobs", "jobs")
+	tab_berries = _tab(tabs, "Berries", "berries")
 	tab_dex = _tab(tabs, "Dex", "dex")
 	tab_shiny = _tab(tabs, "Shiny", "shiny")
+	tab_keys = _tab(tabs, "Key Items", "keys")
 	tab_items = _tab(tabs, "Ascend", "items")
 	# Parchment area: totals line, then the list
 	var sheet := PanelContainer.new()
@@ -476,7 +493,11 @@ func _build_left() -> void:
 	jobs_page.setup(self)
 	dex_page = DexPage.new()
 	dex_page.setup(self)
-	pages = {"heroes": _build_heroes_page(), "gyms": _build_gyms_page(), "jobs": jobs_page, "dex": dex_page, "shiny": _build_shiny_page(), "items": _build_items_page()}
+	keys_page = KeysPage.new()
+	keys_page.setup(self)
+	berries_page = BerriesPage.new()
+	berries_page.setup(self)
+	pages = {"heroes": _build_heroes_page(), "gyms": _build_gyms_page(), "jobs": jobs_page, "berries": berries_page, "dex": dex_page, "shiny": _build_shiny_page(), "keys": keys_page, "items": _build_items_page()}
 	for p in pages.values():
 		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		sv.add_child(p)
@@ -492,8 +513,6 @@ func _refresh_qty() -> void:
 func _tab(parent: Control, text: String, name_: String) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(56, 46)
-	b.add_theme_font_size_override("font_size", 18)
 	b.pressed.connect(func() -> void: _show_page(name_))
 	parent.add_child(b)
 	return b
@@ -516,6 +535,10 @@ func _show_page(name_: String) -> void:
 		jobs_page.refresh()
 	elif name_ == "dex":
 		dex_page.open()
+	elif name_ == "keys":
+		keys_page.refresh()
+	elif name_ == "berries":
+		berries_page.refresh()
 	if name_ != "heroes":
 		learn_button.visible = false
 	_refresh_tabs()
@@ -530,6 +553,10 @@ func _refresh_tabs() -> void:
 	_style_button(tab_dex, on if page == "dex" else off, edge, 7)
 	_style_button(tab_shiny, on if page == "shiny" else off, edge, 7)
 	_style_button(tab_items, on if page == "items" else off, edge, 7)
+	_style_button(tab_keys, on if page == "keys" else off, edge, 7)
+	tab_keys.visible = game.has_key_items()
+	tab_berries.visible = game.has_patch()
+	_style_button(tab_berries, Color("#b8860b") if _berries_ready > 0 else (on if page == "berries" else off), GOLD if _berries_ready > 0 else edge, 7)
 	var done := _jobs_ready > 0
 	tab_jobs.visible = game.has_jobs()
 	tab_jobs.text = "Jobs (%d)" % _jobs_ready if done else "Jobs"
@@ -754,6 +781,7 @@ func _upgrade_ids(i: int) -> PackedInt32Array:
 	var ids := game.hero_moves(i)
 	if game.inherited_moves(i) > 0:
 		ids.insert(0, -1)
+	ids.insert(0, NATURE)
 	ids.insert(0, ABILITY)
 	ids.append(MASTER)
 	return ids
@@ -773,6 +801,9 @@ func _upgrade_text(i: int, k: int) -> String:
 	if m == ABILITY:
 		var number := game.hero_number(i)
 		return "%s (Ability)\n%s\n%s" % [game.ability_name(number), game.ability_text(number), "Working Now" if game.ability_works(i) else "Not Working Right Now"]
+	if m == NATURE:
+		var f := game.flavour_of(i)
+		return "%s Nature\n%s\n%s" % [game.nature_name(i), game.nature_text(i), "Likes %s Berries" % game.flavour_name(f) if f < 5 else "Likes No Berries"]
 	if m == MASTER:
 		var there := game.hero_level(i) >= game.master_level()
 		return "Level %d\nx%d Damage\n%s" % [game.master_level(), game.master_boost(), "Reached" if there else "Comes By Itself At That Level"]
@@ -805,6 +836,11 @@ func _refresh_upgrades(row: Dictionary) -> void:
 		if m == ABILITY:
 			kinds.append(Upgrades.Kind.ABILITY)
 			states.append(Upgrades.State.LEARNED if game.ability_works(i) else Upgrades.State.SAVING)
+			continue
+		if m == NATURE:
+			var f := game.flavour_of(i)
+			kinds.append(Upgrades.Kind.NATURE + f)
+			states.append(Upgrades.State.READY if f < 5 and game.treat_left(f) > 0.0 else Upgrades.State.PLAIN)  # it glows while a berry works
 			continue
 		if m == MASTER:
 			kinds.append(Upgrades.Kind.MASTER)
@@ -1000,7 +1036,7 @@ func _rebuild_gyms() -> void:
 	gift.mouse_filter = Control.MOUSE_FILTER_PASS  # so dragging still scrolls on a phone
 	gift.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and not e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			help_page.open_key_items())
+			_show_page("keys"))
 	gift.add_theme_stylebox_override("panel", _box(Color("#ffe9a8") if have else ROW, 10, GOLD.darkened(0.2) if have else ROW_EDGE, 3 if have else 2, 8))
 	grid.add_child(gift)
 	var gv := VBoxContainer.new()
@@ -1570,6 +1606,16 @@ func _build_stage() -> void:
 	weather_box.mouse_filter = Control.MOUSE_FILTER_PASS
 	weather_box.visible = false
 	top.add_child(weather_box)
+	treat_box = PanelContainer.new()
+	treat_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	treat_box.mouse_filter = Control.MOUSE_FILTER_PASS
+	treat_box.visible = false
+	treat_box.tooltip_text = "Berries That Are Working"
+	var chip := _box(Color(0.08, 0.06, 0.1, 0.72), 13, Color(1, 1, 1, 0.25), 1)
+	chip.content_margin_top = 1
+	chip.content_margin_bottom = 1
+	treat_box.add_theme_stylebox_override("panel", chip)
+	top.add_child(treat_box)
 
 	var bottom := VBoxContainer.new()
 	bottom.anchor_left = 0.12
@@ -1987,6 +2033,57 @@ func _refresh_weather() -> void:
 	weather_box.tooltip_text = "Brought By %s" % game.name_of(from) if from > 0 else "Changes Every Ten Minutes"
 
 
+## Berries that are working, with the time left.
+func _refresh_treats() -> void:
+	var on := 0
+	for f in 6:
+		if game.treat_left(f) > 0.0:
+			on |= 1 << f
+	if on != _treats_shown:
+		_treats_shown = on
+		treat_box.visible = on > 0
+		_treat_times.clear()
+		for c in treat_box.get_children():
+			treat_box.remove_child(c)
+			c.queue_free()
+		var h := HBoxContainer.new()
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_theme_constant_override("separation", 5)
+		treat_box.add_child(h)
+		for f in 6:
+			if on >> f & 1:
+				h.add_child(_berry_picture(f if f < 5 else 6, 22))
+				var l := _label("", 16, Color.WHITE)
+				l.set_meta("treat", f)
+				_treat_times.append(l)
+				h.add_child(l)
+	for l in _treat_times:
+		var text := _clock(game.treat_left(l.get_meta("treat")))
+		if l.text != text:
+			l.text = text
+
+
+## The picture of an item from images/items, or its first letter if there is none.
+func _item_picture(name_: String, colour: Color, px: int) -> Control:
+	var file := "res://items/%s.png" % Badge.file_key(name_.replace("é", "e"))
+	if ResourceLoader.exists(file):
+		var pic := _picture(px)
+		pic.texture = load(file)
+		return pic
+	var letter := _letter_badge(name_.left(1), colour, px)
+	letter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return letter
+
+
+func _berry_picture(b: int, px: int) -> Control:
+	var file := "res://items/%s.png" % Badge.file_key(game.berry_name(b))
+	if ResourceLoader.exists(file):
+		var pic := _picture(px)
+		pic.texture = load(file)
+		return pic
+	return Icons.make("berry%d" % b, px)
+
+
 func _on_roamer() -> void:
 	ready_page.open(ReadyPage.ROAMER, 0)
 
@@ -2029,6 +2126,7 @@ func _process(delta: float) -> void:
 	_refresh_roamer()
 	_refresh_gifts()
 	_refresh_weather()
+	_refresh_treats()
 	_fit_toast()
 	_row_timer += delta
 	if _row_timer > 0.25:
@@ -2039,8 +2137,10 @@ func _process(delta: float) -> void:
 			"items": _refresh_items()
 			"jobs": jobs_page.refresh()
 			"dex": dex_page.refresh()
+			"berries": berries_page.refresh()
 		_count_gyms()
 		_count_jobs()
+		_count_berries()
 		_refresh_partner()
 		_look_for_hints()
 	_save_timer += delta
@@ -2096,6 +2196,13 @@ func _count_jobs() -> void:
 		_refresh_tabs()
 
 
+func _count_berries() -> void:
+	var n := game.berries_ripe()
+	if n != _berries_ready or tab_berries.visible != game.has_patch() or tab_keys.visible != game.has_key_items():
+		_berries_ready = n
+		_refresh_tabs()
+
+
 ## Every feature says hello once, when it first appears. `hints_seen` is saved with the game.
 const HINTS := {
 	"gift": "A Mystery Gift! Press the parcel to open it. Up to three wait for you, also while you are away.",
@@ -2107,6 +2214,8 @@ const HINTS := {
 	"party": "You have a team now! Put six monsters in your party for x3 damage: press + Party on their rows, or Best.",
 	"ascend": "You can ascend now! Look under Ascend: you start again, but Battle Points make you stronger for good.",
 	"mega": "The Key Stone is yours! Press the M on a monster's picture to Mega Evolve it.",
+	"nature": "Every monster has a nature: the heart on its row. Press one to see what it does, and which berries it likes.",
+	"berries": "You have a berry patch! Look under Berries: plant one, and eat it when it is ripe.",
 	"tower": "The Battle Tower is open! You find it under Gyms. Every floor pays Battle Points once.",
 }
 var hints_seen: Array = []
@@ -2115,7 +2224,7 @@ var hints_seen: Array = []
 func _look_for_hints() -> void:
 	if toast_panel.visible or popup or game.in_battle() or Time.get_ticks_msec() < _quiet_until:
 		return
-	var now := {"party": game.hero_count() > 4, "gift": game.gifts() > 0, "weather": game.weather() >= 0, "jobs": game.has_jobs(), "ascend": game.points_waiting() >= 1.0,
+	var now := {"party": game.hero_count() > 4, "nature": game.hero_count() > 3, "berries": game.has_patch(), "gift": game.gifts() > 0, "weather": game.weather() >= 0, "jobs": game.has_jobs(), "ascend": game.points_waiting() >= 1.0,
 		"roamer": game.roamer_near() > 0, "mega": game.has_key_stone(), "tower": game.has_tower(), "quiz": quiz_button.visible, "tired": game.tired_percent() >= 1}
 	for k in now:
 		if now[k] and k not in hints_seen:
@@ -2263,6 +2372,9 @@ func _handle_events() -> void:
 					_toast("Out of time! The Big one is back at full health.")
 				_refresh_auto()
 				_refresh_strip()
+			"berry_ripe":
+				_toast("Your %s is ripe!" % game.berry_name(game.plot_berry(int(e["plot"]))), 3.0)
+				sounds.play("gift")
 			"mastered":
 				_toast("%s reached Level %d: x%d damage!" % [game.name_of(int(e["number"])), game.master_level(), game.master_boost()], 4.0)
 				sounds.play("evolve")
@@ -2505,7 +2617,7 @@ func _refresh_rows() -> void:
 		var eff := game.hero_effectiveness(i)
 		r["level"].text = "Lvl %d" % lvl
 		var does := "+%s/Lvl" % game.format_number(game.hero_next_level_gain(i) * eff) if lvl == 0 else \
-			"%s DPS  ·  %d%% Critical" % [game.format_number(game.hero_dps(i) * eff), roundi(game.critical_chance(r["number"]) * 100.0)]
+			"%s DPS  ·  %d%% Critical" % [game.format_number(game.hero_dps(i) * eff), roundi(game.hero_critical(i) * 100.0)]
 		if r["number"] == 0:
 			does = "Whole Team +1%/Lvl" if lvl == 0 else "Whole Team +%s%%  ·  %s DPS" % [game.format_number(roundf(game.trainer_boost())), game.format_number(game.hero_dps(i) * eff)]
 		r["detail"].text = does
@@ -2669,7 +2781,7 @@ func _redraw_everything() -> void:
 	_refresh_auto()
 	_fit_skills()
 	_refresh_items()
-	_show_page("jobs" if page == "jobs" and game.has_jobs() else "items" if page == "items" else "heroes")
+	_show_page(page if (page == "jobs" and game.has_jobs()) or (page == "berries" and game.has_patch()) or page == "items" else "heroes")
 
 
 # ---------------------------------------------------------------- windows
@@ -2754,6 +2866,8 @@ func _time_away(seconds: float) -> void:
 		news += "\nNew Zones: %d" % int(got["zones"])
 	if game.jobs_done() > 0:
 		news += "\nJobs Done: %d" % game.jobs_done()
+	if game.berries_ripe() > 0:
+		news += "\nRipe Berries: %d" % game.berries_ripe()
 	if float(got["points"]) > 0.0:
 		news += "\nBattle Points Found: %s" % game.format_number(got["points"])
 	if joined.size() > 0:

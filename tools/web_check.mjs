@@ -55,6 +55,8 @@ try {
     while (!open && tries < 3) { // the first click on a page may only give it the focus
       tries++;
       await sleep(0.5);
+      await page.mouse.move(...at); // a real mouse is there before it clicks
+      await sleep(0.7);
       await page.mouse.click(...at, { delay: 200 });
       await sleep(1.5);
       open = (await state()).window;
@@ -64,11 +66,7 @@ try {
   }
   await ask('close');
 
-  await ask('show_code');
-  const code = await page.$eval('#erin-code', (x) => x.value);
-  need(code.startsWith('ERIN1-') && code.length > 300, `a save code of ${code.length} letters`);
-  await page.click('#erin-close');
-  for (const p of ['gyms', 'dex', 'shiny', 'items', 'heroes']) { await ask('page', p); await sleep(0.5); }
+  for (const p of ['gyms', 'dex', 'shiny', 'keys', 'berries', 'items', 'heroes']) { await ask('page', p); await sleep(0.5); }
 
   await ask('save');
   await sleep(3); // the browser writes it to disk
@@ -77,15 +75,6 @@ try {
   const second = await state();
   need(second.seconds >= first.seconds, `the save survives a reload: ${JSON.stringify(second)}`);
 
-  await ask('ask_code');
-  await page.type('#erin-code', 'nonsense');
-  await page.click('#erin-load');
-  await sleep(1);
-  await ask('ask_code');
-  await page.$eval('#erin-code', (x, c) => { x.value = c; }, code);
-  await page.click('#erin-load');
-  await sleep(2);
-  need((await state()).zone >= first.zone, 'a save code loads');
   // The same on a phone held upright, with fingers
   const phone = await browser.newPage();
   await phone.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -105,7 +94,7 @@ try {
   need(JSON.parse(await phone.evaluate(() => { window.erinDo('state'); return window.erinSays; })).window, 'a tap opens the Options');
   const third = JSON.parse(await phone.evaluate(() => { window.erinDo('state'); return window.erinSays; }));
   need(third.seconds >= second.seconds, `it runs on a phone-sized screen: ${JSON.stringify(third)}`);
-  say('notice', `starts in ${loading}s, ${first.fps} frames a second without a graphics card, save code ${code.length} letters, clicks needed: ${clicks.join(', ')}, ${lines.length} console lines`);
+  say('notice', `starts in ${loading}s, ${first.fps} frames a second without a graphics card, clicks needed: ${clicks.join(', ')}, ${lines.length} console lines`);
 } catch (e) {
   bad.push(String(e));
 } finally {

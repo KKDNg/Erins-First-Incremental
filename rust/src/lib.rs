@@ -221,6 +221,14 @@ impl IncrementalGame {
                     d.set("kind", "mastered");
                     d.set("number", number as i64);
                 }
+                Event::BerryRipe(k) => {
+                    d.set("kind", "berry_ripe");
+                    d.set("plot", k as i64);
+                }
+                Event::TreatOver(f) => {
+                    d.set("kind", "treat_over");
+                    d.set("flavour", f as i64);
+                }
                 Event::Doubled(number) => {
                     d.set("kind", "doubled");
                     d.set("number", number as i64);
@@ -866,6 +874,106 @@ impl IncrementalGame {
         self.ok_hero(i).is_some_and(|i| self.game.heroes[i].away)
     }
 
+    // ----- natures and berries -----
+
+    /// Hero `i`'s nature, or "" for the Trainer.
+    #[func]
+    fn nature_name(&self, i: i64) -> GString {
+        let n = self.ok_hero(i).map_or(mechanics::NO_NATURE, |i| self.game.heroes[i].nature);
+        GString::from(mechanics::NATURES.get(n as usize).copied().unwrap_or(""))
+    }
+    /// The flavour it likes: 0 to 4, or 5 for none.
+    #[func]
+    fn flavour_of(&self, i: i64) -> i64 {
+        self.ok_hero(i).and_then(|i| self.game.heroes[i].flavour()).unwrap_or(mechanics::FLAVOURS.len()) as i64
+    }
+    #[func]
+    fn flavour_name(&self, f: i64) -> GString {
+        GString::from(mechanics::FLAVOURS.get(f as usize).copied().unwrap_or(""))
+    }
+    /// What its nature does.
+    #[func]
+    fn nature_text(&self, i: i64) -> GString {
+        let Some(i) = self.ok_hero(i) else { return GString::new() };
+        let h = &self.game.heroes[i];
+        let percent = |x: f64| ((x - 1.0) * 100.0).round();
+        let text = match h.flavour() {
+            Some(mechanics::SPICY) => format!("+{}% Damage", percent(mechanics::NATURE_POWER)),
+            Some(mechanics::SOUR) => format!("+{}% Damage Against Big Ones And Trainers", percent(mechanics::NATURE_BIG)),
+            Some(mechanics::DRY) => {
+                let types = self.data.creature(h.number).map_or(vec![], |c| c.types.iter().map(|&t| rules::TYPE_NAMES[t]).collect());
+                format!("+{}% Damage While The {} Skill Is On", percent(mechanics::NATURE_SKILL), types.join(" Or "))
+            }
+            Some(mechanics::BITTER) => format!("+{}% Gold While In Your Party", (mechanics::NATURE_GOLD * 100.0).round()),
+            Some(_) => format!("x{} Critical Chance", mechanics::NATURE_CRIT.0 as f64 / mechanics::NATURE_CRIT.1 as f64),
+            None => "Does Nothing, Like In The Games".into(),
+        };
+        GString::from(text.as_str())
+    }
+    /// How often hero `i` lands a critical hit, from 0 to 1.
+    #[func]
+    fn hero_critical(&self, i: i64) -> f64 {
+        self.ok_hero(i).map_or(0.0, |i| self.game.heroes[i].critical_chance(&self.data))
+    }
+    #[func]
+    fn has_patch(&self) -> bool {
+        self.game.has_patch()
+    }
+    #[func]
+    fn plots(&self) -> i64 {
+        mechanics::PLOTS as i64
+    }
+    /// What grows in plot `k` (-1 for nothing), and the seconds until it is ripe.
+    #[func]
+    fn plot_berry(&self, k: i64) -> i64 {
+        self.game.patch.get(k as usize).and_then(|p| p.berry).map_or(-1, |b| b as i64)
+    }
+    #[func]
+    fn plot_left(&self, k: i64) -> f64 {
+        self.game.patch.get(k as usize).map_or(0.0, |p| p.left)
+    }
+    #[func]
+    fn berry_kinds(&self) -> i64 {
+        mechanics::BERRIES.len() as i64
+    }
+    #[func]
+    fn berry_name(&self, b: i64) -> GString {
+        GString::from(mechanics::BERRIES.get(b as usize).map_or("", |x| x.0))
+    }
+    #[func]
+    fn berry_hours(&self, b: i64) -> i64 {
+        mechanics::BERRIES.get(b as usize).map_or(0, |x| x.1 as i64)
+    }
+    #[func]
+    fn berry_text(&self, b: i64) -> GString {
+        let minutes = |s: f64| (s / 60.0).round();
+        let text = match b as usize {
+            mechanics::LEPPA => "All your skills are ready again at once.".into(),
+            mechanics::PINAP => format!("x{:.0} gold for {} minutes.", mechanics::PINAP_GOLD, minutes(mechanics::PINAP_TIME)),
+            f => format!("Every monster that likes {} food does +{:.0}% damage for {} minutes.", mechanics::FLAVOURS.get(f).map_or("", |x| x).to_lowercase(), (mechanics::TREAT - 1.0) * 100.0, minutes(mechanics::TREAT_TIME)),
+        };
+        GString::from(text.as_str())
+    }
+    #[func]
+    fn plant(&mut self, k: i64, berry: i64) -> bool {
+        self.game.plant(k as usize, berry as usize)
+    }
+    /// Eat the ripe berry of plot `k`. Returns which one it was, or -1.
+    #[func]
+    fn eat(&mut self, k: i64) -> i64 {
+        self.game.eat(k as usize).map_or(-1, |b| b as i64)
+    }
+    /// How many berries are ripe.
+    #[func]
+    fn berries_ripe(&self) -> i64 {
+        self.game.patch.iter().filter(|p| p.berry.is_some() && p.left <= 0.0).count() as i64
+    }
+    /// Seconds a flavour still works; 5 is the Pinap's gold.
+    #[func]
+    fn treat_left(&self, f: i64) -> f64 {
+        self.game.treats.get(f as usize).copied().unwrap_or(0.0)
+    }
+
     // ----- mystery gifts -----
 
     #[func]
@@ -1133,6 +1241,11 @@ impl IncrementalGame {
 
     // ----- key items, medals and the Hall of Fame -----
 
+    /// Whether key items matter yet: close to the first gym, or later.
+    #[func]
+    fn has_key_items(&self) -> bool {
+        self.game.highest > 100 || self.game.ascensions > 0 || (0..rules::REGIONS).any(|r| self.game.has_key_item(r))
+    }
     #[func]
     fn key_item_name(&self, r: i64) -> GString {
         GString::from(mechanics::KEY_ITEMS.get(r as usize).map_or("", |k| k.0))
