@@ -1,4 +1,4 @@
-//! Plays the game with three bots, checks it, and writes a report.
+//! Plays the game with several bots, checks it, and writes a report.
 //!
 //!     cargo run --release --example bot            compare with the last saved report
 //!     cargo run --release --example bot -- --save  and save this one (docs/BOT_REPORT.md)
@@ -11,10 +11,11 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
 
-const MAX_ZONE: u32 = 150;
-const HOURS: f64 = 12.0;
-/// Positions the best player keeps. 40 instead of 8 changes its times by a few percent at most.
-const KEEP: usize = 8;
+/// How far the hit-by-hit players go. The year player goes to the end.
+const MAX_ZONE: u32 = 700;
+const HOURS: f64 = 48.0;
+/// Positions the best player keeps. More makes it a few percent faster at most.
+const KEEP: usize = 4;
 const LAST: &str = "../docs/bot-last.json";
 const REPORT: &str = "../docs/BOT_REPORT.md";
 
@@ -26,10 +27,10 @@ fn times(r: &Run) -> Times {
 
 fn clock(s: f64) -> String {
     let m = (s / 60.0).round() as u64;
-    if m >= 60 {
-        format!("{}h {:02}m", m / 60, m % 60)
-    } else {
-        format!("{m}m")
+    match m {
+        0..=59 => format!("{m}m"),
+        60..=2879 => format!("{}h {:02}m", m / 60, m % 60),
+        _ => format!("{:.1} days", s / 86400.0),
     }
 }
 
@@ -41,41 +42,49 @@ fn change(now: f64, then: Option<&f64>) -> String {
     }
 }
 
-/// Nothing here is broken, but the game's maker may want to know.
-fn worth_a_look(d: &Data, best: &Run) -> Vec<String> {
-    let mut notes = vec![];
+/// Seconds each creature took the year player, leaving out the leagues in between.
+fn waits(d: &Data, year: &Run) -> Vec<(usize, f64, u32)> {
     let mut before = 0.0;
-    // The quickest 10 zones can possibly go: 90 creatures and a Big one, each beaten with a single hit.
-    let floor = f64::from((PER - 1) * KILLS_NEEDED + 1) * (FIRST_HIT + DEATH_TIME);
-    let (mut easy, mut walls): (Vec<u32>, Vec<String>) = (vec![], vec![]);
-    for s in &best.diary.stops {
-        let gap = s.seconds - before;
+    let mut out = vec![];
+    for s in &year.diary.stops {
+        if let Some(w) = year.diary.wins.iter().find(|w| w.1 == CHAMPION && w.2 > before && w.2 < s.seconds) {
+            before = w.2;
+        }
+        out.push((d.region_of(s.zone), s.seconds - before, s.zone / PER));
         before = s.seconds;
-        if gap < 1.5 * floor {
-            easy.push(s.zone);
-        }
-        if gap > 1800.0 {
-            walls.push(format!("{} ({})", s.zone, clock(gap)));
-        }
     }
-    if let (Some(a), Some(b)) = (easy.first(), easy.last()) {
-        notes.push(format!("Too easy: {} of the Big creatures between zones {a} and {b} fall about as fast as the animations allow, so nothing resists the best player there.", easy.len()));
+    out
+}
+
+/// Nothing here is broken, but the game's maker may want to know.
+fn worth_a_look(d: &Data, best: &Run, year: &Run) -> Vec<String> {
+    let mut notes = vec![];
+    // The rule is N minutes for creature number N. List the ones that take far longer.
+    let mut slow: Vec<(f64, String)> = waits(d, year)
+        .iter()
+        .filter(|(_, s, n)| *s > 8.0 * 60.0 * *n as f64 && *s > 7200.0)
+        .map(|(_, s, n)| (*s / (60.0 * *n as f64), format!("{} ({})", d.dex[*n as usize - 1].name, clock(*s))))
+        .collect();
+    slow.sort_by(|a, b| b.0.total_cmp(&a.0));
+    if !slow.is_empty() {
+        let names: Vec<String> = slow.iter().take(8).map(|x| x.1.clone()).collect();
+        notes.push(format!("{} creatures take more than 8 times as long as planned. The worst: {}.", slow.len(), names.join(", ")));
     }
-    if !walls.is_empty() {
-        notes.push(format!("Walls: these zones take the best player more than half an hour each: {}.", walls.join(", ")));
+    let weak: Vec<&str> = best
+        .game
+        .heroes
+        .iter()
+        // The newest heroes may simply not have had their turn yet.
+        .filter(|h| best.diary.best_share.get(&h.number).copied().unwrap_or(0.0) < 1.0 && h.number + 8 < best.game.highest / PER)
+        .map(|h| d.creature(h.number).map_or(TRAINER_NAME, |c| &c.name))
+        .collect();
+    if !weak.is_empty() {
+        notes.push(format!("Never more than 1% of the damage: {}.", weak.join(", ")));
     }
-    for h in &best.game.heroes {
-        let share = best.diary.best_share.get(&h.number).copied().unwrap_or(0.0);
-        // The newest hero may simply not have had its turn yet.
-        if share < 5.0 && h.number + 1 < best.game.highest / PER {
-            let name = d.creature(h.number).map_or(TRAINER_NAME, |c| &c.name);
-            notes.push(format!("{name} is never worth much: at most {share:.0}% of the damage."));
-        }
+    if best.diary.moves == 0 {
+        notes.push("The best player never learned a move.".into());
     }
-    if best.diary.upgrades == 0 {
-        notes.push("The best player never bought an upgrade.".into());
-    }
-    for t in (0..TYPES).filter(|&t| best.game.skill_unlocked(t) && best.diary.skill_presses[t] == 0) {
+    for t in (0..SKILLS).filter(|&t| best.game.skill_unlocked(t) && best.diary.skill_presses[t] == 0) {
         notes.push(format!("The {} skill was never used.", TYPE_NAMES[t]));
     }
     notes
@@ -87,23 +96,25 @@ fn main() {
     let d = Data::load();
     let limit = HOURS * 3600.0;
 
+    let year = play_year(&d, d.region_ends[REGIONS - 1] * PER, 1000.0 * 86400.0);
     let best = play_best(&d, &[SkillUse::Bosses, SkillUse::Always], KEEP, MAX_ZONE, limit);
     let plain = play_best(&d, &[SkillUse::Never], KEEP, MAX_ZONE, limit);
-    let casual = play_casual(&d, 120.0, MAX_ZONE, limit);
+    let casual = play_casual(&d, 1800.0, MAX_ZONE, limit * 4.0);
 
     let last: BTreeMap<String, Times> =
         std::fs::read_to_string(root.join(LAST)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    let (b, c, p) = (times(&best), times(&casual), times(&plain));
+    let (b, c, p, y) = (times(&best), times(&casual), times(&plain), times(&year));
     let mut out = String::new();
     let w = &mut out;
     let _ = writeln!(w, "# Bot report\n");
-    let _ = writeln!(w, "Made by `cargo run --release --example bot` (in `rust/`). Three bots play {HOURS:.0} hours of the real game rules.\n");
-    let _ = writeln!(w, "- **Best**: never sleeps, tries every plan it knows every few minutes and keeps the best.");
-    let _ = writeln!(w, "- **Casual**: looks at the game every 2 minutes, spends its gold and presses its skills.");
-    let _ = writeln!(w, "- **No skills**: the best player, but never presses a skill.\n");
+    let _ = writeln!(w, "Made by `cargo run --release --example bot` (in `rust/`). The bots play the real game rules.\n");
+    let _ = writeln!(w, "- **Year**: plays the whole journey well, skipping ahead while farming.");
+    let _ = writeln!(w, "- **Best**: plays every hit up to zone {MAX_ZONE}. Tries every plan it knows every few minutes and keeps the best.");
+    let _ = writeln!(w, "- **No skills**: the best player, but never presses a type skill.");
+    let _ = writeln!(w, "- **Casual**: looks at the game every 30 minutes, spends its gold, fights and presses its skills.\n");
 
     let mut problems: Vec<&String> = vec![];
-    for p in [&best, &plain, &casual].iter().flat_map(|r| &r.watch.problems) {
+    for p in [&year, &best, &plain, &casual].iter().flat_map(|r| &r.watch.problems) {
         if !problems.contains(&p) {
             problems.push(p);
         }
@@ -119,28 +130,57 @@ fn main() {
         let _ = writeln!(w);
     };
     list(w, "Problems", "None found.", &problems.iter().map(|p| p.to_string()).collect::<Vec<_>>());
-    list(w, "Worth a look", "Nothing stood out.", &worth_a_look(&d, &best));
+    list(w, "Worth a look", "Nothing stood out.", &worth_a_look(&d, &best, &year));
 
-    let _ = writeln!(w, "## How long it takes\n");
-    let _ = writeln!(w, "| Zone | Big creature | Best | Since last time | Casual | No skills | Best player's DPS |");
-    let _ = writeln!(w, "| --- | --- | --- | --- | --- | --- | --- |");
+    let _ = writeln!(w, "## The whole journey (Year)\n");
+    let _ = writeln!(w, "It takes {} of perfect play. The plan is a year: creature number N in about N minutes.\n", clock(year.seconds));
+    let _ = writeln!(w, "| Region | First gym badge | Eighth badge | Last creature | First Elite Four member | Champion | Since last time | Typical creature | Longest creature |");
+    let _ = writeln!(w, "| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    let each = waits(&d, &year);
+    for r in 0..REGIONS {
+        let win = |who: usize| year.diary.wins.iter().find(|x| (x.0, x.1) == (r, who)).map(|x| x.2);
+        let day = |s: Option<f64>| s.map_or("-".to_string(), |s| format!("day {:.1}", s / 86400.0));
+        let end = d.region_ends[r] * PER;
+        let mut t: Vec<(f64, u32)> = each.iter().filter(|e| e.0 == r).map(|e| (e.1, e.2)).collect();
+        t.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mid, long) = (t.get(t.len() / 2), t.last());
+        let _ = writeln!(
+            w,
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+            d.regions[r].name,
+            day((0..GYMS).filter_map(win).reduce(f64::min)),
+            day((0..GYMS).filter_map(win).reduce(f64::max)),
+            day(y.get(&end).copied()),
+            day(win(GYMS)),
+            day(win(CHAMPION)),
+            win(CHAMPION).map_or("-".into(), |s| change(s, last.get("champions").and_then(|l| l.get(&(r as u32))))),
+            mid.map_or("-".into(), |x| clock(x.0)),
+            long.map_or("-".into(), |x| format!("{} ({})", clock(x.0), d.dex[x.1 as usize - 1].name)),
+        );
+    }
+
+    let _ = writeln!(w, "\n## The start, hit by hit\n");
+    let _ = writeln!(w, "| Zone | Big creature | Best | Since last time | No skills | Casual | Year | Best player's DPS |");
+    let _ = writeln!(w, "| --- | --- | --- | --- | --- | --- | --- | --- |");
     let dash = |t: Option<&f64>| t.map_or("-".to_string(), |&s| clock(s));
     for s in &best.diary.stops {
         let then = last.get("best").and_then(|l| l.get(&s.zone));
+        let z = &s.zone;
         let _ = writeln!(
             w,
-            "| {} | {} | {} | {} | {} | {} | {} |",
-            s.zone, s.news, clock(s.seconds), change(s.seconds, then), dash(c.get(&s.zone)), dash(p.get(&s.zone)), format_number(s.dps)
+            "| {z} | {} | {} | {} | {} | {} | {} | {} |",
+            s.news, clock(s.seconds), change(s.seconds, then), dash(p.get(z)), dash(c.get(z)), dash(y.get(z)), format_number(s.dps)
         );
     }
-    let end = |r: &Run| r.diary.stops.last().map_or(0, |s| s.zone);
-    let _ = writeln!(w, "\nIn {HOURS:.0} hours the Big creatures fall up to zone {} (best), {} (casual) and {} (no skills).", end(&best), end(&casual), end(&plain));
+    let badges: Vec<String> = best.diary.wins.iter().map(|x| format!("{} at {}", d.regions[x.0].trainers[x.1].name, clock(x.2))).collect();
+    let _ = writeln!(w, "\nThe best player's badges: {}.", if badges.is_empty() { "none".into() } else { badges.join(", ") });
     let presses: u32 = best.diary.skill_presses.iter().sum();
-    let _ = writeln!(w, "The best player bought {} levels and {} upgrades, and pressed skills {presses} times.", best.diary.levels, best.diary.upgrades);
+    let _ = writeln!(w, "It bought {} levels and {} moves, and pressed skills {presses} times.", best.diary.levels, best.diary.moves);
     print!("{out}");
 
     if save {
-        let now: BTreeMap<&str, &Times> = [("best", &b), ("casual", &c), ("no_skills", &p)].into();
+        let champions: Times = year.diary.wins.iter().filter(|x| x.1 == CHAMPION).map(|x| (x.0 as u32, x.2)).collect();
+        let now: BTreeMap<&str, &Times> = [("best", &b), ("casual", &c), ("no_skills", &p), ("champions", &champions)].into();
         std::fs::write(root.join(LAST), serde_json::to_string_pretty(&now).unwrap() + "\n").unwrap();
         std::fs::write(root.join(REPORT), &out).unwrap();
         println!("\nSaved to docs/BOT_REPORT.md");

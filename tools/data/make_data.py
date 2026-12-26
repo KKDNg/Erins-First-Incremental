@@ -1,0 +1,90 @@
+"""Makes data/dex.json (types), chart.json, moves.json, attack.json and leagues.json.
+
+    python3 tools/data/make_data.py <folder with the PokeAPI CSV files>
+
+CSV files: https://github.com/PokeAPI/pokeapi/tree/master/data/v2/csv
+Teams in leagues.txt come from pokemondb.net's gym leader pages (first battles); Galar's cup from samurai-gamers.com.
+A Pokemon has the types it had in the generation it first appeared in, so Fairy first shows up in Gen 6.
+"""
+import csv, json, sys, unicodedata, pathlib, re
+D = pathlib.Path(sys.argv[1]); HERE = pathlib.Path(__file__).parent; OUT = HERE.parent.parent / "data"
+R = lambda f: list(csv.DictReader(open(D / (f + ".csv"), encoding="utf-8")))
+ENDS = (151, 251, 386, 493, 649, 721, 809, 905, 1025)
+gen = lambda i: next(g for g, m in enumerate(ENDS, 1) if i <= m)
+TYPES = "normal fire water electric grass ice fighting poison ground flying psychic bug rock ghost dragon dark steel fairy".split()
+tid = {r["id"]: r["identifier"] for r in R("types")}
+
+now, past = {}, {}
+for r in R("pokemon_types"):
+    if int(r["pokemon_id"]) <= 1025: now.setdefault(int(r["pokemon_id"]), {})[int(r["slot"])] = TYPES.index(tid[r["type_id"]])
+for r in R("pokemon_types_past"):
+    if int(r["pokemon_id"]) <= 1025: past.setdefault(int(r["pokemon_id"]), {}).setdefault(int(r["generation_id"]), {})[int(r["slot"])] = TYPES.index(tid[r["type_id"]])
+def types(i):
+    # Past types hold up to and including their generation: take the earliest entry that covers the debut.
+    old = [g for g in sorted(past.get(i, {})) if g >= gen(i)]
+    t = past[i][old[0]] if old else now[i]
+    return [t[k] for k in sorted(t)]
+dex = json.load(open(OUT / "dex.json", encoding="utf-8"))
+for i, e in enumerate(dex, 1):
+    t = types(i); e[1] = t[0]; e[2] = t[1] if len(t) > 1 else -1
+json.dump(dex, open(OUT / "dex.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+
+chart = [[1.0] * 18 for _ in TYPES]
+for r in R("type_efficacy"):
+    a, b = tid.get(r["damage_type_id"]), tid.get(r["target_type_id"])
+    if a in TYPES and b in TYPES: chart[TYPES.index(a)][TYPES.index(b)] = int(r["damage_factor"]) / 100
+json.dump(chart, open(OUT / "chart.json", "w"), separators=(",", ":"))
+
+mv = {r["id"]: r for r in R("moves")}
+mname = {r["move_id"]: r["name"].replace("\u2019", "'") for r in R("move_names") if r["local_language_id"] == "9"}
+from_ = json.load(open(OUT / "evolves_from.json"))
+versions = {1: ["1"], 2: ["3"], 3: ["5"], 4: ["8"], 5: ["11"], 6: ["15"], 7: ["17", "18"], 8: ["20", "25"], 9: ["25"]}
+raw = {}
+for r in R("pokemon_moves"):
+    i = int(r["pokemon_id"])
+    if i <= 1025 and r["pokemon_move_method_id"] == "1" and int(r["level"]) > 1:
+        d = raw.setdefault((i, r["version_group_id"]), {}); d[r["move_id"]] = min(int(r["level"]), d.get(r["move_id"], 999))
+own = {}
+for i in range(1, 1026):
+    own[i] = next((raw[(i, v)] for v in versions[gen(i)] if raw.get((i, v))), None)
+index, moves, learn = {}, [], []
+for i in range(1, 1026):
+    s = i
+    while s and not own[s]: s = from_[s - 1]   # stone evolutions learn what their earlier form does
+    row = []
+    for m, l in sorted((own[s] if s else {}).items(), key=lambda x: (x[1], int(x[0]))):
+        if m not in index:
+            index[m] = len(moves)
+            status = mv[m]["damage_class_id"] == "1"
+            moves.append([mname[m], 0 if status else int(mv[m]["power"] or 60)])
+        row.append([l, index[m]])
+    learn.append(row)
+json.dump({"moves": moves, "learn": learn}, open(OUT / "moves.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+
+S = {}
+for r in R("pokemon_stats"):
+    if int(r["pokemon_id"]) <= 1025: S.setdefault(int(r["pokemon_id"]), {})[r["stat_id"]] = int(r["base_stat"])
+json.dump([max(S[i]["2"], S[i]["4"]) for i in range(1, 1026)], open(OUT / "attack.json", "w"), separators=(",", ":"))
+
+plain = lambda s: re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower())
+number = {plain(e[0]): i for i, e in enumerate(dex, 1)}
+out, region = [], None
+for line in open(HERE / "leagues.txt", encoding="utf-8"):
+    line = line.strip()
+    if not line or line.startswith("#"): continue
+    if line.startswith("="):
+        region = {"region": line[1:].strip(), "trainers": []}; out.append(region); continue
+    who, place, prize, typ, team = [x.strip() for x in line.split("|")]
+    t = []
+    for p in team.split(","):
+        n, l = p.strip().rsplit(" ", 1)
+        k = number[plain(n)]
+        assert k <= ENDS[len(out) - 1], (who, n)
+        t.append([k, int(l)])
+    region["trainers"].append({"name": who, "place": place, "prize": prize, "type": TYPES.index(typ.lower()) if typ != "-" else -1, "team": t})
+assert len(out) == 9 and all(len(r["trainers"]) == 13 for r in out), [(r["region"], len(r["trainers"])) for r in out]
+json.dump(out, open(OUT / "leagues.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+print("moves", len(moves), "learned", sum(map(len, learn)), "most", max(map(len, learn)), "average attack", sum(json.load(open(OUT / "attack.json"))) / 1025)
+print("no moves:", [dex[i][0] for i in range(1025) if not learn[i]])
+from collections import Counter
+for g in range(1, 10): print(g, out[g-1]["region"], Counter(TYPES[t] for i in range(1, 1026) if gen(i) == g for t in types(i)).most_common()[-4:], [r for r in ("dark","steel","fairy") if any(TYPES.index(r) in types(i) for i in range(1,1026) if gen(i)==g)])

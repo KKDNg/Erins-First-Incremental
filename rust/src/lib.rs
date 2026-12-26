@@ -5,7 +5,7 @@ pub mod bot;
 pub mod rules;
 
 use godot::prelude::*;
-use rules::{Data, Event, Game, Qty, TYPES};
+use rules::{Data, Event, Game, MoveKind, Qty, CHAMPION, GYMS, REGIONS, SKILLS, TRAINERS, TYPE_REGION};
 
 struct IncrementalExtension;
 
@@ -41,7 +41,18 @@ fn qty(q: i64) -> Qty {
 }
 
 fn ok_type(i: i64) -> Option<usize> {
-    (0..TYPES as i64).contains(&i).then_some(i as usize)
+    (0..SKILLS as i64).contains(&i).then_some(i as usize)
+}
+
+/// A trainer battle: region 0 to 8, and 0 to 7 for gyms, 8 to 11 for the Elite Four, 12 for the Champion.
+fn ok_trainer(r: i64, who: i64) -> Option<(usize, usize)> {
+    ((0..REGIONS as i64).contains(&r) && (0..TRAINERS as i64).contains(&who)).then_some((r as usize, who as usize))
+}
+
+fn trainer_event(d: &mut VarDictionary, kind: &str, region: usize, who: usize) {
+    d.set("kind", kind);
+    d.set("region", region as i64);
+    d.set("who", who as i64);
 }
 
 #[godot_api]
@@ -88,7 +99,9 @@ impl IncrementalGame {
 
     /// Events since the last call, oldest first. Each is a dictionary with a "kind" key:
     /// spawned, hit (damage), killed (gold, boss), zone_opened (zone), hero_joined (number),
-    /// hero_evolved (from, number), skill_unlocked (type), boss_failed (auto_was_on), doubled (number).
+    /// hero_evolved (from, number), skill_unlocked (type), boss_failed (auto_was_on), doubled (number),
+    /// gym_opened / battle_started / battle_won (first) / battle_lost (region, who), league_reached (region),
+    /// region_opened (region).
     #[func]
     fn take_events(&mut self) -> Array<VarDictionary> {
         let mut out = Array::new();
@@ -131,6 +144,21 @@ impl IncrementalGame {
                 Event::SkillUnlocked(t) => {
                     d.set("kind", "skill_unlocked");
                     d.set("type", t as i64);
+                }
+                Event::GymOpened { region, who } => trainer_event(&mut d, "gym_opened", region, who),
+                Event::BattleStarted { region, who } => trainer_event(&mut d, "battle_started", region, who),
+                Event::BattleLost { region, who } => trainer_event(&mut d, "battle_lost", region, who),
+                Event::BattleWon { region, who, first } => {
+                    trainer_event(&mut d, "battle_won", region, who);
+                    d.set("first", first);
+                }
+                Event::LeagueReached(region) => {
+                    d.set("kind", "league_reached");
+                    d.set("region", region as i64);
+                }
+                Event::RegionOpened(region) => {
+                    d.set("kind", "region_opened");
+                    d.set("region", region as i64);
                 }
             }
             out.push(&d);
@@ -193,7 +221,12 @@ impl IncrementalGame {
     }
     #[func]
     fn boss_time_total(&self) -> f64 {
-        rules::BOSS_TIME
+        self.game.battle.map_or(rules::BOSS_TIME, |b| rules::battle_time(b.who))
+    }
+    /// Seconds until a trainer battle begins, 0 once it has.
+    #[func]
+    fn battle_intro(&self) -> f64 {
+        self.game.monster.as_ref().map_or(0.0, |m| m.intro)
     }
     /// Pokédex number (1 to 1025) of the monster.
     #[func]
@@ -202,7 +235,11 @@ impl IncrementalGame {
     }
     #[func]
     fn monster_name(&self) -> GString {
-        GString::from(self.data.display_name(self.game.zone).as_str())
+        let name = match self.game.battle {
+            Some(b) => format!("{}'s {}", self.data.regions[b.region].trainers[b.who].name, self.data.dex[self.sp()].name),
+            None => self.data.display_name(self.game.zone),
+        };
+        GString::from(name.as_str())
     }
     #[func]
     fn monster_types(&self) -> PackedInt32Array {
@@ -237,7 +274,12 @@ impl IncrementalGame {
 
     #[func]
     fn type_count(&self) -> i64 {
-        TYPES as i64
+        SKILLS as i64
+    }
+    /// Whether the player has reached the generation this type first appears in.
+    #[func]
+    fn type_visible(&self, t: i64) -> bool {
+        ok_type(t).is_some_and(|t| TYPE_REGION[t] <= self.data.region_of(self.game.highest))
     }
     #[func]
     fn type_name(&self, t: i64) -> GString {
@@ -285,13 +327,6 @@ impl IncrementalGame {
     fn hero_count(&self) -> i64 {
         self.game.heroes.len() as i64
     }
-    /// Positions in the order to list them: highest Pokédex number first, the Trainer last.
-    #[func]
-    fn hero_order(&self) -> PackedInt32Array {
-        let mut order: Vec<i32> = (0..self.game.heroes.len() as i32).collect();
-        order.sort_by_key(|&i| std::cmp::Reverse(self.game.heroes[i as usize].number));
-        order.into_iter().collect()
-    }
     /// Pokédex number, 0 for the Trainer.
     #[func]
     fn hero_number(&self, i: i64) -> i64 {
@@ -338,52 +373,171 @@ impl IncrementalGame {
     fn hero_levels_for(&self, i: i64, q: i64) -> i64 {
         self.ok_hero(i).map_or(0, |i| self.game.bulk(i, qty(q)).0 as i64)
     }
-    /// True once after loading a save from before creatures were heroes, whose gold was given back.
+    /// True once after loading a save from before moves and gyms, whose levels were turned back into gold.
     #[func]
     fn take_refunded(&mut self) -> bool {
         std::mem::take(&mut self.game.refunded)
     }
 
-    // ----- upgrades: 7 per hero, none for the Trainer -----
+    // ----- moves: numbered as in data/moves.json; the Trainer has none -----
 
+    /// Every move the hero can learn, lowest level first, and after them any it only learned before evolving.
     #[func]
-    fn upgrade_count(&self) -> i64 {
-        7
+    fn hero_moves(&self, i: i64) -> PackedInt32Array {
+        let Some(i) = self.ok_hero(i) else { return PackedInt32Array::new() };
+        let h = &self.game.heroes[i];
+        let own = h.learns(&self.data);
+        let old = h.known.iter().filter(|&&m| !own.iter().any(|l| l.1 == m));
+        own.iter().map(|l| &l.1).chain(old).map(|&m| m as i32).collect()
     }
     #[func]
-    fn upgrade_level(&self, k: i64) -> i64 {
-        rules::UPGRADE_LEVELS.get(k as usize).map_or(0, |&l| l as i64)
+    fn move_name(&self, m: i64) -> GString {
+        GString::from(self.ok_move(m).map_or("", |m| self.data.moves[m as usize].name.as_str()))
     }
+    /// What learning it does: "+180% Damage".
     #[func]
-    fn hero_has_upgrades(&self, i: i64) -> bool {
-        self.ok_hero(i).is_some_and(|i| self.game.heroes[i].has_upgrades())
-    }
-    #[func]
-    fn upgrade_price(&self, i: i64, k: i64) -> f64 {
-        self.ok_upgrade(i, k).map_or(0.0, |(i, k)| self.game.heroes[i].upgrade_price(k))
-    }
-    #[func]
-    fn upgrade_text(&self, i: i64, k: i64) -> GString {
-        let Some((i, k)) = self.ok_upgrade(i, k) else { return GString::new() };
-        let c = self.data.creature(self.game.heroes[i].number);
-        let text = match rules::upgrade(c.map_or(0, |c| c.family), k) {
-            rules::Upgrade::Own(x) => format!("{} hits {x} times as hard", c.map_or(rules::TRAINER_NAME, |c| &c.name)),
-            rules::Upgrade::All(x) => format!("every hero does {:.0}% more damage", x * 100.0),
-            rules::Upgrade::Gold(x) => format!("{:.0}% more gold", x * 100.0),
-        };
+    fn move_text(&self, m: i64) -> GString {
+        let text = self.ok_move(m).map_or(String::new(), |m| match self.data.moves[m as usize].kind {
+            MoveKind::Attack(x) => format!("+{:.0}% Damage", (x - 1.0) * 100.0),
+            MoveKind::Team => format!("Whole Team +{:.0}% Damage", (rules::TEAM_MOVE - 1.0) * 100.0),
+            MoveKind::Gold => format!("+{:.0}% Gold", (rules::GOLD_MOVE - 1.0) * 100.0),
+        });
         GString::from(text.as_str())
     }
+    /// Hero level needed to learn it (0 if this hero only knows it from before it evolved).
     #[func]
-    fn upgrade_owned(&self, i: i64, k: i64) -> bool {
-        self.ok_upgrade(i, k).is_some_and(|(i, k)| self.game.heroes[i].owns(k))
+    fn move_level(&self, i: i64, m: i64) -> i64 {
+        self.ok_hero(i).zip(self.ok_move(m)).and_then(|(i, m)| self.game.move_level(&self.data, i, m)).unwrap_or(0) as i64
     }
     #[func]
-    fn upgrade_affordable(&self, i: i64, k: i64) -> bool {
-        self.ok_upgrade(i, k).is_some_and(|(i, k)| self.game.can_buy_upgrade(i, k))
+    fn move_price(&self, i: i64, m: i64) -> f64 {
+        self.ok_hero(i).map_or(0.0, |k| self.game.heroes[k].move_price(self.move_level(i, m) as u32))
     }
     #[func]
-    fn buy_upgrade(&mut self, i: i64, k: i64) -> bool {
-        self.ok_upgrade(i, k).is_some_and(|(i, k)| self.game.buy_upgrade(i, k))
+    fn knows_move(&self, i: i64, m: i64) -> bool {
+        self.ok_hero(i).zip(self.ok_move(m)).is_some_and(|(i, m)| self.game.heroes[i].knows(m))
+    }
+    #[func]
+    fn can_learn(&self, i: i64, m: i64) -> bool {
+        self.ok_hero(i).zip(self.ok_move(m)).is_some_and(|(i, m)| self.game.can_learn(&self.data, i, m))
+    }
+    #[func]
+    fn learn(&mut self, i: i64, m: i64) -> bool {
+        self.ok_hero(i).zip(self.ok_move(m)).is_some_and(|(i, m)| self.game.learn(&self.data, i, m))
+    }
+
+    // ----- regions, gyms and leagues -----
+
+    #[func]
+    fn region_count(&self) -> i64 {
+        REGIONS as i64
+    }
+    /// The region the best zone is in.
+    #[func]
+    fn region(&self) -> i64 {
+        self.data.region_of(self.game.highest) as i64
+    }
+    #[func]
+    fn region_name(&self, r: i64) -> GString {
+        GString::from(ok_trainer(r, 0).map_or("", |(r, _)| self.data.regions[r].name.as_str()))
+    }
+    #[func]
+    fn region_last_zone(&self, r: i64) -> i64 {
+        ok_trainer(r, 0).map_or(0, |(r, _)| (self.data.region_ends[r] * rules::PER) as i64)
+    }
+    #[func]
+    fn trainer_name(&self, r: i64, who: i64) -> GString {
+        GString::from(ok_trainer(r, who).map_or("", |(r, w)| self.data.regions[r].trainers[w].name.as_str()))
+    }
+    #[func]
+    fn trainer_place(&self, r: i64, who: i64) -> GString {
+        GString::from(ok_trainer(r, who).map_or("", |(r, w)| self.data.regions[r].trainers[w].place.as_str()))
+    }
+    /// The badge, ribbon or trophy for beating them.
+    #[func]
+    fn trainer_prize(&self, r: i64, who: i64) -> GString {
+        GString::from(ok_trainer(r, who).map_or("", |(r, w)| self.data.regions[r].trainers[w].prize.as_str()))
+    }
+    /// The type their prize boosts, -1 for a Champion.
+    #[func]
+    fn trainer_type(&self, r: i64, who: i64) -> i64 {
+        ok_trainer(r, who).map_or(-1, |(r, w)| self.data.regions[r].trainers[w].kind as i64)
+    }
+    /// Pokédex numbers of their team, in fighting order.
+    #[func]
+    fn trainer_team(&self, r: i64, who: i64) -> PackedInt32Array {
+        ok_trainer(r, who).map_or_else(PackedInt32Array::new, |(r, w)| self.data.regions[r].trainers[w].team.iter().map(|m| m.0 as i32).collect())
+    }
+    #[func]
+    fn gym_zone(&self, r: i64, who: i64) -> i64 {
+        ok_trainer(r, who).filter(|x| x.1 < GYMS).map_or(0, |(r, w)| self.data.gym_zone(r, w) as i64)
+    }
+    #[func]
+    fn has_badge(&self, r: i64, who: i64) -> bool {
+        ok_trainer(r, who).is_some_and(|(r, w)| self.game.has_badge(r, w))
+    }
+    /// Gym badges earned in a region, 0 to 8.
+    #[func]
+    fn badge_count(&self, r: i64) -> i64 {
+        ok_trainer(r, 0).map_or(0, |(r, _)| (self.game.badges[r] & 0xff).count_ones() as i64)
+    }
+    /// What a prize does: "Rock x2, Everyone +25%".
+    #[func]
+    fn prize_text(&self, r: i64, who: i64) -> GString {
+        let text = ok_trainer(r, who).map_or(String::new(), |(r, w)| {
+            let all = (rules::BADGE_ALL - 1.0) * 100.0;
+            match usize::try_from(self.data.regions[r].trainers[w].kind) {
+                _ if w == CHAMPION => format!("Everyone x{:.0}", rules::TROPHY_ALL),
+                Ok(t) => format!("{} x{:.0}, Everyone +{all:.0}%", rules::TYPE_NAMES[t], rules::BADGE_TYPE),
+                Err(_) => format!("Everyone +{all:.0}%"),
+            }
+        });
+        GString::from(text.as_str())
+    }
+    /// Everyone's damage multiplier from all badges, ribbons and trophies together.
+    #[func]
+    fn badges_all(&self) -> f64 {
+        self.game.badge_boosts(&self.data).all
+    }
+    /// One type's extra multiplier from all of them.
+    #[func]
+    fn badges_type(&self, t: i64) -> f64 {
+        usize::try_from(t).ok().filter(|&t| t < rules::TYPES).map_or(1.0, |t| self.game.badge_boosts(&self.data).by_type[t])
+    }
+    /// The region whose league is the only thing left to beat, or -1.
+    #[func]
+    fn at_league(&self) -> i64 {
+        self.game.at_league(&self.data).map_or(-1, |r| r as i64)
+    }
+    #[func]
+    fn can_challenge(&self, r: i64, who: i64) -> bool {
+        ok_trainer(r, who).is_some_and(|(r, w)| self.game.can_challenge(&self.data, r, w))
+    }
+    #[func]
+    fn challenge(&mut self, r: i64, who: i64) -> bool {
+        ok_trainer(r, who).is_some_and(|(r, w)| self.game.challenge(&self.data, r, w, &mut self.events))
+    }
+    /// Stop the trainer battle and go back to the zone.
+    #[func]
+    fn leave_battle(&mut self) {
+        self.game.leave_battle(&self.data, &mut self.events);
+    }
+    #[func]
+    fn in_battle(&self) -> bool {
+        self.game.battle.is_some()
+    }
+    #[func]
+    fn battle_region(&self) -> i64 {
+        self.game.battle.map_or(-1, |b| b.region as i64)
+    }
+    #[func]
+    fn battle_who(&self) -> i64 {
+        self.game.battle.map_or(-1, |b| b.who as i64)
+    }
+    /// How many of the trainer's team are beaten.
+    #[func]
+    fn battle_beaten(&self) -> i64 {
+        self.game.battle.map_or(0, |b| b.mon as i64)
     }
 
     // ----- saving -----
@@ -412,7 +566,7 @@ impl IncrementalGame {
 
     // ----- helpers -----
 
-    /// Whole number for display, Clicker Heroes style: 33,840 / 146M / 10,191M (rounded down).
+    /// Number for display: 33,840 in full, then 1.46e8 (rounded down).
     #[func]
     fn format_number(&self, n: f64) -> GString {
         GString::from(format_number(n).as_str())
@@ -430,8 +584,8 @@ impl IncrementalGame {
         usize::try_from(i).ok().filter(|&i| i < self.game.heroes.len())
     }
 
-    fn ok_upgrade(&self, i: i64, k: i64) -> Option<(usize, usize)> {
-        self.ok_hero(i).filter(|_| (0..7).contains(&k)).map(|i| (i, k as usize))
+    fn ok_move(&self, m: i64) -> Option<u16> {
+        u16::try_from(m).ok().filter(|&m| (m as usize) < self.data.moves.len())
     }
 
     fn sp(&self) -> usize {
@@ -439,32 +593,34 @@ impl IncrementalGame {
     }
 }
 
-/// Whole number for display, rounded down.
+/// Number for display, rounded down.
 pub fn format_number(n: f64) -> String {
     format_whole(n, false)
 }
 
-/// Whole numbers only, like Clicker Heroes: use the smallest suffix that leaves at most 5 digits,
-/// with commas. 950, 33,840, 146M, 10,191M, 37,586Qa. Past the suffixes: 12,345e36.
+/// Whole numbers with commas up to 99,999, then scientific notation with three digits: 1.46e8.
 pub fn format_whole(n: f64, round_up: bool) -> String {
     if !n.is_finite() {
         return "Infinity".into();
     }
     let n = n.max(0.0);
-    const U: [&str; 12] = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
     let whole = |v: f64| if round_up { (v - 1e-9).ceil().max(0.0) } else { (v + 1e-9).floor() };
-    let mut tier = 0usize;
-    loop {
-        let v = whole(n / 1000f64.powi(tier as i32));
-        if v < 100_000.0 {
-            let s = commas(v as u64);
-            return if tier < U.len() { format!("{s}{}", U[tier]) } else { format!("{s}e{}", tier * 3) };
-        }
-        tier += 1;
-        if tier > 400 {
-            return "Infinity".into();
-        }
+    if whole(n) < 100_000.0 {
+        return commas(whole(n) as u64);
     }
+    let mut e = n.log10().floor() as i32;
+    let digits = |e: i32| {
+        let v = n / 10f64.powi(e - 2);
+        if round_up { (v - 1e-6).ceil() } else { (v + 1e-6).floor() }
+    };
+    // log10 can be off by a hair next to a power of ten, and rounding up can carry over.
+    if digits(e) >= 1000.0 {
+        e += 1;
+    } else if digits(e) < 100.0 {
+        e -= 1;
+    }
+    let v = digits(e) as u64;
+    format!("{}.{:02}e{e}", v / 100, v % 100)
 }
 
 fn commas(v: u64) -> String {
@@ -488,13 +644,18 @@ mod tests {
         assert_eq!(f(2.5), "2");
         assert_eq!(f(950.0), "950");
         assert_eq!(f(33_840.0), "33,840");
-        assert_eq!(f(146_700_000.0), "146M");
-        assert_eq!(f(10_191_000_000.0), "10,191M");
-        assert_eq!(f(509e9), "509B");
-        assert_eq!(f(37_586e15), "37,586Qa");
-        assert_eq!(f(1.6e3), "1,600");
+        assert_eq!(f(99_999.9), "99,999");
+        assert_eq!(f(100_000.0), "1.00e5");
+        assert_eq!(f(146_700_000.0), "1.46e8");
+        assert_eq!(f(9.999e20), "9.99e20");
+        assert_eq!(format_whole(9.999e20, true), "1.00e21");
+        assert_eq!(format_whole(146_700_000.0, true), "1.47e8");
+        assert_eq!(f(1e276), "1.00e276");
+        assert_eq!(f(2.75e275), "2.75e275");
         assert_eq!(format_whole(5.35, true), "6");
         assert_eq!(format_whole(5.0, true), "5");
-        assert!(f(1e40).ends_with("e36"));
+        for e in 5..300 {
+            assert_eq!(f(10f64.powi(e)), format!("1.00e{e}"));
+        }
     }
 }
