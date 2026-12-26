@@ -3,7 +3,7 @@
 All the pictures the game uses. This is the only place to add or change them.
 
 - `creatures/`: the 1,025 creatures, named by Pokédex number (`0001.webp` to `1025.webp`). To replace one, add your picture with the same number, like `25.png` or `0025.png`. A PNG or JPG beats the old WebP by itself.
-- `shiny/`: shiny pictures, named by Pokédex number like `creatures/` (`25.png` or `0025.png`). Not used yet: the shiny mechanic is being designed.
+- `shiny/`: the 1,025 shiny pictures, named by Pokédex number like `creatures/`. To replace one, add yours with the same number.
 - `types/`: the type icons, named by type (`fire.png`). To replace one, save over it. Kanto uses 15 types; `dark` and `steel` appear with Johto, `fairy` with Kalos and `stellar` with Paldea.
 - `badges/`: optional. Add `Boulder Badge.png` (or just `boulder.png`) to replace the drawn badge. The same goes for ribbons (`Lorelei's Ribbon.png`) and trophies (`Kanto Trophy.png`).
 - `trainers/`: optional. Add `Brock.png`, `Lorelei.png`, `Blue.png` and so on, and they appear when their battle is about to start.

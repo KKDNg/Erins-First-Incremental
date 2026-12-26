@@ -29,15 +29,16 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] Elite Four and Champion at the end of every region; the next region opens after the Champion
 - [x] New types with their generation: Dark and Steel, Fairy, and a Stellar skill
 - [x] A year of perfect play from start to finish, tuned and tested by the bot
+- [x] Shinies: 1 in 4,096, a whole family turns shiny, a Shiny tab to collect and hunt them
+- [x] Overkill: leftover damage beats up to 10 at once
+- [x] Every creature has moves
+- [x] Time away counts in a hidden tab too
 - [x] Scientific notation, Capitalised Phrases, newest hero at the bottom, no zone number in names
 
 ## Next (owner: "the things you are reminding me of, unless you come up with cooler ideas")
 
 Ideas from Claude, none decided:
 
-- [ ] **Shinies** (owner wants this, 2026-12-26; being designed). Use shiny sprites from `images/shiny`, which the owner supplies. Odds from the games: 1 in 4,096 (1 in 8,192 in Gens 1 to 5)
-  - Claude's proposal: any normal creature can appear shiny. Beating it turns that family's hero shiny for good, also after evolving. It hits x2 and the whole team gets +2%, so hunting old creatures stays worthwhile. Repeats pay gold. A Hunt button on each hero goes to its zone. Kills while away count
-  - Measured with the bot at 1 in 4,096: about 20 million kills in the perfect year, so about 4,900 shinies, but only about 390 of 1,025 creatures (280 of 540 families) without hunting. Kanto alone: about 80 shinies of 33 creatures. Hunting one on purpose in an old zone takes 41 minutes on average (0.6 seconds a kill)
 - [ ] **Critical hits by speed**: each hero's chance of a double hit comes from its base Speed, so fast, weak creatures matter
 - [ ] **Roaming legendaries** instead of treasure chests: now and then one appears for a few seconds and pays a lot if you beat it in time
 - [ ] **Held items** instead of ancients: spend prestige tokens on Leftovers, Choice Band, Amulet Coin and so on, one idea per item
@@ -48,7 +49,7 @@ Ideas from Claude, none decided:
 - [ ] Treasure chests, and critical hits redesigned for a game without tapping
 - [ ] Ascension: souls from primal Big creatures and levels, +10% damage per soul; resets heroes and levels
 - [ ] Ancients, including Affinity (boost one chosen type)
-- [ ] Gilds and mystery gifts
+- [ ] Mystery gifts (and gilds, if shinies do not replace them)
 - [ ] Options screen: damage numbers, screen shake, sound, delete save
 
 ## Then: feel like a phone game

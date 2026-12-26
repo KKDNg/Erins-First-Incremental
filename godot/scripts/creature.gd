@@ -9,12 +9,18 @@ var has_second := false
 var stage := 0
 var family := 1
 var big := false
+var shiny := false:
+	set(v):
+		if v and not shiny:
+			_burst = 0.8
+		shiny = v
 var picture: Texture2D = null
 
 var _t := 0.0
 var _hit := 0.0
 var _dead := 0.0
 var _appear := 0.0
+var _burst := 0.0  # sparkles flying out when a shiny appears
 var _shape := 0
 var _bumps := PackedFloat32Array()
 
@@ -61,12 +67,44 @@ func _process(delta: float) -> void:
 	_t += delta
 	_hit = maxf(0.0, _hit - delta)
 	_appear = maxf(0.0, _appear - delta)
+	_burst = maxf(0.0, _burst - delta)
 	if _dead > 0.0:
 		_dead = maxf(0.0001, _dead - delta)
 	queue_redraw()
 
 
 func _draw() -> void:
+	_draw_creature()
+	if shiny:
+		draw_set_transform(Vector2.ZERO)
+		_draw_sparkles()
+
+
+## Little stars twinkling around a shiny, and a ring of them flying out when it appears.
+func _draw_sparkles() -> void:
+	var s := minf(size.x, size.y)
+	var c := Vector2(size.x * 0.5, size.y * 0.55)
+	for i in 9:
+		var twinkle := maxf(0.0, sin(_t * 2.6 + i * 2.1))
+		var a := i * 2.4 + 0.4
+		var at := c + Vector2(cos(a) * s * (0.3 + 0.03 * (i % 4)), sin(a) * s * (0.26 + 0.05 * (i % 3)))
+		_star(at, s * 0.045 * twinkle, Color(1.0, 0.95, 0.55, twinkle))
+	if _burst > 0.0:
+		var k := 1.0 - _burst / 0.8
+		for i in 10:
+			_star(c + Vector2.from_angle(TAU * i / 10.0 + 0.3) * s * (0.1 + 0.5 * k), s * 0.07 * (1.0 - k), Color(1, 1, 0.8, 1.0 - k))
+
+
+func _star(at: Vector2, r: float, col: Color) -> void:
+	if r < 0.5:
+		return
+	var pts := PackedVector2Array()
+	for i in 8:
+		pts.append(at + Vector2.from_angle(PI * i / 4.0) * (r if i % 2 == 0 else r * 0.28))
+	draw_colored_polygon(pts, col)
+
+
+func _draw_creature() -> void:
 	var s := minf(size.x, size.y)
 	var scale_by_stage: float = [0.72, 0.86, 1.0][clampi(stage, 0, 2)]
 	if big:

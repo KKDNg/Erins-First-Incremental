@@ -1,6 +1,6 @@
 """Copy creature pictures next to the web build, named by Pokédex number, with a manifest.
 
-Usage: python3 tools/web_pics.py godot/pics export/web/pics
+Usage: python3 tools/web_pics.py godot/pics export/web/pics   (and the same for godot/shiny)
 The game (godot/scripts/pics.gd) reads pics/manifest.json and downloads each picture when needed.
 Rules match pics.gd: the first number in the name is the Pokédex number (1 to 1025); if two files
 share a number, the one named with just the number wins.

@@ -39,7 +39,7 @@ const STELLAR := 18  # the skill that boosts everyone
 var qty_index := 0
 var _save_timer := 0.0
 var _row_timer := 0.0
-var _paused_at := 0.0
+var _clock_at := 0.0  # real time of the last frame, to notice time away
 var _strip_zone := 0  # zone the strip was last drawn for
 var _evolved := false
 
@@ -60,6 +60,7 @@ var hp_label: Label
 var timer_bar: ProgressBar
 var auto_button: Button
 var leave_button: Button
+var best_button: Button
 var trainer_picture: TextureRect
 var strip: HBoxContainer
 var fx_layer: Control
@@ -71,10 +72,11 @@ var gold_label: Label
 var dps_label: Label
 var best_label: Label
 var qty_buttons: Array[Button] = []
-var pages := {}  # "heroes", "gyms", "moves" -> page control
+var pages := {}  # "heroes", "gyms", "shiny", "moves" -> page control
 var page := "heroes"
 var tab_heroes: Button
 var tab_gyms: Button
+var tab_shiny: Button
 var _gyms_ready := -1  # how many trainers can be challenged; the tab shows it
 var hero_scroll: ScrollContainer
 var hero_list: VBoxContainer
@@ -88,6 +90,14 @@ var region_next: Button
 var bonus_box: HFlowContainer
 var gym_list: VBoxContainer
 var cards: Array[Dictionary] = []
+# Shiny page
+var shiny_region := 0
+var shiny_label: Label
+var shiny_bonus: Label
+var shiny_prev: Button
+var shiny_next: Button
+var shiny_grid: GridContainer
+var shiny_cells: Array[Dictionary] = []
 # Moves page
 var moves_title: Label
 var moves_list: VBoxContainer
@@ -101,6 +111,8 @@ func _ready() -> void:
 	_build()
 	Pics.setup(self, _on_picture_ready)
 	_load()
+	game.stir_random(randi())
+	_clock_at = Time.get_unix_time_from_system()
 	region_shown = game.region()
 	_rebuild_rows()
 	_refresh_monster()
@@ -268,14 +280,15 @@ func _build_left() -> void:
 	left.add_child(tabs)
 	tab_heroes = _tab(tabs, "Heroes", "heroes")
 	tab_gyms = _tab(tabs, "Gyms", "gyms")
+	tab_shiny = _tab(tabs, "Shiny", "shiny")
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.add_child(spacer)
 	for i in QTYS.size():
 		var b := Button.new()
 		b.text = QTY_LABELS[i]
-		b.custom_minimum_size = Vector2(56, 46)
-		b.add_theme_font_size_override("font_size", 18)
+		b.custom_minimum_size = Vector2(50, 46)
+		b.add_theme_font_size_override("font_size", 16)
 		b.pressed.connect(func() -> void:
 			qty_index = i
 			_refresh_rows())
@@ -305,7 +318,7 @@ func _build_left() -> void:
 	best_label = _label("", 20, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	best_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	totals.add_child(best_label)
-	pages = {"heroes": _build_heroes_page(), "gyms": _build_gyms_page(), "moves": _build_moves_page()}
+	pages = {"heroes": _build_heroes_page(), "gyms": _build_gyms_page(), "shiny": _build_shiny_page(), "moves": _build_moves_page()}
 	for p in pages.values():
 		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		sv.add_child(p)
@@ -315,7 +328,8 @@ func _build_left() -> void:
 func _tab(parent: Control, text: String, name_: String) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(104, 46)
+	b.custom_minimum_size = Vector2(80, 46)
+	b.add_theme_font_size_override("font_size", 19)
 	b.pressed.connect(func() -> void: _show_page(name_))
 	parent.add_child(b)
 	return b
@@ -330,6 +344,9 @@ func _show_page(name_: String) -> void:
 	if name_ == "gyms":
 		region_shown = game.region()
 		_rebuild_gyms()
+	elif name_ == "shiny":
+		shiny_region = game.region()
+		_rebuild_shiny()
 	_refresh_tabs()
 
 
@@ -337,7 +354,8 @@ func _show_page(name_: String) -> void:
 func _refresh_tabs() -> void:
 	var on := Color("#c07a2c")
 	var off := Color("#6b4a2b")
-	_style_button(tab_heroes, off if page == "gyms" else on, Color("#5c3612"))
+	_style_button(tab_heroes, off if page in ["gyms", "shiny"] else on, Color("#5c3612"))
+	_style_button(tab_shiny, on if page == "shiny" else off, Color("#5c3612"))
 	var ready := _gyms_ready > 0
 	tab_gyms.text = "Gyms (%d)" % _gyms_ready if ready else "Gyms"
 	_style_button(tab_gyms, Color("#b8860b") if ready else (on if page == "gyms" else off), GOLD if ready else Color("#5c3612"))
@@ -430,6 +448,9 @@ func _build_row(i: int) -> Dictionary:
 	top.add_theme_constant_override("separation", 5)
 	mid.add_child(top)
 	top.add_child(_label(game.name_of(number), 22, Color("#6a2c91")))
+	var shiny_tag := _label("Shiny", 15, Color("#b8860b"))
+	shiny_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(shiny_tag)
 	for ty in game.hero_types(i):
 		var icon := _type_icon(ty, 22)
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -464,7 +485,8 @@ func _build_row(i: int) -> Dictionary:
 	stand_in.size = Vector2(62, 62)
 
 	return {"i": i, "number": number, "card": card, "buy": buy, "level": level_l, "detail": detail, "moves": moves,
-		"all": all_button, "next": next, "picture": picture, "stand_in": stand_in, "colour": colour}
+		"all": all_button, "next": next, "picture": picture, "stand_in": stand_in, "colour": colour,
+		"tag": shiny_tag}
 
 
 func _move_button(parent: Control, share: float) -> Button:
@@ -493,14 +515,21 @@ func _picture(px: int) -> TextureRect:
 	return r
 
 
+## A creature's picture, the shiny one if asked for. Null while it downloads (website) or if there is none.
+func _creature_texture(number: int, shiny: bool) -> Texture2D:
+	var tex: Texture2D = Pics.get_picture(number + Pics.SHINY) if shiny else null
+	return tex if tex else Pics.get_picture(number)
+
+
 ## A small picture of a creature. On the website it fills in when the download arrives.
-func _creature_picture(number: int, px: int) -> TextureRect:
+func _creature_picture(number: int, px: int, shiny := false) -> TextureRect:
 	var r := _picture(px)
-	r.texture = Pics.get_picture(number)
-	if r.texture == null:
-		if not _waiting.has(number):
-			_waiting[number] = []
-		_waiting[number].append(r)
+	r.texture = _creature_texture(number, shiny)
+	var key := number + (Pics.SHINY if shiny else 0)
+	if Pics.get_picture(key) == null:
+		if not _waiting.has(key):
+			_waiting[key] = []
+		_waiting[key].append(r)
 	return r
 
 
@@ -508,7 +537,7 @@ func _creature_picture(number: int, px: int) -> TextureRect:
 func _set_row_picture(row: Dictionary) -> void:
 	var tex: Texture2D = null
 	if row["number"] > 0:
-		tex = Pics.get_picture(row["number"])
+		tex = _creature_texture(row["number"], game.is_shiny(row["number"]))
 	elif ResourceLoader.exists(TRAINER_PICTURE):
 		tex = load(TRAINER_PICTURE)
 	row["picture"].texture = tex
@@ -791,6 +820,115 @@ func _refresh_gyms() -> void:
 			bonus_box.add_child(h)
 
 
+# ---------------------------------------------------------------- shiny page
+
+func _build_shiny_page() -> Control:
+	var v := VBoxContainer.new()
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var turn := func(step: int) -> void:
+		shiny_region = clampi(shiny_region + step, 0, game.region_count() - 1)
+		_rebuild_shiny()
+	shiny_prev = _plain_button(head, "<", turn.bind(-1))
+	shiny_label = _label("", 24, Color("#6a2c91"), HORIZONTAL_ALIGNMENT_CENTER)
+	shiny_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(shiny_label)
+	shiny_next = _plain_button(head, ">", turn.bind(1))
+	shiny_bonus = _label("", 16, Color("#1e7e3e"), HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(shiny_bonus)
+	v.add_child(_wrapped("Any wild Pokémon can be shiny. Beat one and its whole family turns shiny: twice the damage, and the whole team gets +2%. Press a Pokémon to hunt for it.", 15))
+	var list: VBoxContainer = _scroll_list(v)[1]
+	shiny_grid = GridContainer.new()
+	shiny_grid.columns = 4
+	shiny_grid.add_theme_constant_override("h_separation", 6)
+	shiny_grid.add_theme_constant_override("v_separation", 6)
+	list.add_child(shiny_grid)
+	return v
+
+
+func _plain_button(parent: Control, text: String, pressed: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(48, 40)
+	b.pressed.connect(pressed)
+	parent.add_child(b)
+	return b
+
+
+## One cell per evolution family that starts in this region, shown as the member you have.
+func _rebuild_shiny() -> void:
+	for c in shiny_grid.get_children():
+		c.queue_free()
+	shiny_cells.clear()
+	(shiny_grid.get_parent().get_parent() as ScrollContainer).scroll_vertical = 0
+	for first in game.shiny_families(shiny_region):
+		var number := game.family_member(first)
+		var cell := Button.new()
+		cell.custom_minimum_size = Vector2(60, 118)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.clip_contents = true
+		cell.pressed.connect(func() -> void: _on_hunt(first))
+		shiny_grid.add_child(cell)
+		var v := VBoxContainer.new()
+		v.set_anchors_preset(Control.PRESET_FULL_RECT)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", -2)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(v)
+		var pic := _creature_picture(number, 66, game.is_shiny(first))
+		v.add_child(pic)
+		var title := _label(game.name_of(number), 14, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		title.clip_text = true
+		v.add_child(title)
+		var state := _label("", 14, SOFT_INK, HORIZONTAL_ALIGNMENT_CENTER)
+		v.add_child(state)
+		shiny_cells.append({"first": first, "cell": cell, "picture": pic, "title": title, "state": state, "now": ""})
+	_refresh_shiny()
+
+
+func _refresh_shiny() -> void:
+	var r := shiny_region
+	shiny_label.text = "%s  ·  Shiny %d/%d" % [game.region_name(r), game.shiny_count(r), shiny_cells.size()]
+	shiny_prev.disabled = r == 0
+	shiny_next.disabled = r >= game.region_count() - 1
+	var n := game.shiny_count(-1)
+	shiny_bonus.text = "Your %d Shin%s: Whole Team +%s%%" % [n, "y" if n == 1 else "ies", game.format_number(roundf(game.shiny_boost()))] if n > 0 \
+		else "1 In %s Is Shiny" % game.format_number(game.shiny_odds())
+	for c in shiny_cells:
+		var first: int = c["first"]
+		var zone := game.hunt_zone(first)
+		var now := "Hunt"
+		if game.is_shiny(first):
+			now = "Shiny"
+		elif game.highest_zone() < zone:
+			now = "Zone %d" % zone
+		elif not game.in_battle() and not game.auto_advance() and game.zone() == zone:
+			now = "Hunting..."
+		if c["now"] == now:
+			continue
+		c["now"] = now
+		c["state"].text = now
+		c["state"].add_theme_color_override("font_color", Color("#b8860b") if now == "Shiny" else (Color("#1e7e3e") if now.begins_with("Hunt") else SOFT_INK))
+		var met := game.highest_zone() >= zone
+		c["picture"].modulate = Color.WHITE if met else Color(0, 0, 0, 0.45)
+		c["title"].text = game.name_of(game.family_member(first)) if met else "?"
+		c["cell"].disabled = not met or now == "Shiny"
+		var look := _box(Color("#fff0b0") if now == "Shiny" else (ROW if met else Color("#dccba0")), 10, GOLD if now == "Shiny" else (GREEN if now == "Hunting..." else ROW_EDGE), 3 if now in ["Shiny", "Hunting..."] else 2, 2)
+		for style in ["normal", "hover", "pressed", "disabled"]:
+			c["cell"].add_theme_stylebox_override(style, look)
+
+
+func _on_hunt(first: int) -> void:
+	if game.in_battle():
+		_toast("Finish the battle first.")
+		return
+	game.hunt(first)
+	_handle_events()
+	_refresh_strip()
+	_refresh_shiny()
+	_toast("Hunting for a shiny %s. Auto is off, so you stay here." % game.name_of(first), 3.0)
+
+
 # ---------------------------------------------------------------- type skills
 
 ## One button per type. "?" until you have a hero of the type; then press it to boost all heroes of
@@ -954,6 +1092,19 @@ func _build_stage() -> void:
 		_handle_events())
 	stage.add_child(leave_button)
 
+	best_button = Button.new()
+	best_button.text = "Best Zone"
+	best_button.offset_left = 12
+	best_button.offset_right = 132
+	best_button.offset_top = 130
+	best_button.offset_bottom = 180
+	best_button.add_theme_font_size_override("font_size", 20)
+	_style_button(best_button, Color("#e8a317"), Color("#7a4d0a"))
+	best_button.pressed.connect(func() -> void:
+		game.set_auto_advance(true)
+		_on_zone(game.highest_zone()))
+	stage.add_child(best_button)
+
 	# Optional: images/trainers/brock.png shows Brock while his battle is about to start.
 	trainer_picture = _picture(0)
 	trainer_picture.anchor_left = 0.25
@@ -1049,6 +1200,11 @@ func _on_zone(z: int) -> void:
 # ---------------------------------------------------------------- loop
 
 func _process(delta: float) -> void:
+	# A hidden browser tab or a sleeping phone stops the game: make up for the time it missed.
+	var now := Time.get_unix_time_from_system()
+	if now - _clock_at > 5.0:
+		_time_away(now - _clock_at)
+	_clock_at = now
 	game.tick(delta)
 	_handle_events()
 	_update_hud(delta)
@@ -1058,6 +1214,7 @@ func _process(delta: float) -> void:
 		match page:
 			"heroes": _refresh_rows()
 			"moves": _refresh_moves()
+			"shiny": _refresh_shiny()
 		_count_gyms()
 	_save_timer += delta
 	if _save_timer > 10.0:
@@ -1071,6 +1228,15 @@ func _show_hit(damage: float) -> void:
 	_float_text(game.format_number(damage), at, Color.WHITE, 30)
 	_spark(at)
 	creature.hit()
+
+
+func _show_new_shiny(name_: String) -> void:
+	_toast("You found a shiny %s! Its whole family is shiny now.\nTwice The Damage, Whole Team +2%%" % name_, 6.0)
+	for row in rows:
+		_set_row_picture(row)
+	if page == "shiny":
+		_rebuild_shiny()
+	_refresh_rows()
 
 
 ## Keep the number on the Gyms tab right.
@@ -1100,7 +1266,7 @@ func _handle_events() -> void:
 		match String(e["kind"]):
 			"spawned":
 				_refresh_monster()
-				hp_bar.value = 1.0
+				hp_bar.value = game.monster_hp() / maxf(1.0, game.monster_max_hp())  # overkill may have hurt it already
 				if game.zone() != _strip_zone or game.in_battle() or leave_button.visible:
 					_refresh_strip()
 			"hit":
@@ -1108,6 +1274,17 @@ func _handle_events() -> void:
 			"killed":
 				creature.defeat()
 				_coins(float(e["gold"]), bool(e["boss"]))
+				if int(e["count"]) > 1:
+					_float_text("Overkill x%d" % int(e["count"]), creature.position + creature.size * Vector2(0.86, 0.42), Color("#ff8a5c"), 24)
+			"shiny_appeared":
+				news = "A shiny %s appeared!" % game.name_of(int(e["number"]))
+				hold = 3.0
+			"shiny_beaten":
+				var name_ := game.name_of(int(e["number"]))
+				if bool(e["first"]):
+					_show_new_shiny(name_)
+				else:
+					_toast("Another shiny %s! It dropped 100 times the gold." % name_, 4.0)
 			"zone_opened":
 				_refresh_strip()
 				if page == "gyms":
@@ -1206,8 +1383,10 @@ func _refresh_monster() -> void:
 	var main := game.type_colour(types[0])
 	var second := game.type_colour(types[1]) if types.size() > 1 else main
 	var dex := game.monster_dex_number()
-	var pic := Pics.get_picture(dex)
+	var shiny := game.monster_is_shiny()
+	var pic := _creature_texture(dex, shiny)
 	creature.set_creature(main, second, types.size() > 1, game.monster_stage(), game.monster_family(), game.monster_is_boss(), pic)
+	creature.shiny = shiny
 	_set_filter(pic)
 	# Website: fetch the next creature's picture while this one is on screen.
 	Pics.prefetch(dex % 1025 + 1)
@@ -1218,8 +1397,10 @@ func _refresh_monster() -> void:
 		var w := game.battle_who()
 		place_label.text = game.trainer_place(game.battle_region(), w) + (" Gym" if w < GYMS and game.battle_region() != 6 else "")
 	name_label.text = game.monster_name()
+	name_label.add_theme_color_override("font_color", GOLD if shiny else Color.WHITE)
 	auto_button.visible = not fighting
 	leave_button.visible = fighting
+	best_button.visible = not fighting and game.zone() < game.highest_zone() - 1
 	for c in chips.get_children():
 		c.queue_free()
 	for t in types:
@@ -1244,22 +1425,24 @@ func _set_filter(pic: Texture2D) -> void:
 	creature.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pic and pic.get_width() <= 160 else CanvasItem.TEXTURE_FILTER_LINEAR
 
 
-## A downloaded picture arrived (website). Swap it in if it belongs to the creature on screen.
-func _on_picture_ready(dex: int) -> void:
+## A downloaded picture arrived (website). `key` is a Pokédex number, plus Pics.SHINY for a shiny one, or 0
+## when a list of pictures has loaded. Swap it in wherever it belongs.
+func _on_picture_ready(key: int) -> void:
+	var dex := key % Pics.SHINY
 	for row in rows:
-		if dex == 0 or row["number"] == dex:
+		if key == 0 or row["number"] == dex:
 			_set_row_picture(row)
-	for number in ([dex] if dex != 0 else _waiting.keys()):
-		var tex := Pics.get_picture(number) if _waiting.has(number) else null
+	for k in ([key] if key != 0 else _waiting.keys()):
+		var tex := Pics.get_picture(k) if _waiting.has(k) else null
 		if tex:
-			for r in _waiting[number]:
+			for r in _waiting[k]:
 				if is_instance_valid(r):
 					r.texture = tex
-			_waiting.erase(number)
+			_waiting.erase(k)
 	var current := game.monster_dex_number()
-	if dex != 0 and dex != current:
+	if key != 0 and dex != current:
 		return
-	var pic := Pics.get_picture(current)
+	var pic := _creature_texture(current, game.monster_is_shiny())
 	if pic:
 		creature.set_picture(pic)
 		_set_filter(pic)
@@ -1354,6 +1537,7 @@ func _refresh_rows() -> void:
 			continue  # out of sight: there can be hundreds
 		if r["picture"].texture == null:
 			_set_row_picture(r)
+		r["tag"].visible = game.is_shiny(r["number"])
 		var i: int = r["i"]
 		var lvl := game.hero_level(i)
 		var buy: Button = r["buy"]
@@ -1478,25 +1662,16 @@ func _load() -> void:
 
 
 func _time_away(seconds: float) -> void:
-	game.pass_skill_time(seconds)
-	if seconds < 60.0:
-		return
-	var g := game.offline_gold(seconds)
-	if g > 0.0:
-		game.add_gold(g)
-		_toast("Welcome back! You earned %s gold while away." % game.format_number(g))
+	var got := game.come_back(seconds)
+	var shiny := int(got["shiny"])
+	if shiny > 0:
+		_show_new_shiny(game.name_of(shiny))
+	elif seconds >= 60.0 and float(got["gold"]) > 0.0:
+		_toast("Welcome back! You earned %s gold while away." % game.format_number(got["gold"]))
 
 
 func _notification(what: int) -> void:
 	match what:
-		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
-			_paused_at = Time.get_unix_time_from_system()
-			if is_node_ready():
-				_save()
-		NOTIFICATION_APPLICATION_RESUMED:
-			if _paused_at > 0.0:
-				_time_away(Time.get_unix_time_from_system() - _paused_at)
-				_paused_at = 0.0
-		NOTIFICATION_WM_CLOSE_REQUEST:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST:
 			if is_node_ready():
 				_save()

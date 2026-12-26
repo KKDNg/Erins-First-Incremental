@@ -97,8 +97,14 @@ impl IncrementalGame {
         self.events.clear();
     }
 
+    /// Mix in a random number from outside, so shinies differ from game to game.
+    #[func]
+    fn stir_random(&mut self, seed: i64) {
+        self.game.stir_random(seed as u32);
+    }
+
     /// Events since the last call, oldest first. Each is a dictionary with a "kind" key:
-    /// spawned, hit (damage), killed (gold, boss), zone_opened (zone), hero_joined (number),
+    /// spawned, hit (damage), killed (gold, boss, count), shiny_appeared (number), shiny_beaten (number, first), zone_opened (zone), hero_joined (number),
     /// hero_evolved (from, number), skill_unlocked (type), boss_failed (auto_was_on), doubled (number),
     /// gym_opened / battle_started / battle_won (first) / battle_lost (region, who), league_reached (region),
     /// region_opened (region).
@@ -115,10 +121,20 @@ impl IncrementalGame {
                     d.set("kind", "hit");
                     d.set("damage", damage);
                 }
-                Event::Killed { gold, boss } => {
+                Event::ShinyAppeared(number) => {
+                    d.set("kind", "shiny_appeared");
+                    d.set("number", number as i64);
+                }
+                Event::ShinyBeaten { number, first } => {
+                    d.set("kind", "shiny_beaten");
+                    d.set("number", number as i64);
+                    d.set("first", first);
+                }
+                Event::Killed { gold, boss, count } => {
                     d.set("kind", "killed");
                     d.set("gold", gold);
                     d.set("boss", boss);
+                    d.set("count", count as i64);
                 }
                 Event::ZoneOpened(z) => {
                     d.set("kind", "zone_opened");
@@ -234,9 +250,14 @@ impl IncrementalGame {
         self.sp() as i64 + 1
     }
     #[func]
+    fn monster_is_shiny(&self) -> bool {
+        self.game.monster.as_ref().is_some_and(|m| m.shiny)
+    }
+    #[func]
     fn monster_name(&self) -> GString {
         let name = match self.game.battle {
             Some(b) => format!("{}'s {}", self.data.regions[b.region].trainers[b.who].name, self.data.dex[self.sp()].name),
+            None if self.monster_is_shiny() => format!("Shiny {}", self.data.display_name(self.game.zone)),
             None => self.data.display_name(self.game.zone),
         };
         GString::from(name.as_str())
@@ -315,12 +336,6 @@ impl IncrementalGame {
     fn skill_duration(&self) -> f64 {
         rules::SKILL_TIME
     }
-    /// Let skills recharge for time spent away.
-    #[func]
-    fn pass_skill_time(&mut self, seconds: f64) {
-        self.game.pass_skill_time(seconds.max(0.0));
-    }
-
     // ----- heroes, by position 0 (the Trainer) to hero_count() - 1 -----
 
     #[func]
@@ -429,6 +444,52 @@ impl IncrementalGame {
     #[func]
     fn learn(&mut self, i: i64, m: i64) -> bool {
         self.ok_hero(i).zip(self.ok_move(m)).is_some_and(|(i, m)| self.game.learn(&self.data, i, m))
+    }
+
+    // ----- shinies -----
+
+    /// Whether this creature's family is shiny.
+    #[func]
+    fn is_shiny(&self, number: i64) -> bool {
+        self.ok_number(number).is_some_and(|n| self.game.is_shiny(&self.data, n))
+    }
+    /// How many families are shiny, in one region or (with -1) in all of them.
+    #[func]
+    fn shiny_count(&self, region: i64) -> i64 {
+        let count = |r: i64| self.families(r).iter().filter(|&&n| self.game.is_shiny(&self.data, n)).count() as i64;
+        if region < 0 { self.game.shinies.len() as i64 } else { count(region) }
+    }
+    /// The first member of every family that starts in a region.
+    #[func]
+    fn shiny_families(&self, region: i64) -> PackedInt32Array {
+        self.families(region).into_iter().map(|n| n as i32).collect()
+    }
+    /// The member of a family you have as a hero, or its first member.
+    #[func]
+    fn family_member(&self, number: i64) -> i64 {
+        let Some(n) = self.ok_number(number) else { return number };
+        let family = |n: u32| self.data.creature(n).map(|c| c.family);
+        self.game.heroes.iter().rev().find(|h| family(h.number) == family(n)).map_or(number, |h| h.number as i64)
+    }
+    #[func]
+    fn hunt_zone(&self, number: i64) -> i64 {
+        self.ok_number(number).map_or(1, |n| self.data.hunt_zone(n) as i64)
+    }
+    /// Go to where this family's shiny can appear, and stop Auto.
+    #[func]
+    fn hunt(&mut self, number: i64) {
+        if let Some(n) = self.ok_number(number) {
+            self.game.hunt(&self.data, n, &mut self.events);
+        }
+    }
+    #[func]
+    fn shiny_odds(&self) -> i64 {
+        rules::SHINY_ODDS as i64
+    }
+    /// What all shinies together add to the whole team's damage, in percent.
+    #[func]
+    fn shiny_boost(&self) -> f64 {
+        (rules::SHINY_TEAM.powi(self.game.shinies.len() as i32) - 1.0) * 100.0
     }
 
     // ----- regions, gyms and leagues -----
@@ -563,10 +624,15 @@ impl IncrementalGame {
             None => false,
         }
     }
-    /// Gold earned while away for `seconds` (capped at 24 hours). Does not add it; call add_gold.
+    /// Time away (up to 24 hours count): adds the gold and lets skills recharge. Returns "gold", and "shiny":
+    /// the number of a creature whose family turned shiny meanwhile, or 0.
     #[func]
-    fn offline_gold(&self, seconds: f64) -> f64 {
-        self.game.offline_gold(&self.data, seconds)
+    fn come_back(&mut self, seconds: f64) -> VarDictionary {
+        let (gold, shiny) = self.game.come_back(&self.data, seconds.max(0.0));
+        let mut d = VarDictionary::new();
+        d.set("gold", gold);
+        d.set("shiny", shiny.unwrap_or(0) as i64);
+        d
     }
 
     // ----- helpers -----
@@ -587,6 +653,15 @@ impl IncrementalGame {
 impl IncrementalGame {
     fn ok_hero(&self, i: i64) -> Option<usize> {
         usize::try_from(i).ok().filter(|&i| i < self.game.heroes.len())
+    }
+
+    fn ok_number(&self, n: i64) -> Option<u32> {
+        u32::try_from(n).ok().filter(|&n| n >= 1 && n as usize <= self.data.dex.len())
+    }
+
+    fn families(&self, region: i64) -> Vec<u32> {
+        let Some((r, _)) = ok_trainer(region, 0) else { return vec![] };
+        (self.data.region_start(r)..=self.data.region_ends[r]).filter(|&n| self.data.family_first(n) == n).collect()
     }
 
     fn ok_move(&self, m: i64) -> Option<u16> {
