@@ -233,7 +233,7 @@ func _new_mechanics() -> void:
 	await _shot("25b_tower_fight")
 	g.leave_battle()
 	await _frames(10)
-	_check("left the tower: " + main.toast_label.text, not g.in_battle() and "The tower won" in main.toast_label.text)
+	_check("left the tower: " + main.toast_label.text, not g.in_battle() and g.tower_floors() == 0)
 	main.toast_panel.visible = false
 	# Options: a save code brings everything back
 	main.options.open()
@@ -633,6 +633,8 @@ func _run() -> void:
 	_check("all points spent", g.points() == 0.0)
 	for r in main.item_rows:
 		print("   ", r["title"].text, " ", r["level"].text, ": ", r["text"].text, " [", r["buy"].text.replace("\n", " "), "]")
+	main._close_popup()
+	await _frames(5)
 	await _shot("16_items")
 	main._show_page("heroes")
 	# Crowns on a few heads.

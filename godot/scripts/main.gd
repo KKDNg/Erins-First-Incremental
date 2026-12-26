@@ -43,6 +43,7 @@ const CardPage := preload("res://scripts/pages/card.gd")
 const QuizPage := preload("res://scripts/pages/quiz.gd")
 const ReadyPage := preload("res://scripts/pages/ready.gd")
 const TOWER := 9  # the Battle Tower, as a region
+const UPRIGHT := Vector2i(600, 1066)
 const GYMS := 8
 const LEAGUE := 13  # trainers in a region: 8 gyms, 4 Elite Four, 1 Champion
 const CHAMPION := 12
@@ -291,8 +292,8 @@ func _build() -> void:
 func _fit_layout() -> void:
 	var win := get_window().size
 	var wide := win.x > win.y * 1.05
-	# Keep text a readable size: design for 1280x720 sideways, 720x1280 upright.
-	var base := Vector2i(1280, 720) if wide else Vector2i(720, 1280)
+	# Keep text a readable size: design for 1280x720 sideways and UPRIGHT upright. Narrow, so it is big enough on a phone.
+	var base := Vector2i(1280, 720) if wide else UPRIGHT
 	if get_window().content_scale_size != base:
 		get_window().content_scale_size = base
 	layout.vertical = not wide
@@ -320,9 +321,9 @@ func _fit_skills() -> void:
 		skill_slots[ty]["button"].visible = on
 		shown += int(on)
 	skills.columns = (1 if shown <= 15 else 2) if wide else (8 if shown <= 16 else 10)
-	var px := 42.0 if wide else (80.0 if shown <= 16 else 63.0)
+	var px := 42.0 if wide else floorf((UPRIGHT.x - 16.0 - 6.0 * (skills.columns - 1)) / skills.columns)
 	for s in skill_slots:
-		(s["button"] as Button).custom_minimum_size = Vector2(px, px if wide else 58.0)
+		(s["button"] as Button).custom_minimum_size = Vector2(px, px if wide else minf(px, 52.0))
 
 
 func _safe_top() -> int:
@@ -651,6 +652,12 @@ func _build_row(i: int) -> Dictionary:
 		var icon := _type_icon(ty, 22)
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		top.add_child(icon)
+	var virus := _label("PKRS", 13, Color("#d13a8a"))
+	virus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	virus.mouse_filter = Control.MOUSE_FILTER_PASS
+	virus.tooltip_text = "Pokérus: +50% Damage Until You Ascend"
+	virus.visible = false
+	top.add_child(virus)
 	var level_l := _label("", 24, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	level_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(level_l)
@@ -713,7 +720,7 @@ func _build_row(i: int) -> Dictionary:
 	stand_in.size = Vector2(round_px, round_px)
 
 	return {"i": i, "number": number, "card": card, "buy": buy, "level": level_l, "detail": detail, "upgrades": upgrades,
-		"picture": picture, "stand_in": stand_in, "colour": colour, "party": party, "party_look": -1, "mega": mega, "mega_look": -1, "name": name_l,
+		"picture": picture, "stand_in": stand_in, "colour": colour, "party": party, "party_look": -1, "mega": mega, "mega_look": -1, "name": name_l, "virus": virus,
 		"tag": shiny_tag, "box": cb}
 
 
@@ -2458,7 +2465,8 @@ func _refresh_rows() -> void:
 			"%s DPS  ·  %d%% Critical" % [game.format_number(game.hero_dps(i) * eff), roundi(game.critical_chance(r["number"]) * 100.0)]
 		if r["number"] == 0:
 			does = "Whole Team +1%/Lvl" if lvl == 0 else "Whole Team +%s%%  ·  %s DPS" % [game.format_number(roundf(game.trainer_boost())), game.format_number(game.hero_dps(i) * eff)]
-		r["detail"].text = does + ("  ·  Pokérus" if game.has_virus(i) else "")
+		r["detail"].text = does
+		r["virus"].visible = game.has_virus(i)
 		var n := game.hero_levels_for(i, q)
 		var price := game.hero_price(i, q)
 		buy.text = "%s\n%s" % [("HIRE" if lvl == 0 else "LVL UP") + ("" if n == 1 else " x%d" % n), game.format_price(price)]
@@ -2613,8 +2621,9 @@ func _popup(width: float) -> VBoxContainer:
 	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	popup.add_child(middle)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(width, 0)
-	panel.add_theme_stylebox_override("panel", _box(PARCHMENT, 14, FRAME_EDGE, 4, 18))
+	var room := get_viewport_rect().size.x - 16.0
+	panel.custom_minimum_size = Vector2(minf(width, room), 0)
+	panel.add_theme_stylebox_override("panel", _box(PARCHMENT, 14, FRAME_EDGE, 4, 18 if width < room else 10))
 	middle.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 9)

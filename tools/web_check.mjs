@@ -69,6 +69,20 @@ try {
   await page.click('#erin-load');
   await sleep(2);
   need((await state()).zone >= first.zone, 'a save code loads');
+  // The same on a phone held upright, with fingers
+  const phone = await browser.newPage();
+  await phone.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  phone.on('console', (m) => { if (/SCRIPT ERROR|Parse Error|USER ERROR/i.test(m.text())) bad.push('phone: ' + m.text()); });
+  phone.on('pageerror', (e) => bad.push('phone: ' + e));
+  await page.goto('about:blank');
+  await phone.bringToFront();
+  await phone.goto(url, { waitUntil: 'load' });
+  await phone.waitForFunction(() => !!window.erinDo, { timeout: 240000, polling: 500 });
+  await sleep(8);
+  await phone.touchscreen.tap(195, 600);
+  await sleep(2);
+  const third = JSON.parse(await phone.evaluate(() => { window.erinDo('state'); return window.erinSays; }));
+  need(third.seconds >= second.seconds, `it runs on a phone-sized screen: ${JSON.stringify(third)}`);
   say('notice', `starts in ${loading}s, ${first.fps} frames a second without a graphics card, save code ${code.length} letters, ${lines.length} console lines`);
 } catch (e) {
   bad.push(String(e));
