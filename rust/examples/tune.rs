@@ -1,5 +1,5 @@
 //! Sets the HP in `data/balance.json` so that perfect play takes a year from Bulbasaur to the last Champion.
-//! Run `cargo run --release --example tune` once all features are in: the owner wants one balance pass at the end.
+//! Run `cargo run --release --example tune` (2 minutes) once all features are in: the owner wants one balance pass at the end.
 //!
 //! The target: Pokémon number N takes about N minutes, so the first n of them take a year * (n / 1025)^2.
 //! Each region's league gets the last tenth of the region's time. The tuner plays with `Run::play_ahead` and
@@ -21,7 +21,10 @@ fn largest(mut lo: f64, mut hi: f64, digits: i32, mut run: impl FnMut(f64) -> Op
     let mut best = None;
     while round(hi) - round(lo) > 1.5 * 10f64.powi(-digits) {
         let mid = round((lo + hi) / 2.0);
-        match run(mid) {
+        let clock = std::time::Instant::now();
+        let result = run(mid);
+        eprintln!("  try {mid}: {} in {:.1}s", if result.is_some() { "in time" } else { "too slow" }, clock.elapsed().as_secs_f64());
+        match result {
             Some(r) => {
                 best = Some((mid, r));
                 lo = mid;

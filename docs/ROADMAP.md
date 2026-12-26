@@ -7,14 +7,14 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 ## Done: phone version core loop
 
 - [x] Godot 4.7 project with game rules in Rust (godot-rust), tested with `cargo test`
-- [x] Fully idle combat (flat 1 DPS plus the types, no tapping), damage numbers, coins flying to the gold counter
+- [x] Fully idle combat (flat 1 DPS plus the heroes, no tapping), coins flying to the gold counter
 - [x] Creatures as heroes: beat a Big creature and it joins; evolutions replace it and keep its level
 - [x] A Trainer to start with; each hero has its own price and x1/x10/x25/x100/Max buying
 - [x] 15 type skills: double damage for heroes of a type for 30 seconds, then recharge
 - [x] Type effectiveness against each creature, shown on every hero
 - [x] 1,025 creatures in Pokédex order, one per 10 zones, Big creature with a 30-second timer
 - [x] Auto advance, zone strip, step back and auto off when a Big creature wins
-- [x] Saves on the phone, gold while away (24 h cap)
+- [x] Saves on the phone
 - [x] Placeholder creatures drawn by type and family; the owner's own pictures from `images/`
 - [x] A bot that plays the game well and checks the rules on every push; a problem stops the website update
 - [x] GitHub Actions: tests, Android debug APK, iOS Rust library
@@ -30,27 +30,31 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] New types with their generation: Dark and Steel, Fairy, and a Stellar skill
 - [x] A year of perfect play from start to finish, tuned and tested by the bot
 - [x] Shinies: Big final evolutions are shiny 1 time in 4,096, a whole family turns shiny, a Shiny tab to collect and hunt them
-- [x] Overkill: leftover damage beats up to 10 at once
+- [x] Overkill without a limit, and gold that is always best in the highest zone
 - [x] Every creature has moves
-- [x] Time away counts in a hidden tab too
+- [x] The game goes on while it is closed, just as if it were open
+- [x] Critical hits by base Speed: double damage for a second
+- [x] Damage as a straight line, no damage numbers
+- [x] Upgrades as pictures on the hero rows, names on mouse-over
+- [x] Evolutions know everything their earlier forms could learn
+- [x] Crowns on the heads of all 1,025 Big creatures
 - [x] Scientific notation, Capitalised Phrases, newest hero at the bottom, no zone number in names
 
 ## Next (owner: "the things you are reminding me of, unless you come up with cooler ideas")
 
 Ideas from Claude, none decided:
 
-- [ ] **Critical hits by speed**: each hero's chance of a double hit comes from its base Speed, so fast, weak creatures matter
 - [ ] **Roaming legendaries** instead of treasure chests: now and then one appears for a few seconds and pays a lot if you beat it in time
 - [ ] **Held items** instead of ancients: spend prestige tokens on Leftovers, Choice Band, Amulet Coin and so on, one idea per item
 - [ ] **New Game+** as ascension: go back to Kanto and keep something. Must fit inside the year, or start after it
 
 ## Still to come from the web version
 
-- [ ] Treasure chests, and critical hits redesigned for a game without tapping
+- [ ] Treasure chests
 - [ ] Ascension: souls from primal Big creatures and levels, +10% damage per soul; resets heroes and levels
 - [ ] Ancients, including Affinity (boost one chosen type)
 - [ ] Mystery gifts (and gilds, if shinies do not replace them)
-- [ ] Options screen: damage numbers, screen shake, sound, delete save
+- [ ] Options screen: sound, delete save
 
 ## Then: feel like a phone game
 

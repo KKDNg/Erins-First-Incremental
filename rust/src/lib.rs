@@ -104,7 +104,7 @@ impl IncrementalGame {
     }
 
     /// Events since the last call, oldest first. Each is a dictionary with a "kind" key:
-    /// spawned, hit (damage), killed (gold, boss, count), shiny_appeared (number), shiny_beaten (number, first), zone_opened (zone), hero_joined (number),
+    /// spawned, critical (number, share), killed (gold, boss, count), shiny_appeared (number), shiny_beaten (number, first), zone_opened (zone), hero_joined (number),
     /// hero_evolved (from, number), skill_unlocked (type), boss_failed (auto_was_on), doubled (number),
     /// gym_opened / battle_started / battle_won (first) / battle_lost (region, who), league_reached (region),
     /// region_opened (region).
@@ -117,9 +117,10 @@ impl IncrementalGame {
                 Event::Spawned => {
                     d.set("kind", "spawned");
                 }
-                Event::Hit(damage) => {
-                    d.set("kind", "hit");
-                    d.set("damage", damage);
+                Event::Critical { who, share } => {
+                    d.set("kind", "critical");
+                    d.set("number", who as i64);
+                    d.set("share", share);
                 }
                 Event::ShinyAppeared(number) => {
                     d.set("kind", "shiny_appeared");
@@ -134,7 +135,7 @@ impl IncrementalGame {
                     d.set("kind", "killed");
                     d.set("gold", gold);
                     d.set("boss", boss);
-                    d.set("count", count as i64);
+                    d.set("count", count);
                 }
                 Event::ZoneOpened(z) => {
                     d.set("kind", "zone_opened");
@@ -217,7 +218,12 @@ impl IncrementalGame {
 
     #[func]
     fn monster_hp(&self) -> f64 {
-        self.game.monster.as_ref().map_or(0.0, |m| m.hp)
+        self.game.monster.as_ref().map_or(0.0, |m| m.hp.max(0.0).ceil())
+    }
+    /// How much of its HP is left, from 0 to 1, for the bar.
+    #[func]
+    fn monster_hp_share(&self) -> f64 {
+        self.game.monster.as_ref().map_or(0.0, |m| (m.hp / m.max).clamp(0.0, 1.0))
     }
     #[func]
     fn monster_max_hp(&self) -> f64 {
@@ -401,20 +407,31 @@ impl IncrementalGame {
 
     // ----- moves: numbered as in data/moves.json; the Trainer has none -----
 
-    /// Every move the hero can learn, lowest level first, and after them any it only learned before evolving.
+    /// Every move the hero can learn, lowest level first.
     #[func]
     fn hero_moves(&self, i: i64) -> PackedInt32Array {
         let Some(i) = self.ok_hero(i) else { return PackedInt32Array::new() };
-        let h = &self.game.heroes[i];
-        let own = h.learns(&self.data);
-        let old = h.known.iter().filter(|&&m| !own.iter().any(|l| l.1 == m));
-        own.iter().map(|l| &l.1).chain(old).map(|&m| m as i32).collect()
+        self.game.heroes[i].learns(&self.data).iter().map(|l| l.1 as i32).collect()
+    }
+    /// How many moves the hero knows from its earlier forms.
+    #[func]
+    fn inherited_moves(&self, i: i64) -> i64 {
+        self.ok_hero(i).and_then(|i| self.data.creature(self.game.heroes[i].number)).map_or(0, |c| c.inherited.len() as i64)
+    }
+    /// What kind of upgrade it is: 0 the hero's own damage, 1 the whole team, 2 gold.
+    #[func]
+    fn move_kind(&self, m: i64) -> i64 {
+        self.ok_move(m).map_or(0, |m| match self.data.moves[m as usize].kind {
+            MoveKind::Attack(_) => 0,
+            MoveKind::Team => 1,
+            MoveKind::Gold => 2,
+        })
     }
     #[func]
     fn move_name(&self, m: i64) -> GString {
         GString::from(self.ok_move(m).map_or("", |m| self.data.moves[m as usize].name.as_str()))
     }
-    /// What learning it does: "+180% Damage".
+    /// What learning it does: "+90% Damage".
     #[func]
     fn move_text(&self, m: i64) -> GString {
         let text = self.ok_move(m).map_or(String::new(), |m| match self.data.moves[m as usize].kind {
@@ -424,7 +441,7 @@ impl IncrementalGame {
         });
         GString::from(text.as_str())
     }
-    /// Hero level needed to learn it (0 if this hero only knows it from before it evolved).
+    /// Hero level needed to learn it.
     #[func]
     fn move_level(&self, i: i64, m: i64) -> i64 {
         self.ok_hero(i).zip(self.ok_move(m)).and_then(|(i, m)| self.game.move_level(&self.data, i, m)).unwrap_or(0) as i64
@@ -444,6 +461,21 @@ impl IncrementalGame {
     #[func]
     fn learn(&mut self, i: i64, m: i64) -> bool {
         self.ok_hero(i).zip(self.ok_move(m)).is_some_and(|(i, m)| self.game.learn(&self.data, i, m))
+    }
+
+    /// How often this creature lands a critical hit, from 0 to 1.
+    #[func]
+    fn critical_chance(&self, number: i64) -> f64 {
+        self.ok_number(number).map_or(0.0, |n| self.data.critical_chance(n))
+    }
+    /// Where the top of its head is in its picture: percent across, percent down, and half the crown's width in
+    /// percent of the picture's longer side.
+    #[func]
+    fn crown(&self, number: i64) -> Vector3 {
+        self.ok_number(number).map_or(Vector3::new(50.0, 0.0, 13.0), |n| {
+            let [x, y, w] = self.data.crowns[n as usize - 1];
+            Vector3::new(x, y, w)
+        })
     }
 
     // ----- shinies -----
@@ -617,14 +649,17 @@ impl IncrementalGame {
             None => false,
         }
     }
-    /// Time away (up to 24 hours count): adds the gold and lets skills recharge. Returns "gold", and "shiny":
-    /// the number of a creature whose family turned shiny meanwhile, or 0.
+    /// Play the time the game was closed. Returns "gold", "zones" (new ones opened), "joined" and "shinies"
+    /// (Pokédex numbers of creatures that joined the team, and of ones whose family turned shiny).
     #[func]
     fn come_back(&mut self, seconds: f64) -> VarDictionary {
-        let (gold, shiny) = self.game.come_back(&self.data, seconds.max(0.0));
+        let away = self.game.come_back(&self.data, seconds);
+        let list = |v: Vec<u32>| v.into_iter().map(|n| n as i32).collect::<PackedInt32Array>();
         let mut d = VarDictionary::new();
-        d.set("gold", gold);
-        d.set("shiny", shiny.unwrap_or(0) as i64);
+        d.set("gold", away.gold);
+        d.set("zones", away.zones as i64);
+        d.set("joined", &list(away.joined));
+        d.set("shinies", &list(away.shinies));
         d
     }
 
