@@ -2705,6 +2705,7 @@ func _close_on_press(v: Control) -> void:
 
 func _close_popup() -> void:
 	if popup:
+		popup.visible = false  # at once, so it can't catch a click any more
 		popup.queue_free()
 		popup = null
 
