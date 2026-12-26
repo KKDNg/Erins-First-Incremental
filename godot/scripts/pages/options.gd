@@ -1,5 +1,5 @@
 extends RefCounted
-## The options window: sound, moving a save to another device, statistics, and starting over.
+## The options window: sound, how the game works, statistics, save codes and starting over.
 
 const PURPLE := Color("#6a2c91")
 const BACKUP := "user://save-backup.json"
@@ -42,13 +42,11 @@ func open() -> void:
 		tell.call(x)
 		m.sounds.play("learn"))
 
-	v.add_child(m._label("Your Save", 21, PURPLE, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(m._wrapped("Your game is saved in this browser only. To play on another device, copy the code here and load it there.", 16))
-	var saves := HBoxContainer.new()
-	saves.add_theme_constant_override("separation", 8)
-	v.add_child(saves)
-	m._popup_button(saves, "Copy Save Code", Color("#3aa0e8"), show_code)
-	m._popup_button(saves, "Load Save Code", Color("#3aa0e8"), ask_code)
+	var learn := HBoxContainer.new()
+	learn.add_theme_constant_override("separation", 8)
+	v.add_child(learn)
+	m._popup_button(learn, "How It Works", Color("#4caf50"), m.help_page.open)
+	m._popup_button(learn, "Key Items", Color("#b8860b"), m.help_page.open_key_items)
 
 	v.add_child(m._label("Statistics", 21, PURPLE, HORIZONTAL_ALIGNMENT_CENTER))
 	var table := GridContainer.new()
@@ -68,6 +66,11 @@ func open() -> void:
 		x.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		table.add_child(x)
 
+	var saves := HBoxContainer.new()
+	saves.add_theme_constant_override("separation", 8)
+	v.add_child(saves)
+	m._popup_button(saves, "Copy Save Code", Color("#3aa0e8"), show_code)
+	m._popup_button(saves, "Load Save Code", Color("#3aa0e8"), ask_code)
 	var last := HBoxContainer.new()
 	last.add_theme_constant_override("separation", 8)
 	v.add_child(last)

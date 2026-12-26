@@ -5,7 +5,6 @@ const PURPLE := Color("#6a2c91")
 
 var m: Control
 var game: IncrementalGame
-var region := 0
 
 
 func _init(main: Control) -> void:
@@ -14,25 +13,13 @@ func _init(main: Control) -> void:
 
 
 func open() -> void:
-	region = clampi(region, 0, game.region_ever())
 	var v: VBoxContainer = m._popup(600)
 	v.add_child(m._label("Choose Your Partner", 30, PURPLE, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(m._wrapped("Your partner travels with you until you ascend. All monsters of its type do +%d%% damage." % game.partner_percent(), 18))
-	if game.region_ever() > 0:
-		var head := HBoxContainer.new()
-		v.add_child(head)
-		var turn := func(step: int) -> void:
-			region += step
-			open()
-		m._plain_button(head, "<", turn.bind(-1)).disabled = region == 0
-		var where: Label = m._label(game.region_name(region), 22, PURPLE, HORIZONTAL_ALIGNMENT_CENTER)
-		where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		head.add_child(where)
-		m._plain_button(head, ">", turn.bind(1)).disabled = region >= game.region_ever()
+	v.add_child(m._wrapped("Your partner travels with you until you ascend. All monsters of its type do +%d%% damage. Reach a new region, and its starters are here next time." % game.partner_percent(), 18))
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", 8)
 	v.add_child(row)
-	for n in game.starters(region):
+	for n in game.starters():
 		var ty: int = game.types_of(n)[0]
 		var col := game.type_colour(ty)
 		var b := Button.new()
@@ -47,10 +34,10 @@ func open() -> void:
 		inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inside.add_theme_constant_override("separation", 2)
 		b.add_child(inside)
-		var pic: TextureRect = m._creature_picture(n, 130)
+		var pic: TextureRect = m._creature_picture(n, 118)
 		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		inside.add_child(pic)
-		inside.add_child(m._label(game.name_of(n), 21, m.INK, HORIZONTAL_ALIGNMENT_CENTER))
+		inside.add_child(m._label(game.name_of(n), 19, m.INK, HORIZONTAL_ALIGNMENT_CENTER))
 		var what := HBoxContainer.new()
 		what.alignment = BoxContainer.ALIGNMENT_CENTER
 		what.mouse_filter = Control.MOUSE_FILTER_IGNORE

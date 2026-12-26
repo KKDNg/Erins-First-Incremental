@@ -50,6 +50,10 @@ pub const COST_GROWTH: f64 = 1.07;
 pub const BASE_DPS: f64 = 1.0;
 /// A hero's damage doubles every this many of its own levels.
 pub const DOUBLE: u32 = 14;
+/// A monster that reaches this level does MASTER_BOOST times the damage from then on, by itself. (Moves come at ten
+/// times their real level, so this is level 100.) The Trainer has upgrades of his own instead.
+pub const MASTER_LEVEL: u32 = 1000;
+pub const MASTER_BOOST: f64 = 10.0;
 /// HP divided by this gives the gold a monster drops.
 pub const GOLD_DIV: f64 = 10.0;
 /// Each zone pays this much more gold for the same HP than the one before.
@@ -299,6 +303,9 @@ pub struct Balance {
 pub struct Data {
     /// Where the crown sits in each creature's picture, by position in the Pokédex. Only the screens use it.
     pub crowns: Vec<[f32; 3]>,
+    /// For the Pokédex pages: category, height in metres and weight in kilograms; and a text for each.
+    pub about: Vec<(String, f64, f64)>,
+    pub descriptions: Vec<&'static str>,
     pub dex: Vec<Creature>,
     pub moves: Vec<Move>,
     pub abilities: Vec<Ability>,
@@ -386,7 +393,10 @@ impl Data {
         let balance = serde_json::from_str(include_str!("../../data/balance.json")).expect("data/balance.json");
         let crowns = serde_json::from_str(include_str!("../../data/crowns.json")).expect("data/crowns.json");
         let abilities = abilities.abilities.into_iter().map(|(name, kind, x)| read_ability(name, &kind, x)).collect();
-        let mut d = Data { dex, moves, abilities, chart, regions, balance, region_ends: [151, 251, 386, 493, 649, 721, 809, 905, 1025], curve: vec![], finals: vec![false], final_of_family: vec![0], crowns };
+        let about = serde_json::from_str(include_str!("../../data/about.json")).expect("data/about.json");
+        // One line each: number|text
+        let descriptions = include_str!("../../data/descriptions.txt").lines().filter_map(|l| l.split_once('|')).map(|x| x.1.trim()).collect();
+        let mut d = Data { about, descriptions, dex, moves, abilities, chart, regions, balance, region_ends: [151, 251, 386, 493, 649, 721, 809, 905, 1025], curve: vec![], finals: vec![false], final_of_family: vec![0], crowns };
         for n in 1..=d.dex.len() as u32 {
             d.finals.push(!d.dex.iter().any(|c| c.evolves_from == n));
         }
@@ -780,7 +790,8 @@ impl Hero {
 
     /// The same at another level.
     pub fn raw_at(&self, level: u32) -> f64 {
-        self.damage * level as f64 * level_mult(level) * self.mult * (1.0 + SHINY_BOOST * self.shiny as f64) 
+        self.damage * level as f64 * level_mult(level) * self.mult * (1.0 + SHINY_BOOST * self.shiny as f64)
+            * if level >= MASTER_LEVEL && self.number != TRAINER { MASTER_BOOST } else { 1.0 }
             * self.party_boost
             * (1.0 + EGG_BOOST * self.eggs as f64)
             * if self.mega { MEGA_BOOST } else { 1.0 }
@@ -907,6 +918,8 @@ pub enum Event {
     BossFailed { auto_was_on: bool },
     /// This hero's damage doubled.
     Doubled(u32),
+    /// This monster reached MASTER_LEVEL.
+    Mastered(u32),
     GymOpened { region: usize, who: usize },
     /// The region's last Big creature is beaten; only the league stands in the way now.
     LeagueReached(usize),
@@ -1016,6 +1029,9 @@ pub struct Game {
     /// The starter chosen for this journey.
     #[serde(default)]
     pub partner: Option<u32>,
+    /// Saves from before Pikachu could be the partner may choose once more.
+    #[serde(default)]
+    pub pikachu_came: bool,
     /// Medals of every kind, and every Champion beaten with who was there.
     #[serde(default)]
     pub medals: Vec<u32>,
@@ -1140,6 +1156,7 @@ impl Default for Game {
             megas: vec![],
             mega: None,
             partner: None,
+            pikachu_came: true,
             medals: vec![],
             hall: vec![],
             eggs: vec![],
@@ -1213,7 +1230,9 @@ impl Game {
         let h = &mut self.heroes[i];
         let was = h.level;
         h.level += n;
-        if was / DOUBLE < h.level / DOUBLE {
+        if was < MASTER_LEVEL && h.level >= MASTER_LEVEL && h.number != TRAINER {
+            ev.push(Event::Mastered(h.number));
+        } else if was / DOUBLE < h.level / DOUBLE {
             ev.push(Event::Doubled(h.number));
         }
         true
@@ -2338,7 +2357,8 @@ impl Game {
         let one = g.mega.take();
         g.megas.extend(one);
         g.megas.retain(|&i| i > 0 && i < n);
-        g.partner = g.partner.filter(|p| STARTERS.iter().flatten().any(|s| s == p));
+        g.partner = g.partner.filter(|p| g.pikachu_came && STARTERS.iter().flatten().chain([&PIKACHU]).any(|s| s == p));
+        g.pikachu_came = true;
         g.medals.resize(MEDALS.len(), 0);
         g.weather = g.weather.min(WEATHERS - 1);
         g.gifts = g.gifts.min(GIFTS);
@@ -3629,6 +3649,34 @@ mod tests {
         assert_eq!(g.bulk(2, Qty::N(1)).1, charmander);
         assert!((g.heroes[1].cost() / (d.hero_cost(1) * 1.07f64.powi(30)) - 1.0).abs() < 1e-9);
         assert!(ev.contains(&Event::Doubled(3)));
+    }
+
+    #[test]
+    fn level_1000_is_a_big_step_for_every_monster_but_not_for_the_trainer() {
+        let d = data();
+        let mut g = after(&d, 4);
+        g.gold = 1e200;
+        let mut ev = vec![];
+        for i in [0, 1] {
+            let n = MASTER_LEVEL - 1 - g.heroes[i].level;
+            assert!(g.buy(i, Qty::N(n), &mut ev));
+        }
+        ev.clear();
+        let was = (g.heroes[0].raw(), g.heroes[1].raw());
+        assert!(g.buy(0, Qty::N(1), &mut ev) && !ev.iter().any(|e| matches!(e, Event::Mastered(_))));
+        assert!(g.buy(1, Qty::N(1), &mut ev) && ev.contains(&Event::Mastered(3)));
+        let up = level_mult(MASTER_LEVEL) / level_mult(MASTER_LEVEL - 1) * 1000.0 / 999.0;
+        assert!((g.heroes[1].raw() / was.1 / up - MASTER_BOOST).abs() < 1e-9 && (g.heroes[0].raw() / was.0 / up - 1.0).abs() < 1e-9);
+        ev.clear();
+        assert!(g.buy(1, Qty::N(100), &mut ev) && !ev.contains(&Event::Mastered(3)), "only once");
+    }
+
+    #[test]
+    fn every_creature_has_a_page_in_the_pokedex() {
+        let d = data();
+        assert_eq!((d.about.len(), d.descriptions.len()), (d.dex.len(), d.dex.len()));
+        assert!(d.descriptions.iter().all(|t| (20..=130).contains(&t.len())) && d.about.iter().all(|a| a.0.ends_with("Pokémon") && a.1 > 0.0 && a.2 > 0.0));
+        assert!(d.descriptions[24].contains("cheeks") && d.descriptions[128].contains("splashes"), "in the right order");
     }
 
     #[test]

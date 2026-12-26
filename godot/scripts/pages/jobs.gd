@@ -1,5 +1,5 @@
 extends VBoxContainer
-## Poké Jobs: three jobs on offer. Send picks who goes: the right type first, and the ones you miss least.
+## Poké Jobs: three jobs on offer. Choose opens a window to pick who goes (pick.gd).
 
 const PURPLE := Color("#6a2c91")
 const GREEN := Color("#1e7e3e")
@@ -19,7 +19,7 @@ func setup(main: Control) -> void:
 	m = main
 	game = main.game
 	add_child(m._label("Poké Jobs", 24, PURPLE, HORIZONTAL_ALIGNMENT_CENTER))
-	add_child(m._wrapped("Monsters outside your party can go to work for a while, also while the game is closed. The right type brings back more.", 15))
+	add_child(m._wrapped("Send monsters from outside your party to work, also while the game is closed. They can't fight until they are back, and bring gold, Battle Points or an Egg.", 15))
 	var made: Array = m._scroll_list(self)
 	for k in 3:
 		cards.append(_card(made[1], k))
@@ -98,9 +98,10 @@ func refresh() -> void:
 		if j["egg"]:
 			c["pay"].text = "Brings An Egg From A %s Family" % game.type_name(ty)
 		elif team.is_empty():
-			c["pay"].text = "Pays In %s" % ("Battle Points" if j["points"] else "Gold")
+			var most := float(j["best"])
+			c["pay"].text = "Up To %s %s" % ([game.format_number(maxf(1.0, roundf(most))), "Battle Points" if roundf(most) > 1.0 else "Battle Point"] if j["points"] else [game.format_number(most), "Gold"])
 		else:
-			c["pay"].text = "Brings %s%s %s" % ["About " if j["points"] and state == 0 else "", game.format_number(pay), what]
+			c["pay"].text = "Brings %s %s" % [game.format_number(pay), what]
 		if c["team"] != team:
 			c["team"] = team
 			for old in c["who"].get_children():
@@ -114,14 +115,16 @@ func refresh() -> void:
 				c["who"].add_child(box)
 		var b: Button = c["button"]
 		c["bar"].visible = state == 1
+		c["who"].visible = state != 0
 		match state:
 			0:
-				b.text = "Send"
-				b.disabled = team.is_empty()
+				var free := game.job_candidates(k)
+				var right := Array(free).filter(func(i: int) -> bool: return ty in Array(game.types_of(game.hero_number(i)))).size()
+				b.text = "Choose"
+				b.disabled = free.is_empty()
 				m._style_button(b, Color("#3aa0e8"), Color("#1d5f99"))
-				var right: int = j["right"]
-				c["note"].text = "Nobody is free. Only monsters with a level and outside your party can go." if team.is_empty() \
-					else ("All three have the right type!" if right == 3 else "%s Right Type" % ("%d Of 3 Have The" % right))
+				c["note"].text = "Nobody is free. Only monsters with a level and outside your party can go." if free.is_empty() \
+					else "Choose who goes. %s of your free monsters %s the right type." % ["None" if right == 0 else str(right), "has" if right == 1 else "have"]
 			1:
 				var left: float = j["left"]
 				b.text = m._clock_long(left)
@@ -139,8 +142,7 @@ func refresh() -> void:
 func _on_button(k: int) -> void:
 	var j := game.job(k)
 	if int(j["state"]) == 0:
-		if game.send_job(k):
-			m.sounds.play("skill")
+		m.pick_page.open(k, cards[k]["title"].text)
 	elif int(j["state"]) == 2:
 		var got := game.finish_job(k)
 		m.sounds.play("points")

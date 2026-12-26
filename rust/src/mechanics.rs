@@ -176,20 +176,22 @@ pub const TYCOON: u32 = 10;
 /// The starters of every region. A partner evolves for the looks of it at these zones: ten times the usual levels.
 pub const STARTERS: [[u32; 3]; REGIONS] =
     [[1, 4, 7], [152, 155, 158], [252, 255, 258], [387, 390, 393], [495, 498, 501], [650, 653, 656], [722, 725, 728], [810, 813, 816], [906, 909, 912]];
+/// It can be your partner in every region, and likes itself the way it is: it never evolves.
+pub const PIKACHU: u32 = 25;
 pub const PARTNER_BOOST: f64 = 1.5;
 pub const PARTNER_EVOLVES: [u32; 2] = [160, 360];
 
 /// What each region's Champion gives you: a name, and what it does.
 pub const KEY_ITEMS: [(&str, &str); REGIONS] = [
-    ("Key Stone", "One Monster At A Time Can Mega Evolve"),
-    ("Roaming Map", "Roaming Legendaries Come Twice As Often"),
-    ("Weather Radar", "Weather Boosts Its Types By 100%"),
-    ("Poké Radar", "x2 Shiny Chance"),
-    ("Dream Mist", "Mystery Gifts Come Twice As Often"),
-    ("Mega Ring", "Two Monsters At A Time Can Mega Evolve"),
-    ("Z-Power Ring", "Type Skills Triple The Damage"),
-    ("Dynamax Band", "The First Monster In Your Party Does x3 Damage"),
-    ("Tera Orb", "Your Party Does x5 Damage Instead Of x3"),
+    ("Key Stone", "One of your monsters can Mega Evolve and do x3 damage. Press the M on its picture; you can switch at any time."),
+    ("Roaming Map", "Roaming legendaries come by twice as often."),
+    ("Weather Radar", "Weather gives its types +100% damage instead of +50%."),
+    ("Poké Radar", "Shiny Pokémon turn up twice as often."),
+    ("Dream Mist", "Mystery gifts come twice as often."),
+    ("Mega Ring", "Two monsters can be Mega Evolved at the same time instead of one."),
+    ("Z-Power Ring", "Type skills do x3 damage instead of x2."),
+    ("Dynamax Band", "The first monster in your party does x3 damage, on top of what the party gives it."),
+    ("Tera Orb", "Everyone in your party does x5 damage instead of x3."),
 ];
 pub const RADAR_WEATHER: f64 = 2.0;
 pub const Z_SKILL: f64 = 3.0;
@@ -480,14 +482,23 @@ impl Game {
         Job { wants, length, points, egg, name: self.random() % 1000, team: vec![], worth: 0.0, left: 0.0 }
     }
 
-    /// Who would go: the ones with the right type first, and of those the ones you miss least. Nobody from the party.
-    pub fn job_team(&self, data: &Data, k: usize) -> Vec<usize> {
+    /// Can go on a job: has a level, and is not in the party, Mega Evolved or at work already.
+    pub fn is_free(&self, i: usize) -> bool {
+        i > 0 && self.heroes.get(i).is_some_and(|h| h.level > 0 && !h.in_party && !h.away && !h.mega) && !self.jobs.iter().any(|j| j.team.contains(&i))
+    }
+
+    /// Everyone who could go: the ones with the right type first, and of those the ones you miss least.
+    pub fn job_candidates(&self, data: &Data, k: usize) -> Vec<usize> {
         let Some(j) = self.jobs.get(k).filter(|j| j.team.is_empty()) else { return vec![] };
         let right = |i: usize| data.creature(self.heroes[i].number).is_some_and(|c| c.types.contains(&j.wants));
-        let mut all: Vec<usize> = (1..self.heroes.len())
-            .filter(|&i| self.heroes[i].level > 0 && !self.heroes[i].in_party && !self.heroes[i].away && !self.heroes[i].mega)
-            .collect();
+        let mut all: Vec<usize> = (1..self.heroes.len()).filter(|&i| self.is_free(i)).collect();
         all.sort_by(|&a, &b| right(b).cmp(&right(a)).then(self.heroes[a].raw().total_cmp(&self.heroes[b].raw())));
+        all
+    }
+
+    /// The first three of them: what the game suggests.
+    pub fn job_team(&self, data: &Data, k: usize) -> Vec<usize> {
+        let mut all = self.job_candidates(data, k);
         all.truncate(JOB_TEAM);
         all
     }
@@ -509,14 +520,15 @@ impl Game {
         }
     }
 
-    pub fn send_job(&mut self, data: &Data, k: usize) -> bool {
-        let team = self.job_team(data, k);
-        if team.is_empty() {
+    /// Send these monsters (places in the list), one to three of them.
+    pub fn send_job(&mut self, data: &Data, k: usize, team: &[usize]) -> bool {
+        let twice = team.iter().enumerate().any(|(a, i)| team[..a].contains(i));
+        if self.jobs.get(k).is_none_or(|j| !j.team.is_empty()) || team.is_empty() || team.len() > JOB_TEAM || twice || !team.iter().all(|&i| self.is_free(i)) {
             return false;
         }
-        let worth = self.job_worth(data, k, &team);
+        let worth = self.job_worth(data, k, team);
         let j = &mut self.jobs[k];
-        (j.team, j.worth, j.left) = (team, worth, JOB_HOURS[j.length] as f64 * 3600.0);
+        (j.team, j.worth, j.left) = (team.to_vec(), worth, JOB_HOURS[j.length] as f64 * 3600.0);
         self.show_party();
         true
     }
@@ -627,10 +639,15 @@ impl Game {
 
     // ----- the partner -----
 
-    /// Choose a starter for this journey, from any region you have ever been to. It stays until you ascend.
+    /// Who you can choose from: the starters of the furthest region you have ever been to, and Pikachu.
+    pub fn starters(&self, data: &Data) -> [u32; 4] {
+        let [a, b, c] = STARTERS[data.region_of(self.best_ever.max(self.highest))];
+        [a, b, c, PIKACHU]
+    }
+
+    /// Choose one for this journey. It stays until you ascend.
     pub fn choose_partner(&mut self, data: &Data, number: u32) -> bool {
-        let last = data.region_of(self.best_ever.max(self.highest));
-        let ok = self.partner.is_none() && STARTERS.iter().take(last + 1).any(|s| s.contains(&number));
+        let ok = self.partner.is_none() && self.starters(data).contains(&number);
         if ok {
             self.partner = Some(number);
         }
@@ -639,7 +656,7 @@ impl Game {
 
     /// What it looks like now: starters have their evolutions right after them.
     pub fn partner_now(&self) -> Option<u32> {
-        self.partner.map(|n| n + PARTNER_EVOLVES.iter().filter(|&&z| self.highest > z).count() as u32)
+        self.partner.map(|n| if n == PIKACHU { n } else { n + PARTNER_EVOLVES.iter().filter(|&&z| self.highest > z).count() as u32 })
     }
 
     pub fn partner_type(&self, data: &Data) -> Option<usize> {
@@ -1068,9 +1085,15 @@ mod tests {
         assert!(team.len() == 3 && !team.contains(&1) && !team.contains(&0));
         let all_fire = g.heroes.iter().skip(1).filter(|h| d.dex[h.number as usize - 1].types.contains(&1)).count();
         assert_eq!(team.iter().filter(|&&i| fire(i)).count(), all_fire.min(3));
-        assert!(!after(&d, 3).send_job(&d, 0), "no jobs before zone {JOB_ZONE}");
+        assert!(!after(&d, 3).send_job(&d, 0, &[1]), "no jobs before zone {JOB_ZONE}");
         let dps = g.neutral_dps(&d, &g.boosts(&d));
-        assert!(g.send_job(&d, 0) && !g.send_job(&d, 0));
+        for wrong in [vec![], vec![0], vec![1], vec![team[0], team[0]], vec![9999], g.job_candidates(&d, 0)[..4].to_vec()] {
+            assert!(!g.send_job(&d, 0, &wrong), "{wrong:?}: nobody, the Trainer, someone from the party, twice the same, not there, too many");
+        }
+        assert!(g.send_job(&d, 0, &team) && !g.send_job(&d, 0, &team) && !g.send_job(&d, 1, &team), "nobody is at two places");
+        // Your own choice counts, right type or not
+        let mine: Vec<usize> = g.job_candidates(&d, 1).into_iter().rev().take(2).collect();
+        assert!(g.send_job(&d, 1, &mine) && g.jobs[1].team == mine && g.jobs[1].worth > 0.0);
         assert!(g.heroes[team[0]].away && g.hero_dps(&d, team[0]) == 0.0 && g.neutral_dps(&d, &g.boosts(&d)) < dps);
         assert!(!g.toggle_party(team[0]), "busy");
         assert!(g.finish_job(&d, 0).is_none());
@@ -1095,7 +1118,15 @@ mod tests {
         let mut g = after(&d, 20);
         let (venusaur, charizard) = (who(&g, 3), who(&g, 6));
         let was = (g.hero_dps(&d, venusaur), g.hero_dps(&d, charizard));
-        assert!(!g.choose_partner(&d, 25) && !g.choose_partner(&d, 155), "a starter, from a region you know");
+        assert!(!g.choose_partner(&d, 26) && !g.choose_partner(&d, 155), "a starter, from the region you are in");
+        // Further on it is that region's starters, also after ascending, and always Pikachu
+        let mut far = Game { best_ever: 1511, ..g.clone() };
+        assert_eq!((g.starters(&d), far.starters(&d)), ([1, 4, 7, PIKACHU], [152, 155, 158, PIKACHU]));
+        assert!(!far.choose_partner(&d, 4) && far.choose_partner(&d, PIKACHU));
+        assert_eq!((far.partner_type(&d), Game { highest: 400, ..far.clone() }.partner_now()), (Some(3), Some(PIKACHU)));
+        assert_eq!(Game::from_json(&d, &far.to_json()).unwrap().partner, Some(PIKACHU));
+        let before = far.to_json().replace("\"pikachu_came\":true", "\"pikachu_came\":false");
+        assert_eq!(Game::from_json(&d, &before).unwrap().partner, None, "older saves choose once more");
         assert!(g.choose_partner(&d, 4) && !g.choose_partner(&d, 1), "only once");
         assert!(g.hero_dps(&d, venusaur) == was.0 && (g.hero_dps(&d, charizard) / was.1 - PARTNER_BOOST).abs() < 1e-9);
         assert_eq!((g.partner_now(), Game { highest: 161, ..g.clone() }.partner_now(), Game { highest: 361, ..g.clone() }.partner_now()), (Some(5), Some(5), Some(6)));
