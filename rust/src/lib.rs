@@ -373,6 +373,11 @@ impl IncrementalGame {
     fn hero_levels_for(&self, i: i64, q: i64) -> i64 {
         self.ok_hero(i).map_or(0, |i| self.game.bulk(i, qty(q)).0 as i64)
     }
+    /// What the Trainer's levels add to the whole team's damage, in percent.
+    #[func]
+    fn trainer_boost(&self) -> f64 {
+        (self.game.trainer_mult() - 1.0) * 100.0
+    }
     /// True once after loading a save from before moves and gyms, whose levels were turned back into gold.
     #[func]
     fn take_refunded(&mut self) -> bool {

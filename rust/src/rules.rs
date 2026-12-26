@@ -2,7 +2,7 @@
 //!
 //! - Monster HP grows by a fixed factor per zone, set for each stretch of the Pokédex in `data/balance.json`.
 //!   The Big creature on every 10th zone has 10x HP and a 30 second timer. Gold per kill is ceil(HP / 10).
-//! - Heroes: you start with the Trainer. Beating a Big creature for the first time makes it join you;
+//! - Heroes: you start with the Trainer, whose every level also gives the whole team 1%. Beating a Big creature for the first time makes it join you;
 //!   if you already have the creature it evolves from, it takes that hero's place and keeps its level and price.
 //! - A hero's price grows 7% with each of its own levels, and its damage doubles every 14 of its own levels.
 //!   Later heroes cost more and hit harder. Damage also scales with the creature's better attack stat.
@@ -52,6 +52,8 @@ pub const TRAINER: u32 = 0;
 pub const TRAINER_NAME: &str = "Trainer";
 pub const TRAINER_COST: f64 = 5.0;
 pub const TRAINER_DAMAGE: f64 = 1.0;
+/// Each Trainer level adds this to the whole team's damage. Levels add up, so level 100 is +100%.
+pub const TRAINER_TEAM: f64 = 0.01;
 /// A hero's first level costs this many kills' worth of gold from the zone where it joins.
 pub const HERO_COST_KILLS: f64 = 5.0;
 /// A hero's damage per level is DAMAGE_SCALE * cost^DAMAGE_POWER * its attack stat / AVERAGE_ATTACK.
@@ -572,6 +574,10 @@ pub struct Game {
     pub auto_advance: bool,
     pub monster: Option<Monster>,
     pub stats: Stats,
+    /// A zone and its HP when this was saved. If the balance has changed since, `from_json` changes the gold
+    /// by the same factor, so it buys about as much as before.
+    #[serde(default)]
+    pub hp_note: Option<(u32, f64)>,
     /// Set when loading an old save turned its levels back into gold, so the screen can say so.
     #[serde(skip)]
     pub refunded: bool,
@@ -604,6 +610,7 @@ impl Default for Game {
             auto_advance: true,
             monster: None,
             stats: Stats::default(),
+            hp_note: Some((1, first_zones_hp(1))),
             refunded: false,
         }
     }
@@ -616,7 +623,7 @@ pub enum Qty {
     Max,
 }
 
-/// Damage multipliers that come from the whole team: moves, badges and running skills.
+/// Damage multipliers that come from the whole team: the Trainer, moves, badges and running skills.
 #[derive(Clone, Copy, Debug)]
 pub struct Boosts {
     pub all: f64,
@@ -842,8 +849,14 @@ impl Game {
 
     // ----- damage -----
 
+    /// The whole team's multiplier from the Trainer's levels.
+    pub fn trainer_mult(&self) -> f64 {
+        1.0 + TRAINER_TEAM * self.heroes.iter().find(|h| h.number == TRAINER).map_or(0, |h| h.level) as f64
+    }
+
     pub fn boosts(&self, data: &Data) -> Boosts {
         let mut b = self.badge_boosts(data);
+        b.all *= self.trainer_mult();
         b.all *= TEAM_MOVE.powi(self.heroes.iter().map(|h| h.team_moves).sum());
         for t in 0..TYPES {
             if self.skills[t].on > 0.0 {
@@ -915,6 +928,7 @@ impl Game {
 
     /// Put the zone's creature on screen.
     pub fn spawn(&mut self, data: &Data, ev: &mut Vec<Event>) {
+        self.hp_note = Some((self.highest, data.hp_base(self.highest)));
         let z = self.zone;
         let boss = is_boss(z);
         let hp = (data.hp_base(z) * if boss { BOSS_HP } else { 1.0 }).ceil();
@@ -1127,6 +1141,15 @@ impl Game {
         }
         g.highest = g.highest.max(1);
         g.zone = g.zone.clamp(1, g.highest);
+        let (zone, was) = g.hp_note.unwrap_or((g.highest, first_balance_hp(g.highest)));
+        let now = data.hp_base(zone.max(1));
+        if (now / was - 1.0).abs() > 1e-6 {
+            g.gold = (g.gold * now / was).round();
+            if g.battle.is_none() {
+                g.monster = None; // it still had the old HP
+            }
+        }
+        g.hp_note = Some((g.highest, data.hp_base(g.highest)));
         let fits = |b: &Battle| b.region < REGIONS && b.who < TRAINERS && b.mon < data.regions[b.region].trainers[b.who].team.len();
         if g.battle.as_ref().is_some_and(|b| !fits(b)) || g.monster.as_ref().is_some_and(|m| m.sp >= data.dex.len()) {
             g.battle = None;
@@ -1162,6 +1185,12 @@ impl Game {
 }
 
 const OLD_SAVE_GOLD: f64 = 2.0;
+
+/// HP in the first hours of version 4 (2026-12-26), whose saves have no `hp_note`.
+fn first_balance_hp(zone: u32) -> f64 {
+    let past = |from: u32, to: u32| (zone.clamp(from, to) - from) as i32;
+    first_zones_hp(zone.min(PER)) * 1.2357f64.powi(past(10, 170)) * 1.0648f64.powi(past(170, 670)) * 1.0238f64.powi(past(670, 1510))
+}
 
 /// Godot's JSON writes every number as a float ("40.0"). Turn whole floats back into integers
 /// so saves edited or rebuilt in GDScript still load. Gold stays a float either way.
@@ -1274,6 +1303,18 @@ mod tests {
         g.recruit(&d, 169, &mut vec![]);
         assert_eq!(g.heroes[i].number, 169);
         assert!(g.hero_dps(&d, i) / before < 2.0);
+    }
+
+    #[test]
+    fn trainer_levels_boost_the_whole_team() {
+        let d = data();
+        let mut g = after(&d, 4);
+        g.heroes[1].level = 50;
+        let before = g.hero_dps(&d, 1);
+        g.heroes[0].level = 1;
+        assert!((g.hero_dps(&d, 1) / before - 1.01).abs() < 1e-12);
+        g.heroes[0].level = 250;
+        assert!((g.hero_dps(&d, 1) / before - 3.5).abs() < 1e-12, "+250%");
     }
 
     #[test]
@@ -1659,6 +1700,27 @@ mod tests {
         let godot = g.to_json().replace("\"highest\":41", "\"highest\":41.0");
         assert_eq!(Game::from_json(&d, &godot).unwrap().highest, 41);
         assert!(Game::from_json(&d, "nonsense").is_none());
+    }
+
+    #[test]
+    fn gold_keeps_its_worth_when_the_balance_changes() {
+        let mut d = data();
+        let mut g = after(&d, 10);
+        g.spawn(&d, &mut vec![]);
+        g.gold = 1e12;
+        let save = g.to_json();
+        assert_eq!(Game::from_json(&d, &save).unwrap().gold, 1e12);
+        d.balance.growth[0].1 *= 1.05;
+        d.apply_balance();
+        let back = Game::from_json(&d, &save).unwrap();
+        assert!((back.gold / (1e12 * 1.05f64.powi(91)) - 1.0).abs() < 1e-6);
+        assert!((back.gold / back.heroes.last().unwrap().first_cost) / (g.gold / g.heroes.last().unwrap().first_cost) > 0.9);
+        assert_eq!(Game::from_json(&d, &back.to_json()).unwrap().gold, back.gold, "only once");
+        // Saves from the first hours of version 4 have no note
+        let bare = save.replace(&format!("\"hp_note\":[101,{:?}]", data().hp_base(101)), "\"unused\":0");
+        assert_ne!(bare, save);
+        let factor = data().hp_base(101) / first_balance_hp(101);
+        assert!((Game::from_json(&data(), &bare).unwrap().gold / (1e12 * factor) - 1.0).abs() < 1e-6);
     }
 
     #[test]

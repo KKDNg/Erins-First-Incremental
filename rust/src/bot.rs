@@ -83,7 +83,7 @@ struct Offer {
     price: f64,
     /// The hero's damage afterwards, and what the team gets.
     raw: f64,
-    team: i32,
+    team: f64,
     gold: i32,
 }
 
@@ -101,17 +101,20 @@ fn offers(g: &Game, d: &Data) -> Vec<Offer> {
     let mut out = Vec::with_capacity(g.heroes.len() * 4);
     for (i, h) in g.heroes.iter().enumerate() {
         let mut add = |levels: u32, learn: Option<(u32, u16)>| {
-            let mut o = Offer { hero: i, levels, learn: learn.map(|l| l.1), price: 0.0, raw: 0.0, team: 0, gold: 0 };
+            let mut o = Offer { hero: i, levels, learn: learn.map(|l| l.1), price: 0.0, raw: 0.0, team: 1.0, gold: 0 };
             if levels > 0 {
                 o.price += g.bulk(i, Qty::N(levels)).1;
             }
             let level = h.level + levels;
+            if h.number == TRAINER {
+                o.team = (1.0 + TRAINER_TEAM * level as f64) / g.trainer_mult();
+            }
             o.raw = h.damage * level as f64 * level_mult(level) * h.mult;
             if let Some((at, m)) = learn {
                 o.price += h.move_price(at);
                 match d.moves[m as usize].kind {
                     MoveKind::Attack(x) => o.raw *= x,
-                    MoveKind::Team => o.team = 1,
+                    MoveKind::Team => o.team *= TEAM_MOVE,
                     MoveKind::Gold => o.gold = 1,
                 }
             }
@@ -188,11 +191,10 @@ impl Team {
     /// How much better off you are with this offer, as the logarithm of damage times gold.
     fn gain(&self, g: &Game, o: &Offer) -> f64 {
         let was = g.heroes[o.hero].raw();
-        let team = if o.team > 0 { TEAM_MOVE } else { 1.0 };
         let mut total = if o.gold > 0 { GOLD_MOVE.ln() } else { 0.0 };
         for (share, all, sum, each) in &self.parts {
             let now = BASE_DPS + sum * all;
-            let after = BASE_DPS + (sum + (o.raw - was) * each[o.hero]) * all * team;
+            let after = BASE_DPS + (sum + (o.raw - was) * each[o.hero]) * all * o.team;
             total += share * (after / now).ln();
         }
         total
@@ -298,6 +300,8 @@ pub struct Diary {
     pub stops: Vec<Stop>,
     pub levels: u64,
     pub moves: u64,
+    /// Creatures beaten by the year player while farming and passing through, by Pokédex number.
+    pub kills: std::collections::BTreeMap<u32, f64>,
     pub skill_presses: [u32; SKILLS],
     /// Trainers beaten for the first time: region, who, and when.
     pub wins: Vec<(usize, usize, f64)>,
@@ -690,6 +694,7 @@ impl Run {
                 let dps = g.dps_with(d, sp, &calm).round();
                 if g.farm_with(d, g.highest, dps).1 < 60.0 {
                     let mut ev = vec![];
+                    *self.diary.kills.entry(sp as u32 + 1).or_default() += KILLS_NEEDED as f64;
                     self.seconds += self.game.sweep_zone(d, dps, &mut ev);
                     continue;
                 }
@@ -719,12 +724,15 @@ impl Run {
             }
             // Farm until the next purchase, or until the skills are back if only they are missing.
             let g = &self.game;
-            let rate = 0.9 * self.best_farm(d, &calm).1 + 0.1 * self.best_farm(d, &with_all_skills(g, calm)).1;
+            let (farm_zone, farm_rate) = self.best_farm(d, &calm);
+            let kill_time = g.farm_with(d, farm_zone, g.dps_with(d, d.dex_of(farm_zone), &calm).round()).1;
+            let rate = 0.9 * farm_rate + 0.1 * self.best_farm(d, &with_all_skills(g, calm)).1;
             let mut dt = ((need * (1.0 + 1e-9) - g.gold) / rate).max(1.0);
             if !ready {
                 dt = dt.min(g.skills.iter().map(|s| s.wait).fold(1.0, f64::max));
             }
             let dt = dt.min(limit - self.seconds + 1.0);
+            *self.diary.kills.entry(d.dex_of(farm_zone) as u32 + 1).or_default() += dt / kill_time;
             self.game.earn(rate * dt, dt);
             self.seconds += dt;
         }
