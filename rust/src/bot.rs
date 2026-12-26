@@ -69,7 +69,7 @@ fn apply(g: &mut Game, d: &Data, b: Buy) -> bool {
 fn price(g: &Game, d: &Data, b: Buy) -> f64 {
     match b {
         Buy::Levels(i, n) => g.bulk(i, Qty::N(n)).1,
-        Buy::Learn(i, m) => g.heroes[i].move_price(g.move_level(d, i, m).unwrap_or(0)),
+        Buy::Learn(i, m) => g.upgrade_price(i, g.move_level(d, i, m).unwrap_or(0)),
     }
 }
 
@@ -116,7 +116,7 @@ fn offers(g: &Game, d: &Data) -> Vec<Offer> {
             }
             o.raw = h.raw_at(level);
             if let Some((at, m)) = learn {
-                o.price += h.move_price(at);
+                o.price += g.upgrade_price(i, at);
                 match d.moves[m as usize].kind {
                     MoveKind::Attack(x) => o.raw *= x,
                     MoveKind::Team => o.team *= TEAM_MOVE,
@@ -207,6 +207,30 @@ impl Team {
     }
 }
 
+/// Everyone that will be fought when challenging trainer `who`.
+fn trainer_targets(d: &Data, r: usize, who: usize) -> Targets {
+    let last = if who < GYMS { who } else { CHAMPION };
+    (who..=last).flat_map(|w| d.regions[r].trainers[w].team.iter().map(|m| (m.0 as usize - 1, 1.0))).collect()
+}
+
+/// Put the monsters that do most against these creatures in the party.
+fn pick_party(g: &mut Game, d: &Data, t: &Targets) {
+    if g.battle.is_some() || g.heroes.len() < 2 {
+        return;
+    }
+    let team = Team::new(g, d, t);
+    let mut worth: Vec<(f64, usize)> = (1..g.heroes.len())
+        .map(|i| {
+            let h = &g.heroes[i];
+            let raw = h.raw() / if h.in_party { PARTY_BOOST } else { 1.0 };
+            (raw * team.parts.iter().map(|p| p.0 * p.3[i] / p.2.max(1e-300)).sum::<f64>(), i)
+        })
+        .collect();
+    worth.sort_by(|a, b| b.0.total_cmp(&a.0));
+    g.party = worth.iter().take(PARTY).map(|x| x.1).collect();
+    g.show_party();
+}
+
 /// How strong a position is: damage times gold, against the creatures that matter.
 fn strength(g: &Game, d: &Data, t: &Targets) -> f64 {
     let b = g.boosts(d);
@@ -219,6 +243,12 @@ fn strength(g: &Game, d: &Data, t: &Targets) -> f64 {
 pub fn forecast(g: &Game, d: &Data, r: usize, who: usize, press: u8) -> usize {
     let mut calm_game = g.clone();
     calm_game.skills = [Skill::default(); SKILLS];
+    pick_party(&mut calm_game, d, &trainer_targets(d, r, who));
+    let g = &{
+        let mut with = g.clone();
+        pick_party(&mut with, d, &trainer_targets(d, r, who));
+        with
+    };
     let mut b = calm_game.boosts(d);
     let (mut on, mut wait, mut won) = (0.0f64, 0.0f64, 0);
     let last = if who < GYMS { who } else { CHAMPION };
@@ -231,7 +261,7 @@ pub fn forecast(g: &Game, d: &Data, r: usize, who: usize, press: u8) -> usize {
         }
         let hot = with_all_skills(g, b);
         let mut timer = g.battle_time(w);
-        for (&(n, _), mut hp) in d.regions[r].trainers[w].team.iter().zip(d.team_hp(r, w)) {
+        for (&(n, _), mut hp) in d.regions[r].trainers[w].team.iter().zip(g.team_hp(d, r, w)) {
             let sp = n as usize - 1;
             let (calm_dps, hot_dps) = (calm_game.dps_with(d, sp, &b).round(), calm_game.dps_with(d, sp, &hot).round());
             // Damage while the skills are on, then the rest without them
@@ -382,7 +412,7 @@ impl Watch {
         seen.sort();
         seen.dedup();
         self.that(seen.len() == g.heroes.len(), || format!("the same hero is there twice at zone {z}"));
-        self.that(g.heroes.iter().all(|h| h.shiny == g.is_shiny(d, h.number)), || format!("a hero has the wrong shininess at zone {z}"));
+        self.that(g.heroes.iter().all(|h| (h.shiny > 0) == g.is_shiny(d, h.number)) && g.heroes.iter().filter(|h| h.in_party).count() == g.party.len(), || format!("a hero has the wrong shininess at zone {z}"));
 
         match Game::from_json(d, &g.to_json()) {
             None => self.that(false, || format!("the save at zone {z} does not load")),
@@ -528,6 +558,8 @@ impl Run {
     /// Spend gold the way the plan says. Returns the price it is waiting for.
     fn shop(&mut self, d: &Data, plan: Plan) -> f64 {
         let aims = targets(&self.game, d, plan.think_ahead);
+        let here = targets(&self.game, d, false);
+        pick_party(&mut self.game, d, &here);
         loop {
             self.buy_trainer_boosts();
             let g = &self.game;
@@ -550,6 +582,8 @@ impl Run {
     /// itself before then (not if `patient`). Returns the price it is saving for, and its gain per gold.
     fn shop_ahead(&mut self, d: &Data, patient: bool) -> (f64, f64) {
         let aims = targets(&self.game, d, true);
+        let here = targets(&self.game, d, false);
+        pick_party(&mut self.game, d, &here);
         loop {
             self.buy_trainer_boosts();
             let g = &self.game;
@@ -619,7 +653,7 @@ impl Run {
         g.skills.iter_mut().for_each(|s| s.on = 0.0);
         let calm = g.dps_against(d, sp);
         let time = g.boss_time();
-        hot * time.min(SKILL_TIME) + calm * (time - SKILL_TIME).max(0.0) >= (d.hp_base(g.highest) * BOSS_HP).ceil() * (1.0 + 1e-6)
+        hot * time.min(SKILL_TIME) + calm * (time - SKILL_TIME).max(0.0) >= g.zone_hp(d, g.highest) * (1.0 + 1e-6)
     }
 
     fn skills_ready(&self) -> bool {
@@ -630,6 +664,7 @@ impl Run {
     fn fight(&mut self, d: &Data, r: usize, who: usize, press: u8) {
         let expected = if self.skills_ready() { forecast(&self.game, d, r, who, press) } else { 0 };
         let before = self.game.badges[r];
+        pick_party(&mut self.game, d, &trainer_targets(d, r, who));
         self.game.challenge(d, r, who, &mut vec![]);
         let mut won = 0;
         while let Some(b) = self.game.battle {
@@ -664,26 +699,28 @@ impl Run {
         let team = Team::new(g, d, &targets(g, d, true));
         let full = self.gold_rate(d, self.farm_zone(), b);
         let mut best: Option<(usize, f64, f64)> = None;
-        for (i, h) in g.heroes.iter().enumerate().filter(|(_, h)| h.number != TRAINER && !h.shiny) {
+        for (i, h) in g.heroes.iter().enumerate().filter(|(_, h)| h.number != TRAINER && !g.found.contains(&d.creature(h.number).unwrap().family)) {
             let c = d.creature(h.number).unwrap();
             let zone = d.hunt_zone(h.number);
             let sp = d.dex_of(zone);
             if zone >= g.highest {
                 continue; // its final evolution has not been beaten yet
             }
-            // Each hit has at most SHINY_CHANCES chances. That is all of old zones, so skip working out the damage.
-            let chances = if d.hp_base(zone) * 1e7 < d.hp_base(g.highest) {
-                SHINY_CHANCES
+            // Every overkilled one counts, so old zones give up their shiny at once: it only takes getting there,
+            // one batch, and the shiny's entrance.
+            let kills = if d.hp_base(zone) * 1e7 < d.hp_base(g.highest) {
+                f64::INFINITY
             } else {
                 let dps = g.dps_with(d, sp, b).round();
-                let hp = (d.hp_base(zone) * BOSS_HP).ceil();
+                let hp = g.zone_hp(d, zone);
                 if dps * g.boss_time() < hp {
                     continue;
                 }
-                (dps / hp).min(SHINY_CHANCES)
+                dps / hp
             };
-            let seconds = (SHINY_ODDS as f64 / g.shiny_luck() - self.diary.kills.get(&c.family).copied().unwrap_or(0.0)).max(1.0) / chances;
-            let doubled = Offer { hero: i, levels: 0, learn: None, price: 0.0, raw: h.raw() * SHINY_BOOST, team: SHINY_TEAM, gold: 0 };
+            let need = (SHINY_ODDS as f64 / g.shiny_luck() - self.diary.kills.get(&c.family).copied().unwrap_or(0.0)).max(1.0);
+            let seconds = need / kills + SHINY_INTRO + 2.0 * (APPEAR + DEATH_TIME);
+            let doubled = Offer { hero: i, levels: 0, learn: None, price: 0.0, raw: h.raw() * (2.0 + h.shiny as f64) / (1.0 + h.shiny as f64), team: if h.shiny > 0 { 1.0 } else { SHINY_TEAM }, gold: 0 };
             let worth = team.gain(g, &doubled) / seconds + per_gold * full * (d.zone_gold(zone) / d.zone_gold(self.farm_zone()));
             if best.is_none_or(|x| worth > x.2) {
                 best = Some((i, seconds, worth));
@@ -697,7 +734,10 @@ impl Run {
         let family = d.creature(number).unwrap().family;
         let sum = self.diary.kills.entry(family).or_default();
         *sum += kills;
-        if *sum >= (SHINY_ODDS as f64 / self.game.shiny_luck()).floor() && self.game.catch_shiny(d, number) {
+        if *sum >= (SHINY_ODDS as f64 / self.game.shiny_luck()).floor() && !self.game.found.contains(&family) {
+            let treasure = self.game.shiny_treasure(d);
+            self.game.earn(treasure, 0.0);
+            self.game.catch_shiny(d, number);
             self.diary.shinies.push((family, self.seconds, on_purpose));
         }
     }
@@ -768,7 +808,7 @@ impl Run {
     /// Spend all Battle Points: a little on the items with a last level, the rest on what raises damage and gold.
     fn spend_points(&mut self, d: &Data) {
         let g = &mut self.game;
-        for i in [FOCUS_BAND, POWER_HERB, SHINY_CHARM] {
+        for i in [QUICK_CLAW, EXPERT_BELT, LUCKY_EGG, LUCK_INCENSE, FOCUS_BAND, POWER_HERB, SHINY_CHARM] {
             while g.item_bulk(i, Qty::N(1)).0 >= 1.0 && g.item_bulk(i, Qty::N(1)).1 <= 0.1 * g.bp && g.buy_item(i, Qty::N(1)) {}
         }
         g.plate = 2; // Water: the most common type
@@ -834,6 +874,7 @@ impl Run {
                 self.watch.that(self.game.badges == before.badges && self.game.shinies == before.shinies && self.game.bp > before.bp && self.game.highest == 1, || "ascending lost something".into());
                 self.spend_points(d);
                 self.started = self.seconds;
+                self.diary.kills.clear();
                 continue;
             }
             // Farm until the next purchase, or until the skills are back if only they are missing.

@@ -27,7 +27,7 @@ const GREEN := Color("#4caf50")
 ## Place names for the scenery, by the creature's main type.
 ## Names of the Trainer's upgrades, one every 1,000 levels.
 const TRAINER_BOOSTS := ["Running Shoes", "Town Map", "Old Rod", "Bicycle", "Good Rod", "Exp. Share", "Super Rod", "Itemfinder", "Poke Radar", "Mega Ring", "Z-Ring", "Dynamax Band", "Tera Orb"]
-const ITEM_COLOURS := [Color("#b0427a"), Color("#c98a12"), Color("#7d8894"), Color("#4d9e57"), Color("#c2502e"), Color("#5a8f2e"), Color("#3f79c9")]
+const ITEM_COLOURS := [Color("#b0427a"), Color("#c98a12"), Color("#7d8894"), Color("#4d9e57"), Color("#c2502e"), Color("#5a8f2e"), Color("#3f79c9"), Color("#8c3b2e"), Color("#5fa35a"), Color("#b58a2a"), Color("#8b8f98")]
 const Upgrades := preload("res://scripts/upgrades.gd")
 const PLACES := ["Meadow Road", "Cinder Flats", "Brine Shore", "Thunder Ridge", "Greenmeadow", "Frost Hollow",
 	"Dojo Steps", "Murk Bog", "Dune Sea", "Sky Ledge", "Dream Garden", "Hive Woods", "Grumble Caves",
@@ -78,6 +78,8 @@ var gold_label: Label
 var dps_label: Label
 var best_label: Label
 var qty_row: HBoxContainer
+var party_label: Label
+var party_slots: Array[Dictionary] = []
 var tab_items: Button
 # Ascension page
 var points_label: Label
@@ -400,6 +402,24 @@ func _scroll_list(parent: Control) -> Array:
 
 func _build_heroes_page() -> Control:
 	var v := VBoxContainer.new()
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 5)
+	v.add_child(bar)
+	party_label = _label("", 16, Color("#6a2c91"))
+	party_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	party_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	party_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(party_label)
+	for k in game.party_size():
+		var slot := Button.new()
+		slot.custom_minimum_size = Vector2(48, 48)
+		slot.pressed.connect(func() -> void: _on_party_slot(k))
+		var pic := _picture(42)
+		pic.position = Vector2(3, 3)
+		pic.size = Vector2(42, 42)
+		slot.add_child(pic)
+		bar.add_child(slot)
+		party_slots.append({"button": slot, "picture": pic})
 	var made := _scroll_list(v)
 	hero_scroll = made[0]
 	hero_list = made[1]
@@ -494,6 +514,14 @@ func _build_row(i: int) -> Dictionary:
 
 	var picture := _picture(72)
 	h.add_child(picture)
+	if number > 0:
+		# Press the picture to put the monster in the party or take it out
+		picture.mouse_filter = Control.MOUSE_FILTER_PASS
+		picture.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		picture.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed \
+					and Rect2(Vector2.ZERO, picture.size).has_point(e.position):
+				_on_party(i))
 	var stand_in := _letter_badge(game.name_of(number).left(1), colour, 62)
 	picture.add_child(stand_in)
 	stand_in.position = Vector2(5, 5)
@@ -501,7 +529,7 @@ func _build_row(i: int) -> Dictionary:
 
 	return {"i": i, "number": number, "card": card, "buy": buy, "level": level_l, "detail": detail, "upgrades": upgrades,
 		"picture": picture, "stand_in": stand_in, "colour": colour,
-		"tag": shiny_tag}
+		"tag": shiny_tag, "box": cb}
 
 
 ## The hero's upgrades: first one for everything its earlier forms could learn, if it evolved, then its own moves.
@@ -827,7 +855,7 @@ func _build_shiny_page() -> Control:
 	shiny_next = _plain_button(head, ">", turn.bind(1))
 	shiny_bonus = _label("", 16, Color("#1e7e3e"), HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(shiny_bonus)
-	v.add_child(_wrapped("Only a Big final evolution can be shiny. Beat a shiny one and its whole family turns shiny: twice the damage, and the whole team gets +2%. Press one to hunt it.", 15))
+	v.add_child(_wrapped("Only Big final evolutions can be shiny, each family once per ascension. A shiny drops ten minutes of gold, and its family gets +100% damage every time. Press one to hunt it.", 15))
 	var list: VBoxContainer = _scroll_list(v)[1]
 	shiny_grid = GridContainer.new()
 	shiny_grid.columns = 4
@@ -1080,17 +1108,20 @@ func _refresh_shiny() -> void:
 		var first: int = c["number"]
 		var zone := game.hunt_zone(first)
 		var now := "Hunt"
-		if game.is_shiny(first):
-			now = "Shiny"
+		var times := game.times_shiny(first)
+		if game.shiny_found(first):
+			now = "Shiny" if times < 2 else "Shiny x%d" % times
 		elif game.highest_zone() < zone:
 			now = "Zone %d" % zone
 		elif not game.in_battle() and not game.auto_advance() and game.zone() == zone:
 			now = "Hunting..."
+		elif times > 0:
+			now = "Hunt Again"
 		if c["now"] == now:
 			continue
 		c["now"] = now
 		c["state"].text = now
-		c["state"].add_theme_color_override("font_color", Color("#b8860b") if now == "Shiny" else (Color("#1e7e3e") if now.begins_with("Hunt") else SOFT_INK))
+		c["state"].add_theme_color_override("font_color", Color("#b8860b") if now.begins_with("Shiny") else (Color("#1e7e3e") if now.begins_with("Hunt") else SOFT_INK))
 		var met := game.highest_zone() >= zone
 		c["picture"].modulate = Color.WHITE if met else Color(0, 0, 0, 0.45)
 		c["title"].text = game.name_of(first) if met else "?"
@@ -1384,6 +1415,37 @@ func _on_upgrade(i: int, k: int) -> void:
 	_refresh_rows()
 
 
+func _on_party(i: int) -> void:
+	if not game.toggle_party(i):
+		_toast("You can't change your party during a battle." if game.in_battle() else "Your party is full. Press one of the %d to take it out." % game.party_size())
+	_refresh_rows()
+
+
+func _on_party_slot(k: int) -> void:
+	var party := game.party()
+	if k < party.size():
+		_on_party(party[k])
+	else:
+		_toast("Press a monster's picture in the list to put it in your party.")
+
+
+func _refresh_party() -> void:
+	var party := game.party()
+	party_label.text = "Party x%d Damage" % game.party_boost() if party.size() > 0 else "Press A Monster's Picture: Party x%d Damage" % game.party_boost()
+	for k in party_slots.size():
+		var b: Button = party_slots[k]["button"]
+		var pic: TextureRect = party_slots[k]["picture"]
+		var on := k < party.size()
+		pic.texture = null
+		b.tooltip_text = ""
+		if on:
+			var n := game.hero_number(party[k])
+			pic.texture = _creature_texture(n, game.is_shiny(n))
+			b.tooltip_text = "%s: Press To Take Out" % game.name_of(n)
+		for look in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(look, _box(ROW if on else Color("#e3cf9f"), 8, Color("#b8860b") if on else ROW_EDGE.lightened(0.2), 2, 0))
+
+
 func _on_challenge(r: int, w: int) -> void:
 	if game.challenge(r, w):
 		_handle_events()
@@ -1432,8 +1494,12 @@ func _show_critical(number: int, share: float) -> void:
 			create_tween().tween_property(card, "modulate", Color.WHITE, 0.6)
 
 
-func _show_new_shiny(name_: String) -> void:
-	_toast("You found a shiny %s! Its whole family is shiny now.\nTwice The Damage, Whole Team +2%%" % name_, 6.0)
+func _show_new_shiny(name_: String, number: int) -> void:
+	var times := game.times_shiny(number)
+	if times < 2:
+		_toast("You found a shiny %s! Its whole family is shiny now, and it dropped ten minutes of gold!\nTwice The Damage, Whole Team +2%%" % name_, 6.0)
+	else:
+		_toast("You found a shiny %s again! It dropped ten minutes of gold, and its family shines brighter.\nNow x%d Damage" % [name_, times + 1], 6.0)
 	for row in rows:
 		_set_row_picture(row)
 	if page == "shiny":
@@ -1477,15 +1543,14 @@ func _handle_events() -> void:
 				_coins(float(e["gold"]), bool(e["boss"]))
 				if float(e["count"]) > 1.0:
 					_float_text("Overkill x%s" % game.format_number(e["count"]), creature.position + creature.size * Vector2(0.86, 0.42), Color("#ff8a5c"), 24)
+				if bool(e["lucky"]):
+					_float_text("Lucky! x10 Gold", creature.position + creature.size * Vector2(0.2, 0.3), GOLD, 24)
 			"shiny_appeared":
 				news = "A shiny %s appeared!" % game.name_of(int(e["number"]))
 				hold = 3.0
 			"shiny_beaten":
 				var name_ := game.name_of(int(e["number"]))
-				if bool(e["first"]):
-					_show_new_shiny(name_)
-				else:
-					_toast("Another shiny %s! It dropped 100 times the gold." % name_, 4.0)
+				_show_new_shiny(name_, int(e["number"]))
 			"zone_opened":
 				_refresh_strip()
 				if page == "gyms":
@@ -1734,6 +1799,8 @@ func _refresh_auto() -> void:
 func _refresh_rows() -> void:
 	if rows.is_empty():
 		return
+	_refresh_party()
+	var in_party := game.party()
 	var q: int = QTYS[qty_index]
 	var gold := game.gold()
 	var view := hero_scroll.get_global_rect().grow(120.0)
@@ -1744,6 +1811,11 @@ func _refresh_rows() -> void:
 		if r["picture"].texture == null:
 			_set_row_picture(r)
 		r["tag"].visible = game.is_shiny(r["number"])
+		r["tag"].text = "Shiny" if game.times_shiny(r["number"]) < 2 else "Shiny x%d" % game.times_shiny(r["number"])
+		var chosen: bool = r["i"] in in_party
+		r["box"].border_color = Color("#d99a00") if chosen else ROW_EDGE
+		r["box"].bg_color = Color("#ffe9a8") if chosen else ROW
+		r["box"].set_border_width_all(4 if chosen else 2)
 		var i: int = r["i"]
 		var lvl := game.hero_level(i)
 		var buy: Button = r["buy"]

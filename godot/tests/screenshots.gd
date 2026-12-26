@@ -150,7 +150,7 @@ func _run() -> void:
 	await _frames(3)
 	main._on_hunt(3)
 	await _frames(20)
-	_check("hunting Big Venusaur in zone 30: %s, %s" % [main.shiny_label.text, main.name_label.text], g.zone() == 30 and not g.auto_advance() and main.name_label.text == "Big Venusaur")
+	_check("hunting Big Venusaur in zone 30: %s, %s" % [main.shiny_label.text, main.name_label.text], g.zone() == 30 and not g.auto_advance() and main.name_label.text.ends_with("Big Venusaur"))
 	await _shot("03d_shiny_page")
 	_edit(func(d: Dictionary) -> void:
 		d["monster"] = null
@@ -258,6 +258,17 @@ func _run() -> void:
 	await _shot("12_away")
 	# The Trainer's own upgrades, and ascending.
 	main._show_page("heroes")
+	_edit(func(d: Dictionary) -> void:
+		for h in d["heroes"].slice(1):
+			h["level"] = 5)
+	var alone: float = g.hero_dps(2)
+	for i in range(1, 9):
+		main._on_party(i)
+	_check("a party of 6, x3: " + main.toast_label.text, g.party().size() == 6 and absf(g.hero_dps(2) / alone - 3.0) < 0.01)
+	main._on_party_slot(5)
+	main.hero_scroll.scroll_vertical = 0
+	await _frames(20)
+	await _shot("12b_party")
 	_edit(func(d: Dictionary) -> void:
 		d["gold"] = 1e42
 		d["badges"][0] = 1)

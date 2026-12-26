@@ -37,7 +37,11 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] Damage as a straight line, no damage numbers
 - [x] Upgrades as pictures on the monster rows, names on mouse-over
 - [x] Evolutions know everything their earlier forms could learn
-- [x] Ascension for Battle Points, and 7 held items to spend them on
+- [x] Ascension for Battle Points, and 11 held items to spend them on
+- [x] A party of 6 that does x3 damage
+- [x] Legendaries as walls and power spikes
+- [x] Every overkilled one can be shiny; each family once per ascension, stronger every time
+- [x] Shinies as treasure chests
 - [x] Trainer upgrades every 1,000 levels
 - [x] A pace that starts quick and slows down over the year
 - [x] Room for trainer pictures on gym cards and in battles
@@ -48,11 +52,12 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 
 Ideas from Claude, none decided:
 
-- [ ] **Roaming legendaries** instead of treasure chests: now and then one appears for a few seconds and pays a lot if you beat it in time
+- [ ] **Weather** that changes every few minutes and boosts some types
+- [ ] **Expeditions**: send monsters away for hours to bring back gold or Battle Points
+- [ ] **Roaming legendaries**: now and then one appears for a few seconds and pays a lot if you beat it in time
 
 ## Still to come from the web version
 
-- [ ] Treasure chests
 - [ ] Mystery gifts (and gilds, if shinies do not replace them)
 - [ ] Options screen: sound, delete save
 
