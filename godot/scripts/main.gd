@@ -38,6 +38,8 @@ const Icons := preload("res://scripts/icons.gd")
 const JobsPage := preload("res://scripts/pages/jobs.gd")
 const DexPage := preload("res://scripts/pages/dex.gd")
 const Options := preload("res://scripts/pages/options.gd")
+const PartnerPage := preload("res://scripts/pages/partner.gd")
+const CardPage := preload("res://scripts/pages/card.gd")
 const TOWER := 9  # the Battle Tower, as a region
 const GYMS := 8
 const LEAGUE := 13  # trainers in a region: 8 gyms, 4 Elite Four, 1 Champion
@@ -85,8 +87,12 @@ var weather_fx: Control
 var _weather_shown := -2
 var sounds: Node
 var options: RefCounted
+var partner_page: RefCounted
+var card_page: RefCounted
+var trainer_name := "Erin"
 var popup: Control  # a window over the whole game, if one is open
 var x_label: Label  # X Attack
+var learn_button: Button
 var tab_jobs: Button
 var tab_dex: Button
 var jobs_page: Control
@@ -153,6 +159,8 @@ func _ready() -> void:
 	sounds = preload("res://scripts/sounds.gd").new()
 	add_child(sounds)
 	options = Options.new(self)
+	partner_page = PartnerPage.new(self)
+	card_page = CardPage.new(self)
 	_build()
 	Pics.setup(self, _on_picture_ready)
 	_load()
@@ -165,6 +173,8 @@ func _ready() -> void:
 	_refresh_rows()
 	if OS.has_feature("web"):
 		_web_hooks()
+	if game.partner() == 0:
+		partner_page.open()
 
 
 ## For tools/web_check.mjs, which opens the finished website in a real browser: window.erinDo("state") and so on.
@@ -341,6 +351,17 @@ func _build_left() -> void:
 	gear.add_child(wheel)
 	gear.pressed.connect(func() -> void: options.open())
 	gold_box.add_child(gear)
+	var id_card := gear.duplicate(0) as Button
+	for c in id_card.get_children():
+		id_card.remove_child(c)
+		c.free()
+	id_card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	id_card.tooltip_text = "Trainer Card, Medals And Hall Of Fame"
+	var small_card := Icons.make("card", 28, Color("#e8c98a"))
+	small_card.position = Vector2(8, 8)
+	id_card.add_child(small_card)
+	id_card.pressed.connect(func() -> void: card_page.open())
+	gold_box.add_child(id_card)
 	var gh := HBoxContainer.new()
 	gh.alignment = BoxContainer.ALIGNMENT_CENTER
 	gh.add_theme_constant_override("separation", 12)
@@ -383,6 +404,20 @@ func _build_left() -> void:
 	totals.add_child(tl)
 	dps_label = _label("", 26)
 	tl.add_child(dps_label)
+	learn_button = Button.new()
+	learn_button.custom_minimum_size = Vector2(0, 32)
+	learn_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	learn_button.add_theme_font_size_override("font_size", 15)
+	learn_button.tooltip_text = "Buy Every Upgrade You Can Afford, The Cheapest First"
+	learn_button.visible = false
+	_style_button(learn_button, Color("#2e8b46"), Color("#ffd447"), 8)
+	learn_button.pressed.connect(func() -> void:
+		var n := game.learn_all()
+		if n > 0:
+			sounds.play("learn")
+			_toast("%d upgrade%s learned!" % [n, "" if n == 1 else "s"])
+		_refresh_rows())
+	totals.add_child(learn_button)
 	x_label = _label("", 17, Color("#c2372b"), HORIZONTAL_ALIGNMENT_RIGHT)
 	x_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	x_label.visible = false
@@ -451,6 +486,8 @@ func _show_page(name_: String) -> void:
 		jobs_page.refresh()
 	elif name_ == "dex":
 		dex_page.open()
+	if name_ != "heroes":
+		learn_button.visible = false
 	_refresh_tabs()
 
 
@@ -506,6 +543,14 @@ func _build_heroes_page() -> Control:
 		slot.add_child(pic)
 		bar.add_child(slot)
 		party_slots.append({"button": slot, "picture": pic})
+	var best := Button.new()
+	best.text = "Best"
+	best.custom_minimum_size = Vector2(54, 48)
+	best.add_theme_font_size_override("font_size", 15)
+	best.tooltip_text = "Fill Your Party With The Strongest Against The One In Front Of You"
+	_style_button(best, Color("#6a2c91"), Color("#4a1f73"), 4)
+	best.pressed.connect(_on_best_party)
+	bar.add_child(best)
 	var made := _scroll_list(v)
 	hero_scroll = made[0]
 	hero_list = made[1]
@@ -536,9 +581,24 @@ func _update_rows() -> void:
 			rows[i]["card"].queue_free()
 			rows[i] = _build_row(i)
 			hero_list.move_child(rows[i]["card"], i)
+			_flash(rows[i]["picture"])
 	_refresh_rows()
 	if added and at_end:  # do not pull the list away from someone reading further up
 		_scroll_to_newest()
+
+
+## A white light that fades, over a monster that just evolved.
+func _flash(over: Control) -> void:
+	var light := Panel.new()
+	light.add_theme_stylebox_override("panel", _box(Color.WHITE, 40))
+	light.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	light.set_anchors_preset(Control.PRESET_FULL_RECT)
+	over.add_child(light)
+	light.pivot_offset = Vector2(31, 31)
+	var t := create_tween().set_parallel()
+	t.tween_property(light, "modulate:a", 0.0, 1.2)
+	t.tween_property(light, "scale", Vector2(1.6, 1.6), 1.2)
+	t.chain().tween_callback(light.queue_free)
 
 
 func _scroll_to_newest() -> void:
@@ -607,6 +667,12 @@ func _build_row(i: int) -> Dictionary:
 	picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	side.add_child(picture)
 	var party: Button = null
+	if number == 0:
+		picture.mouse_filter = Control.MOUSE_FILTER_PASS
+		picture.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		picture.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+				_on_partner())
 	if number > 0:
 		# This button puts the monster in the party or takes it out; so does pressing its picture
 		party = Button.new()
@@ -744,6 +810,9 @@ func _set_row_picture(row: Dictionary) -> void:
 	var tex: Texture2D = null
 	if row["number"] > 0:
 		tex = _creature_texture(row["number"], game.is_shiny(row["number"]))
+	elif game.partner() > 0:
+		tex = _creature_texture(game.partner(), game.is_shiny(game.partner()))
+		row["picture"].tooltip_text = "Your Partner: %s Monsters +%d%% Damage" % [game.type_name(game.partner_type()), game.partner_percent()]
 	elif ResourceLoader.exists(TRAINER_PICTURE):
 		tex = load(TRAINER_PICTURE)
 	row["picture"].texture = tex
@@ -880,6 +949,21 @@ func _rebuild_gyms() -> void:
 	grid = _card_grid()
 	for w in range(GYMS, LEAGUE):
 		_build_card(grid, r, w)
+	# What the Champion gives you besides the trophy
+	var gift := PanelContainer.new()
+	var have := game.has_badge(r, CHAMPION)
+	gift.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gift.add_theme_stylebox_override("panel", _box(Color("#ffe9a8") if have else ROW, 10, GOLD.darkened(0.2) if have else ROW_EDGE, 3 if have else 2, 8))
+	grid.add_child(gift)
+	var gv := VBoxContainer.new()
+	gv.add_theme_constant_override("separation", 0)
+	gift.add_child(gv)
+	gv.add_child(_label("Key Item" if have else "Champion's Gift", 14, SOFT_INK))
+	gv.add_child(_label(game.key_item_name(r), 18, Color("#6a2c91")))
+	var what := _wrapped(game.key_item_text(r), 13)
+	what.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	what.add_theme_color_override("font_color", Color("#1e7e3e"))
+	gv.add_child(what)
 	_refresh_gyms()
 
 
@@ -1194,7 +1278,7 @@ func _ask_ascend() -> void:
 	var n := game.points_waiting()
 	v.add_child(_label("Ascend For %s Battle Point%s?" % [game.format_number(n), "" if n == 1.0 else "s"], 26, Color("#6a2c91"), HORIZONTAL_ALIGNMENT_CENTER))
 	for line in ["You start again at zone 1 with only your Trainer. Gold, monsters, levels and upgrades are gone.",
-			"You keep your badges, shinies, held items and Battle Points."]:
+			"You keep your badges, key items, shinies, Pokédex, medals, tower floors, held items and Battle Points. Then you choose a new partner."]:
 		var l := _wrapped(line, 18)
 		l.custom_minimum_size.x = 480
 		v.add_child(l)
@@ -1221,6 +1305,7 @@ func _answer_ascend(yes: bool) -> void:
 	_redraw_everything()
 	_save()
 	_toast("You ascended! %s Battle Point%s for held items." % [game.format_number(n), " is ready" if n == 1.0 else "s are ready"], 5.0)
+	partner_page.open()
 
 
 func _plain_button(parent: Control, text: String, pressed: Callable) -> Button:
@@ -1565,6 +1650,19 @@ func _build_stage() -> void:
 	stage.add_child(trainer_aside)
 	stage.move_child(trainer_aside, creature.get_index())
 
+	# Press the creature or its types to read about it: what it is weak to and so on
+	var about := Button.new()
+	about.anchor_left = 0.3
+	about.anchor_right = 0.7
+	about.anchor_top = 0.3
+	about.anchor_bottom = 0.88
+	about.tooltip_text = "Press To Read About It"
+	about.focus_mode = Control.FOCUS_NONE
+	for look in ["normal", "hover", "pressed"]:
+		about.add_theme_stylebox_override(look, StyleBoxEmpty.new())
+	about.pressed.connect(func() -> void: dex_page.show_entry(game.monster_dex_number()))
+	stage.add_child(about)
+
 	fx_layer = Control.new()
 	fx_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1659,14 +1757,23 @@ func _on_party(i: int) -> void:
 	_refresh_rows()
 
 
-## Mega Evolve this monster and nobody else, or turn it back.
+func _on_best_party() -> void:
+	if game.best_party():
+		sounds.play("click")
+		_toast("Your strongest six against %s." % game.name_of(game.monster_dex_number()))
+	else:
+		_toast("You can't change your party during a battle." if game.in_battle() else "You have no monsters with a level yet.")
+	_refresh_rows()
+
+
+## Mega Evolve this monster, or turn it back.
 func _on_mega(i: int) -> void:
 	var name_ := game.name_of(game.hero_number(i))
 	if not game.toggle_mega(i):
 		_toast("%s can't Mega Evolve right now." % name_)
-	elif game.mega() == i:
+	elif game.is_mega(i):
 		sounds.play("evolve")
-		_toast("%s Mega Evolved! x%d damage, one monster at a time." % [name_, game.mega_boost()], 3.0)
+		_toast("%s Mega Evolved! x%d damage, %s at a time." % [name_, game.mega_boost(), "one monster" if game.megas_at_once() == 1 else "two monsters"], 3.0)
 	_refresh_rows()
 
 
@@ -1674,12 +1781,12 @@ func _refresh_mega(r: Dictionary) -> void:
 	var b: Button = r["mega"]
 	if b == null:
 		return
-	var look := 0 if not game.can_mega(r["i"]) else 2 if game.mega() == r["i"] else 1
+	var look := 0 if not game.can_mega(r["i"]) else 2 if game.is_mega(r["i"]) else 1
 	if r["mega_look"] == look:
 		return
 	r["mega_look"] = look
 	b.visible = look > 0
-	b.tooltip_text = "Press To Turn It Back" if look == 2 else "Mega Evolve: x%d Damage, One Monster At A Time" % game.mega_boost()
+	b.tooltip_text = "Press To Turn It Back" if look == 2 else "Mega Evolve: x%d Damage, %d At A Time" % [game.mega_boost(), game.megas_at_once()]
 	var base := game.name_of(r["number"])
 	r["name"].text = "Mega " + base if look == 2 else base
 	r["name"].add_theme_color_override("font_color", Color("#c2257a") if look == 2 else Color("#6a2c91"))
@@ -1690,6 +1797,26 @@ func _refresh_mega(r: Dictionary) -> void:
 		gem.content_margin_bottom = 0
 		b.add_theme_stylebox_override(st, gem)
 	b.size = Vector2(27, 27)
+
+
+func _on_partner() -> void:
+	if game.partner() == 0:
+		partner_page.open()
+	else:
+		_toast("%s is your partner: %s monsters do +%d%% damage until you ascend." % [game.name_of(game.partner()), game.type_name(game.partner_type()), game.partner_percent()], 4.0)
+
+
+var _partner_shown := 0
+## The partner stands on the Trainer's row, and evolves on the way.
+func _refresh_partner() -> void:
+	var n := game.partner()
+	if n == _partner_shown or rows.is_empty():
+		return
+	if _partner_shown > 0 and n == _partner_shown + 1:
+		sounds.play("evolve")
+		_toast("Your partner %s evolved into %s!" % [game.name_of(_partner_shown), game.name_of(n)], 4.0)
+	_partner_shown = n
+	_set_row_picture(rows[0])
 
 
 func _on_party_slot(k: int) -> void:
@@ -1717,7 +1844,7 @@ func _refresh_party_button(r: Dictionary, chosen: bool, closed: bool) -> void:
 
 func _refresh_party() -> void:
 	var party := game.party()
-	party_label.text = "Party %d/%d: x%d Damage" % [party.size(), game.party_size(), game.party_boost()] if party.size() > 0 else "Pick %d Monsters For x%d Damage" % [game.party_size(), game.party_boost()]
+	party_label.text = "Party %d/%d\nx%d Damage" % [party.size(), game.party_size(), game.party_boost()] if party.size() > 0 else "Pick 6 For\nx%d Damage" % game.party_boost()
 	for k in party_slots.size():
 		var b: Button = party_slots[k]["button"]
 		var pic: TextureRect = party_slots[k]["picture"]
@@ -1842,6 +1969,8 @@ func _process(delta: float) -> void:
 			"dex": dex_page.refresh()
 		_count_gyms()
 		_count_jobs()
+		_refresh_partner()
+		_look_for_hints()
 	_save_timer += delta
 	if _save_timer > 10.0:
 		_save_timer = 0.0
@@ -1895,6 +2024,33 @@ func _count_jobs() -> void:
 		_refresh_tabs()
 
 
+## Every feature says hello once, when it first appears. `hints_seen` is saved with the game.
+const HINTS := {
+	"gift": "A Mystery Gift! Press the parcel to open it. Up to three wait for you, also while you are away.",
+	"weather": "The weather is changing! It makes some types stronger for a while. The bar under the place name shows which.",
+	"jobs": "Poké Jobs are open! Under Jobs you can send monsters away to earn gold and Battle Points.",
+	"roamer": "A roaming legendary is near! It waits for you. Pick a good party first, then press its button.",
+	"party": "You have a team now! Put six monsters in your party for x3 damage: press + Party on their rows, or Best.",
+	"ascend": "You can ascend now! Look under Ascend: you start again, but Battle Points make you stronger for good.",
+	"mega": "The Key Stone is yours! Press the M on a monster's picture to Mega Evolve it.",
+	"tower": "The Battle Tower is open! You find it under Gyms. Every floor pays Battle Points once.",
+}
+var hints_seen: Array = []
+
+
+func _look_for_hints() -> void:
+	if toast_panel.visible or popup or game.in_battle():
+		return
+	var now := {"party": game.hero_count() > 4, "gift": game.gifts() > 0, "weather": game.weather() >= 0, "jobs": game.has_jobs(), "ascend": game.points_waiting() >= 1.0,
+		"roamer": game.roamer_near() > 0, "mega": game.has_key_stone(), "tower": game.has_tower()}
+	for k in now:
+		if now[k] and k not in hints_seen:
+			hints_seen.append(k)
+			_toast(HINTS[k], 7.0)
+			sounds.play("learn")
+			return
+
+
 func _names(items: PackedStringArray) -> String:
 	if items.size() < 2:
 		return "".join(items)
@@ -1903,6 +2059,8 @@ func _names(items: PackedStringArray) -> String:
 
 func _handle_events() -> void:
 	var news := ""
+	var champion_news := ""
+	var medal_news := ""
 	var hold := 4.0
 	var new_skills := PackedStringArray()
 	for e in game.take_events():
@@ -1971,6 +2129,9 @@ func _handle_events() -> void:
 				news = "%s caught Pokérus! That's a good thing: +50%% damage until you ascend." % game.name_of(int(e["number"]))
 				hold = 5.0
 				sounds.play("shiny")
+			"medal":
+				var medal := game.medal(e["medal"])
+				medal_news = "New Medal: %s %s" % [medal["name"], CardPage.LEVELS[int(e["level"])]]
 			"tower_won":
 				sounds.play("badge")
 				var n := float(e["points"])
@@ -1987,6 +2148,8 @@ func _handle_events() -> void:
 					news = "You beat %s and won the %s!\n%s" % [game.trainer_name(e["region"], e["who"]),
 						game.trainer_prize(e["region"], e["who"]), game.prize_text(e["region"], e["who"])]
 					hold = 5.0
+					if int(e["who"]) == CHAMPION:
+						champion_news = "\nYou also got the %s: %s" % [game.key_item_name(e["region"]), game.key_item_text(e["region"])]
 				if page == "gyms":
 					_refresh_gyms()
 			"battle_lost":
@@ -2002,7 +2165,8 @@ func _handle_events() -> void:
 				news = "You are the Champion of %s! Welcome to %s." % [game.region_name(int(e["region"]) - 1), game.region_name(e["region"])]
 				if fresh.size() > 0:
 					news += "\nNew Type%s: %s" % ["s" if fresh.size() > 1 else "", _names(fresh)]
-				hold = 8.0
+				news += champion_news
+				hold = 10.0
 				_fit_skills()
 				_refresh_strip()
 				if page == "gyms":
@@ -2027,6 +2191,11 @@ func _handle_events() -> void:
 				_refresh_strip()
 			"doubled":
 				_toast("%s now does twice the damage!" % game.name_of(int(e["number"])))
+	if news == "" and medal_news != "" and not toast_panel.visible:
+		_toast("%s  ·  +2%% Gold" % medal_news, 3.0)
+		sounds.play("points")
+	elif news != "" and medal_news != "":
+		news += "\n" + medal_news
 	if news != "":
 		if new_skills.size() > 0:
 			news += "\nNew Skill%s: %s" % ["s" if new_skills.size() > 1 else "", _names(new_skills)]
@@ -2123,7 +2292,7 @@ func _set_filter(pic: Texture2D) -> void:
 func _on_picture_ready(key: int) -> void:
 	var dex := key % Pics.SHINY
 	for row in rows:
-		if key == 0 or row["number"] == dex:
+		if key == 0 or row["number"] == dex or (row["number"] == 0 and game.partner() == dex):
 			_set_row_picture(row)
 	for k in ([key] if key != 0 else _waiting.keys()):
 		var tex := Pics.get_picture(k) if _waiting.has(k) else null
@@ -2230,6 +2399,9 @@ func _refresh_rows() -> void:
 	if rows.is_empty():
 		return
 	_refresh_party()
+	var ready := game.upgrades_ready() if page == "heroes" else 0
+	learn_button.visible = ready > 0
+	learn_button.text = "Learn All (%d)" % ready
 	var in_party := game.party()
 	var q: int = QTYS[qty_index]
 	var gold := game.gold()
@@ -2332,7 +2504,7 @@ func _toast(text: String, seconds := 2.4) -> void:
 # ---------------------------------------------------------------- saving
 
 func _save_text() -> String:
-	return JSON.stringify({"game": game.save_json(), "saved_at": Time.get_unix_time_from_system()})
+	return JSON.stringify({"game": game.save_json(), "saved_at": Time.get_unix_time_from_system(), "name": trainer_name, "hints": hints_seen})
 
 
 func _save() -> void:
@@ -2356,6 +2528,8 @@ func _load_game(text: String) -> bool:
 	var data = JSON.parse_string(text)
 	if typeof(data) != TYPE_DICTIONARY or not data.has("game") or not game.load_json(String(data["game"])):
 		return false
+	trainer_name = String(data.get("name", trainer_name)).left(14)
+	hints_seen = data.get("hints", [])
 	var now := Time.get_unix_time_from_system()
 	_time_away(now - float(data.get("saved_at", now)))
 	return true
@@ -2380,6 +2554,7 @@ func _redraw_everything() -> void:
 	_gyms_ready = -1
 	_jobs_ready = -1
 	_weather_shown = -2
+	_partner_shown = 0
 	tower_parts["floor"] = -1
 	_rebuild_rows()
 	game.tick(0.0)
