@@ -122,6 +122,10 @@ pub const SKILL_RECHARGE: f64 = 300.0;
 /// first one comes with zone BP_ZONE.
 pub const BP_ZONE: f64 = 100.0;
 pub const BP_POWER: f64 = 1.5;
+/// From zone BP_ZONE on, a Big creature beaten for the first time since the last ascension carries extra points this
+/// often. It has about as many as the next BP_AHEAD zones would add, and at least 1.
+pub const BP_CHANCE: f64 = 0.10;
+pub const BP_AHEAD: u32 = 25;
 /// Every Battle Point you own and have not spent adds this to the whole team's damage. They add up.
 pub const BP_HELD: f64 = 0.05;
 /// Held items, bought with Battle Points and kept for good. The Life Orb costs 1 a level and adds twice what an
@@ -137,13 +141,15 @@ pub const EXPERT_BELT: usize = 7;
 pub const LUCKY_EGG: usize = 8;
 pub const LUCK_INCENSE: usize = 9;
 pub const QUICK_CLAW: usize = 10;
-pub const ITEMS: usize = 11;
+pub const DESTINY_KNOT: usize = 11;
+pub const MACHO_BRACE: usize = 12;
+pub const ITEMS: usize = 13;
 /// What a level adds: damage, gold, critical damage, damage of one type, seconds on the timer, seconds off a skill's
 /// recharge, shiny chance, less HP for Big ones and trainers, lower prices, chance of 10 times the gold, fewer wins
-/// needed per zone.
-pub const ITEM_ADDS: [f64; ITEMS] = [0.10, 0.10, 0.10, 0.20, 1.0, 10.0, 0.25, 0.02, 0.02, 0.01, 1.0];
+/// needed per zone, and (multiplied, not added) the chance and the number of points Big creatures carry.
+pub const ITEM_ADDS: [f64; ITEMS] = [0.10, 0.10, 0.10, 0.20, 1.0, 10.0, 0.25, 0.02, 0.02, 0.01, 1.0, 0.10, 0.10];
 /// The last level of an item, if it has one.
-pub const ITEM_MAX: [f64; ITEMS] = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::INFINITY, 30.0, 20.0, 20.0, 25.0, 25.0, 25.0, 8.0];
+pub const ITEM_MAX: [f64; ITEMS] = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::INFINITY, 30.0, 20.0, 20.0, 25.0, 25.0, 25.0, 8.0, 25.0, 25.0];
 /// The Luck Incense's lucky wins pay this many times the gold.
 pub const LUCKY_GOLD: f64 = 10.0;
 
@@ -743,6 +749,8 @@ pub enum Event {
     ShinyAppeared(u32),
     /// `first` = its family was not shiny yet, and is now.
     ShinyBeaten { number: u32, first: bool },
+    /// The Big creature just beaten carried this many Battle Points. They wait for the next ascension.
+    PointsFound(f64),
     /// The player passed a zone for the first time; holds the new highest zone.
     ZoneOpened(u32),
     HeroJoined(u32),
@@ -771,6 +779,8 @@ pub struct Away {
     pub joined: Vec<u32>,
     /// Creatures whose family turned shiny.
     pub shinies: Vec<u32>,
+    /// Battle Points that Big creatures carried.
+    pub points: f64,
 }
 
 impl Away {
@@ -778,6 +788,7 @@ impl Away {
         for e in ev {
             match *e {
                 Event::HeroJoined(n) | Event::HeroEvolved { to: n, .. } => self.joined.push(n),
+                Event::PointsFound(n) => self.points += n,
                 Event::ShinyBeaten { number, first: true } => self.shinies.push(number),
                 _ => {}
             }
@@ -832,6 +843,9 @@ pub struct Game {
     pub bp: f64,
     #[serde(default)]
     pub bp_earned: f64,
+    /// Waiting points that Big creatures carried.
+    #[serde(default)]
+    pub bp_found: f64,
     /// Level of every held item, and the type the Plate is for.
     #[serde(default)]
     pub items: Vec<f64>,
@@ -894,6 +908,7 @@ impl Default for Game {
             party: vec![],
             bp: 0.0,
             bp_earned: 0.0,
+            bp_found: 0.0,
             items: vec![0.0; ITEMS],
             plate: 0,
             ascensions: 0,
@@ -1023,12 +1038,33 @@ impl Game {
 
     /// Battle Points waiting: what ascending now would add to the ones owned. They do nothing until then.
     pub fn bp_waiting(&self) -> f64 {
-        bp_for(self.highest - 1)
+        bp_for(self.highest - 1) + self.bp_found
+    }
+
+    /// How often a Big creature carries points, and how many in the zone the game is in (on average).
+    pub fn bp_chance(&self) -> f64 {
+        (BP_CHANCE * (1.0 + ITEM_ADDS[DESTINY_KNOT]).powf(self.items[DESTINY_KNOT])).min(1.0)
+    }
+
+    pub fn bp_carried(&self) -> f64 {
+        let more = |z: u32| (z as f64 / BP_ZONE).powf(BP_POWER);
+        (more(self.zone + BP_AHEAD) - more(self.zone)).round().max(1.0) * (1.0 + ITEM_ADDS[MACHO_BRACE]).powf(self.items[MACHO_BRACE])
+    }
+
+    /// A Big creature is beaten for the first time: it may carry Battle Points.
+    fn look_for_points(&mut self, ev: &mut Vec<Event>) {
+        if self.zone < BP_ZONE as u32 || self.random() as f64 >= self.bp_chance() * (u32::MAX as f64 + 1.0) {
+            return;
+        }
+        // 1.4 on average: 1, and 2 every now and then
+        let n = (self.bp_carried() + self.random() as f64 / (u32::MAX as f64 + 1.0)).floor();
+        self.bp_found += n;
+        ev.push(Event::PointsFound(n));
     }
 
     /// The zone to beat for one more waiting point.
     pub fn bp_next_zone(&self) -> u32 {
-        let want = self.bp_waiting() + 1.0;
+        let want = bp_for(self.highest - 1) + 1.0;
         let mut z = (BP_ZONE * want.powf(1.0 / BP_POWER)).floor() as u32;
         while bp_for(z) < want {
             z += 1;
@@ -1618,11 +1654,13 @@ impl Game {
             if self.kills == 0 {
                 self.kills = 1;
                 self.stats.bosses += 1;
+                self.look_for_points(ev);
                 self.recruit(data, number, ev);
                 ev.push(Event::LeagueReached(r));
             }
         } else {
             self.stats.bosses += 1;
+            self.look_for_points(ev);
             self.open_next_zone(data, ev);
             self.recruit(data, number, ev);
         }
@@ -2442,6 +2480,42 @@ mod tests {
     }
 
     #[test]
+    fn big_creatures_sometimes_carry_points() {
+        let d = data();
+        // Beat every Big creature from zone 1000 to 3000 once, and count
+        let play = |knot: f64, brace: f64| {
+            let mut g = strong(&d, 100);
+            (g.items[DESTINY_KNOT], g.items[MACHO_BRACE]) = (knot, brace);
+            g.badges = [0x1fff; REGIONS];
+            g.heroes[0].damage = 1e200;
+            (g.highest, g.zone, g.auto_advance) = (1001, 1001, true);
+            let ev = run(&mut g, &d, |g| g.highest > 3000);
+            let found: Vec<f64> = ev.iter().filter_map(|e| if let Event::PointsFound(n) = e { Some(*n) } else { None }).collect();
+            assert_eq!(g.bp_waiting(), bp_for(g.highest - 1) + found.iter().sum::<f64>());
+            assert!(found.iter().all(|n| n.fract() == 0.0 && *n >= 1.0));
+            (found.len(), found.iter().sum::<f64>() / found.len() as f64)
+        };
+        let (often, many) = play(0.0, 0.0);
+        assert!((8..36).contains(&often) && many < 3.0, "{often} of 200, {many} each");
+        let (often, more) = play(25.0, 10.0);
+        assert!(often == 200 && (1.8..3.6).contains(&(more / many)), "all of them, 1.1^10 = 2.6 times as many: {often}, {more} against {many}");
+        // None below zone 100, and only the first time
+        let mut g = strong(&d, 5);
+        g.items[DESTINY_KNOT] = 25.0;
+        g.zone = g.highest;
+        g.auto_advance = true;
+        run(&mut g, &d, |g| g.highest == 100);
+        assert_eq!(g.bp_waiting(), 0.0);
+        run(&mut g, &d, |g| g.highest == 101);
+        assert_eq!(g.bp_waiting(), 2.0, "one for the zone, one carried");
+        (g.zone, g.auto_advance) = (100, false);
+        g.spawn(&d, &mut vec![]);
+        let until = g.stats.seconds + 60.0;
+        run(&mut g, &d, |g| g.stats.seconds > until);
+        assert_eq!(g.bp_waiting(), 2.0);
+    }
+
+    #[test]
     fn a_party_of_six_hits_harder() {
         let d = data();
         let mut g = after(&d, 40);
@@ -2559,7 +2633,8 @@ mod tests {
         let away = closed.come_back(&d, 600.0);
         let state = |g: &Game| (g.zone, g.highest, g.kills, g.gold, g.stats.kills, numbers(g), g.random);
         assert_eq!(state(&open), state(&closed));
-        assert!((open.monster.unwrap().hp / closed.monster.as_ref().unwrap().hp - 1.0).abs() < 1e-6);
+        let (a, b) = (open.monster.unwrap(), closed.monster.as_ref().unwrap());
+        assert!((a.hp - b.hp).abs() < 1e-6 * a.max);
         assert!(away.zones > 20 && away.gold > 0.0 && closed.highest == 51 + away.zones, "{away:?}");
         assert!(away.joined.contains(&6) || away.joined.contains(&7), "{away:?}");
         // It stops at the first Big creature it can't beat, just like when open, and farms the zone before it

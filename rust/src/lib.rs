@@ -114,7 +114,7 @@ impl IncrementalGame {
     }
 
     /// Events since the last call, oldest first. Each is a dictionary with a "kind" key:
-    /// spawned, critical (number, share), killed (gold, boss, count, lucky), shiny_appeared (number), shiny_beaten (number, first), zone_opened (zone), hero_joined (number),
+    /// spawned, critical (number, share), killed (gold, boss, count, lucky), shiny_appeared (number), shiny_beaten (number, first), points_found (points), zone_opened (zone), hero_joined (number),
     /// hero_evolved (from, number), skill_unlocked (type), boss_failed (auto_was_on), doubled (number),
     /// gym_opened / battle_started / battle_won (first) / battle_lost (region, who), league_reached (region),
     /// region_opened (region).
@@ -147,6 +147,10 @@ impl IncrementalGame {
                     d.set("gold", gold);
                     d.set("boss", boss);
                     d.set("count", count);
+                }
+                Event::PointsFound(n) => {
+                    d.set("kind", "points_found");
+                    d.set("points", n);
                 }
                 Event::ZoneOpened(z) => {
                     d.set("kind", "zone_opened");
@@ -549,6 +553,11 @@ impl IncrementalGame {
     fn points_waiting(&self) -> f64 {
         self.game.bp_waiting()
     }
+    /// How often a Big creature carries points, in percent.
+    #[func]
+    fn points_chance(&self) -> f64 {
+        self.game.bp_chance() * 100.0
+    }
     /// The zone to beat for one more.
     #[func]
     fn points_next_zone(&self) -> i64 {
@@ -589,7 +598,9 @@ impl IncrementalGame {
             rules::EXPERT_BELT => "Expert Belt",
             rules::LUCKY_EGG => "Lucky Egg",
             rules::LUCK_INCENSE => "Luck Incense",
-            _ => "Quick Claw",
+            rules::QUICK_CLAW => "Quick Claw",
+            rules::DESTINY_KNOT => "Destiny Knot",
+            _ => "Macho Brace",
         };
         GString::from(name)
     }
@@ -610,7 +621,13 @@ impl IncrementalGame {
             rules::EXPERT_BELT => format!("-{percent}% HP For Big Ones And Trainers"),
             rules::LUCKY_EGG => format!("-{percent}% On All Gold Prices"),
             rules::LUCK_INCENSE => format!("{percent}% Chance Of x10 Gold"),
-            _ => format!("{x:.0} Fewer Wins Per Zone"),
+            rules::QUICK_CLAW => format!("{x:.0} Fewer Wins Per Zone"),
+            _ => {
+                // These multiply with every level
+                let times = (1.0 + rules::ITEM_ADDS[i]).powf(if each { 1.0 } else { self.game.items[i] });
+                let what = if i == rules::DESTINY_KNOT { "Chance That Big Ones Carry BP" } else { "BP Carried By Big Ones" };
+                format!("x{times:.2} {what}")
+            }
         };
         GString::from(text.as_str())
     }
@@ -837,6 +854,7 @@ impl IncrementalGame {
         d.set("gold", away.gold);
         d.set("zones", away.zones as i64);
         d.set("joined", &list(away.joined));
+        d.set("points", away.points);
         d.set("shinies", &list(away.shinies));
         d
     }
