@@ -17,32 +17,28 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Creatures as heroes: Big creatures join, evolutions replace (2026-12-25)
 - [x] 15 type skills in the middle column (2026-12-25)
 - [x] A bot that plays the game well and tests every change before the website updates (2026-12-26)
-
-## Next: the Gen 1 journey (design in ROADMAP.md, being discussed)
-- [ ] Damage from base stats
-- [ ] Real moves as upgrades, at their real level x10
-- [ ] Balance: a year of perfect play from Bulbasaur to Pokémon 1,025 (Pokémon number N takes about N minutes)
-- [ ] Evolving keeps the price as well as the level (otherwise late evolutions like Crobat break the balance)
-- [ ] Bot: skip ahead while farming, so it can play a whole year
-- [ ] Gym Battles button, 8 gyms, badges that boost damage
-- [ ] Elite Four and Champion: whole teams on one timer, gold for each defeat
-
-## Later (owner's ideas)
-- [ ] Dark, Steel, Fairy (and Stellar) as extra types unlocked through prestige or transcendence (icons already in images/types)
+- [x] Base stats, real moves, evolution fix (2026-12-26)
+- [x] Gyms tab, 72 gyms, badges with their effects (2026-12-26)
+- [x] Elite Four and Champion at the end of all 9 regions (2026-12-26)
+- [x] Dark, Steel, Fairy and Stellar arrive with their generations (2026-12-26)
+- [x] Balance: a year of perfect play (2026-12-26)
+- [x] Scientific notation, Capitalised Phrases, newest hero at the bottom, no zone number in names (2026-12-26)
 
 ## Later (owner asked to be reminded)
-- [ ] Ascension: souls, +10% damage per soul, and a reset. Progress slows a lot from zone 120
-- [ ] Ancients, including Affinity (boost one chosen type)
-- [ ] Critical hits (needs a new design now there is no tapping)
-- [ ] Treasure chests
-- [ ] Gilds
+- [ ] Ascension: souls, +10% damage per soul, and a reset (idea: New Game+)
+- [ ] Ancients, including Affinity (idea: held items)
+- [ ] Critical hits (idea: chance from base Speed)
+- [ ] Treasure chests (idea: roaming legendaries)
+- [ ] Gilds (idea: shinies)
 - [ ] Mystery gifts
 
+## Pictures the owner can add, if wanted
+- [ ] images/other/trainer.png, images/badges (Boulder Badge.png ...), images/trainers (Brock.png ...)
+
 ## Known issues to fix at some point
+- [ ] Some type matchups make a single late creature take days while others take minutes
 - [ ] Save code export, so progress can move between browsers and devices
-- [ ] Upgrade descriptions on phones (they only show on mouse hover)
 - [ ] Sound
 - [ ] Test on a real phone
-- [ ] Big numbers past zone 4,900
 - [ ] Move off godot-rust 0.5.0 once a newer version builds for the web
 - [ ] The game data spreadsheet still describes the old rules (types as heroes)

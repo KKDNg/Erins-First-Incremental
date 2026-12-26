@@ -8,3 +8,5 @@ pics/*
 types/*
 !types/README.md
 other/
+badges/
+trainers/

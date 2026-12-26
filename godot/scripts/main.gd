@@ -1,5 +1,5 @@
 extends Control
-## The game screen, laid out like Clicker Heroes: gold and the heroes list on the left, the type
+## The game screen, laid out like Clicker Heroes: gold and the heroes or gyms on the left, the type
 ## skills in the middle, the creature on the right. On tall screens (phones held upright) the
 ## creature goes on top, then the skills, then the list. Game rules live in the Rust IncrementalGame node.
 
@@ -27,7 +27,12 @@ const GREEN := Color("#4caf50")
 ## Place names for the scenery, by the creature's main type.
 const PLACES := ["Meadow Road", "Cinder Flats", "Brine Shore", "Thunder Ridge", "Greenmeadow", "Frost Hollow",
 	"Dojo Steps", "Murk Bog", "Dune Sea", "Sky Ledge", "Dream Garden", "Hive Woods", "Grumble Caves",
-	"Hushwood", "Wyrm Peak"]
+	"Hushwood", "Wyrm Peak", "Shadow Alley", "Iron Works", "Fairy Glade"]
+const Badge := preload("res://scripts/badge.gd")
+const GYMS := 8
+const LEAGUE := 13  # trainers in a region: 8 gyms, 4 Elite Four, 1 Champion
+const CHAMPION := 12
+const STELLAR := 18  # the skill that boosts everyone
 
 @onready var game: IncrementalGame = $Game
 
@@ -36,6 +41,7 @@ var _save_timer := 0.0
 var _row_timer := 0.0
 var _paused_at := 0.0
 var _strip_zone := 0  # zone the strip was last drawn for
+var _evolved := false
 
 var layout: BoxContainer
 var left: VBoxContainer
@@ -53,6 +59,8 @@ var hp_bar: ProgressBar
 var hp_label: Label
 var timer_bar: ProgressBar
 var auto_button: Button
+var leave_button: Button
+var trainer_picture: TextureRect
 var strip: HBoxContainer
 var fx_layer: Control
 var toast_panel: PanelContainer
@@ -63,8 +71,29 @@ var gold_label: Label
 var dps_label: Label
 var best_label: Label
 var qty_buttons: Array[Button] = []
+var pages := {}  # "heroes", "gyms", "moves" -> page control
+var page := "heroes"
+var tab_heroes: Button
+var tab_gyms: Button
+var _gyms_ready := -1  # how many trainers can be challenged; the tab shows it
+var hero_scroll: ScrollContainer
 var hero_list: VBoxContainer
-var rows: Array[Dictionary] = []  # controls of each hero shown, top to bottom
+var rows: Array[Dictionary] = []  # controls of each hero, oldest at the top
+# Gyms page
+var region_shown := 0
+var _gyms_region := -1  # region the page was last built for
+var region_label: Label
+var region_prev: Button
+var region_next: Button
+var bonus_box: HFlowContainer
+var gym_list: VBoxContainer
+var cards: Array[Dictionary] = []
+# Moves page
+var moves_title: Label
+var moves_list: VBoxContainer
+var moves_hero := -1
+var move_rows: Array[Dictionary] = []
+var _waiting := {}  # Pokédex number -> small pictures to fill in once it has downloaded
 
 
 func _ready() -> void:
@@ -72,6 +101,7 @@ func _ready() -> void:
 	_build()
 	Pics.setup(self, _on_picture_ready)
 	_load()
+	region_shown = game.region()
 	_rebuild_rows()
 	_refresh_monster()
 	_refresh_strip()
@@ -182,8 +212,19 @@ func _fit_layout() -> void:
 		layout.move_child(left, 2)
 		stage.size_flags_stretch_ratio = 1.0
 		left.size_flags_stretch_ratio = 1.1
-	skills.columns = 1 if wide else 8
-	var px := 42.0 if wide else 80.0
+	_fit_skills()
+
+
+## Only the types that exist so far are shown: Dark and Steel join in Gen 2, Fairy in Gen 6, Stellar in Gen 9.
+func _fit_skills() -> void:
+	var wide := not layout.vertical
+	var shown := 0
+	for ty in skill_slots.size():
+		var on := game.type_visible(ty)
+		skill_slots[ty]["button"].visible = on
+		shown += int(on)
+	skills.columns = (1 if shown <= 15 else 2) if wide else (8 if shown <= 16 else 10)
+	var px := 42.0 if wide else (80.0 if shown <= 16 else 63.0)
 	for s in skill_slots:
 		(s["button"] as Button).custom_minimum_size = Vector2(px, px if wide else 58.0)
 
@@ -225,20 +266,15 @@ func _build_left() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 4)
 	left.add_child(tabs)
-	var tab := Button.new()
-	tab.text = "Heroes"
-	tab.custom_minimum_size = Vector2(120, 46)
-	tab.toggle_mode = true
-	tab.button_pressed = true
-	_style_button(tab, Color("#c07a2c"), Color("#5c3612"))
-	tabs.add_child(tab)
+	tab_heroes = _tab(tabs, "Heroes", "heroes")
+	tab_gyms = _tab(tabs, "Gyms", "gyms")
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.add_child(spacer)
 	for i in QTYS.size():
 		var b := Button.new()
 		b.text = QTY_LABELS[i]
-		b.custom_minimum_size = Vector2(64, 46)
+		b.custom_minimum_size = Vector2(56, 46)
 		b.add_theme_font_size_override("font_size", 18)
 		b.pressed.connect(func() -> void:
 			qty_index = i
@@ -269,37 +305,110 @@ func _build_left() -> void:
 	best_label = _label("", 20, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	best_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	totals.add_child(best_label)
-	sv.add_child(_label("Beat a Big creature and it joins you as a hero.", 15, SOFT_INK))
+	pages = {"heroes": _build_heroes_page(), "gyms": _build_gyms_page(), "moves": _build_moves_page()}
+	for p in pages.values():
+		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sv.add_child(p)
+	_show_page("heroes")
 
+
+func _tab(parent: Control, text: String, name_: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(104, 46)
+	b.pressed.connect(func() -> void: _show_page(name_))
+	parent.add_child(b)
+	return b
+
+
+func _show_page(name_: String) -> void:
+	page = name_
+	for k in pages:
+		pages[k].visible = k == name_
+	for b in qty_buttons:
+		b.visible = name_ == "heroes"
+	if name_ == "gyms":
+		region_shown = game.region()
+		_rebuild_gyms()
+	_refresh_tabs()
+
+
+## The page you are on is lighter. Gyms turns gold and shows a number when someone can be challenged.
+func _refresh_tabs() -> void:
+	var on := Color("#c07a2c")
+	var off := Color("#6b4a2b")
+	_style_button(tab_heroes, off if page == "gyms" else on, Color("#5c3612"))
+	var ready := _gyms_ready > 0
+	tab_gyms.text = "Gyms (%d)" % _gyms_ready if ready else "Gyms"
+	_style_button(tab_gyms, Color("#b8860b") if ready else (on if page == "gyms" else off), GOLD if ready else Color("#5c3612"))
+
+
+# ---------------------------------------------------------------- heroes page
+
+func _scroll_list(parent: Control) -> Array:
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sv.add_child(scroll)
+	parent.add_child(scroll)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 6)
 	scroll.add_child(list)
-	hero_list = list
+	return [scroll, list]
 
 
-## Fill the list with your heroes: newest creature first, the Trainer last.
+func _build_heroes_page() -> Control:
+	var v := VBoxContainer.new()
+	v.add_child(_label("Beat a Big creature and it joins you as a hero.", 15, SOFT_INK))
+	var made := _scroll_list(v)
+	hero_scroll = made[0]
+	hero_list = made[1]
+	return v
+
+
+## Fill the list with your heroes in the order they joined: the Trainer at the top, the newest at the bottom.
 func _rebuild_rows() -> void:
 	for c in hero_list.get_children():
 		c.queue_free()
 	rows.clear()
-	for i in game.hero_order():
-		rows.append(_build_row(hero_list, i))
+	for i in game.hero_count():
+		rows.append(_build_row(i))
 	_refresh_rows()
+	_scroll_to_newest()
 
 
-func _build_row(parent: Control, i: int) -> Dictionary:
+## New heroes go at the bottom, and an evolved one stays where it was.
+func _update_rows() -> void:
+	var bar := hero_scroll.get_v_scroll_bar()
+	var at_end := bar.value >= bar.max_value - bar.page - 60.0
+	var added := false
+	for i in game.hero_count():
+		if i >= rows.size():
+			rows.append(_build_row(i))
+			added = true
+		elif rows[i]["number"] != game.hero_number(i):
+			rows[i]["card"].queue_free()
+			rows[i] = _build_row(i)
+			hero_list.move_child(rows[i]["card"], i)
+	_refresh_rows()
+	if added and at_end:  # do not pull the list away from someone reading further up
+		_scroll_to_newest()
+
+
+func _scroll_to_newest() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	hero_scroll.scroll_vertical = int(hero_scroll.get_v_scroll_bar().max_value)
+
+
+func _build_row(i: int) -> Dictionary:
 	var number := game.hero_number(i)
 	var card := PanelContainer.new()
 	var cb := _box(ROW, 10, ROW_EDGE, 2)
 	cb.content_margin_left = 6
 	cb.content_margin_right = 6
 	card.add_theme_stylebox_override("panel", cb)
-	parent.add_child(card)
+	hero_list.add_child(card)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	card.add_child(h)
@@ -331,45 +440,68 @@ func _build_row(parent: Control, i: int) -> Dictionary:
 	var detail := _label("", 17, SOFT_INK)
 	detail.clip_text = true  # long text must not push the panel wider
 	mid.add_child(detail)
-	var ups := HBoxContainer.new()
-	ups.add_theme_constant_override("separation", 3)
-	mid.add_child(ups)
-	var up_buttons: Array[Button] = []
-	if game.hero_has_upgrades(i):
-		for k in game.upgrade_count():
-			var u := Button.new()
-			# Equal shares of the row, clipped, so big prices never push the panel wider.
-			u.custom_minimum_size = Vector2(30, 40)
-			u.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			u.clip_text = true
-			u.add_theme_font_size_override("font_size", 12)
-			u.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.92))
-			u.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
-			u.add_theme_constant_override("outline_size", 3)
-			u.tooltip_text = "Level %d: %s" % [game.upgrade_level(k), game.upgrade_text(i, k)]
-			u.pressed.connect(func() -> void: _on_upgrade(i, k))
-			ups.add_child(u)
-			up_buttons.append(u)
 
-	var picture := TextureRect.new()
-	picture.custom_minimum_size = Vector2(72, 72)
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # smooth when shrunk
-	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(picture)
+	# Moves: how many it knows (opens the full list), then the next two to learn.
 	var types := game.hero_types(i)
 	var colour: Color = game.type_colour(types[0]) if types.size() > 0 else Color("#8a5a2b")
+	var moves := HBoxContainer.new()
+	moves.add_theme_constant_override("separation", 4)
+	mid.add_child(moves)
+	var all_button := _move_button(moves, 0.62)
+	all_button.pressed.connect(func() -> void: _open_moves(i))
+	_style_button(all_button, Color("#8a5a2b"), Color("#4d3015"), 1)
+	var next: Array[Button] = []
+	for k in 2:
+		var b := _move_button(moves, 1.0)
+		b.pressed.connect(func() -> void: _on_learn(i, int(b.get_meta("move", -1))))
+		next.append(b)
+
+	var picture := _picture(72)
+	h.add_child(picture)
 	var stand_in := _letter_badge(game.name_of(number).left(1), colour, 62)
 	picture.add_child(stand_in)
 	stand_in.position = Vector2(5, 5)
 	stand_in.size = Vector2(62, 62)
 
-	var row := {"i": i, "number": number, "card": card, "buy": buy, "level": level_l, "detail": detail, "ups": ups,
-		"up_buttons": up_buttons, "picture": picture, "stand_in": stand_in, "colour": colour}
-	_set_row_picture(row)
-	return row
+	return {"i": i, "number": number, "card": card, "buy": buy, "level": level_l, "detail": detail, "moves": moves,
+		"all": all_button, "next": next, "picture": picture, "stand_in": stand_in, "colour": colour}
+
+
+func _move_button(parent: Control, share: float) -> Button:
+	var b := Button.new()
+	# Shares of the row, clipped, so long names never push the panel wider.
+	b.custom_minimum_size = Vector2(30, 40)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_stretch_ratio = share
+	b.clip_text = true
+	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_constant_override("line_spacing", -3)
+	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.95))
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
+	parent.add_child(b)
+	return b
+
+
+func _picture(px: int) -> TextureRect:
+	var r := TextureRect.new()
+	r.custom_minimum_size = Vector2(px, px)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # smooth when shrunk
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
+## A small picture of a creature. On the website it fills in when the download arrives.
+func _creature_picture(number: int, px: int) -> TextureRect:
+	var r := _picture(px)
+	r.texture = Pics.get_picture(number)
+	if r.texture == null:
+		if not _waiting.has(number):
+			_waiting[number] = []
+		_waiting[number].append(r)
+	return r
 
 
 ## Show the hero's picture, or a coloured letter until it has downloaded (or if there is none).
@@ -383,17 +515,17 @@ func _set_row_picture(row: Dictionary) -> void:
 	row["stand_in"].visible = tex == null
 
 
+func _type_texture(i: int) -> Texture2D:
+	var path := "res://types/%s.png" % game.type_name(i).to_lower()
+	return load(path) if ResourceLoader.exists(path) else null
+
+
 ## The owner's icon for type `i` (images/types/<name>.png), or a coloured letter if it is missing.
 func _type_icon(i: int, px: int) -> Control:
-	var path := "res://types/%s.png" % game.type_name(i).to_lower()
-	if ResourceLoader.exists(path):
-		var r := TextureRect.new()
-		r.texture = load(path)
-		r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		r.custom_minimum_size = Vector2(px, px)
-		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tex := _type_texture(i)
+	if tex:
+		var r := _picture(px)
+		r.texture = tex
 		return r
 	return _letter_badge(game.type_name(i).left(1), game.type_colour(i), px)
 
@@ -409,6 +541,257 @@ func _letter_badge(text: String, colour: Color, px: int) -> Control:
 	badge.add_child(letter)
 	return badge
 
+
+# ---------------------------------------------------------------- moves page
+
+func _build_moves_page() -> Control:
+	var v := VBoxContainer.new()
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	v.add_child(head)
+	var back := Button.new()
+	back.text = "Back"
+	back.custom_minimum_size = Vector2(90, 44)
+	back.pressed.connect(func() -> void: _show_page("heroes"))
+	head.add_child(back)
+	moves_title = _label("", 24, Color("#6a2c91"))
+	head.add_child(moves_title)
+	moves_list = _scroll_list(v)[1]
+	return v
+
+
+func _open_moves(i: int) -> void:
+	moves_hero = i
+	moves_title.text = "%s's Moves" % game.name_of(game.hero_number(i))
+	for c in moves_list.get_children():
+		c.queue_free()
+	move_rows.clear()
+	var ids := game.hero_moves(i)
+	if ids.is_empty():
+		moves_list.add_child(_label("%s learns no moves." % game.name_of(game.hero_number(i)), 18, SOFT_INK))
+	for m in ids:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _box(ROW, 10, ROW_EDGE, 2))
+		moves_list.add_child(card)
+		var h := HBoxContainer.new()
+		card.add_child(h)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_theme_constant_override("separation", -2)
+		h.add_child(v)
+		v.add_child(_label(game.move_name(m), 20))
+		v.add_child(_label(game.move_text(m), 16, Color("#1e7e3e")))
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(130, 44)
+		b.add_theme_font_size_override("font_size", 18)
+		b.pressed.connect(func() -> void: _on_learn(i, m))
+		h.add_child(b)
+		move_rows.append({"id": m, "button": b})
+	_refresh_moves()
+	_show_page("moves")
+
+
+func _refresh_moves() -> void:
+	for r in move_rows:
+		var m: int = r["id"]
+		_paint_move(r["button"], moves_hero, m, "")
+
+
+## A move button: green when learned, coloured with its price when you can learn it, grey before its level.
+func _paint_move(b: Button, i: int, m: int, title: String) -> void:
+	var level := game.move_level(i, m)
+	var state := "Level %d" % level
+	if game.knows_move(i, m):
+		state = "Learned"
+		b.disabled = true
+		b.add_theme_stylebox_override("disabled", _box(GREEN, 10, GREEN.darkened(0.45), 2, 1))
+	elif game.hero_level(i) >= level:
+		state = game.format_price(game.move_price(i, m))
+		b.disabled = not game.can_learn(i, m)
+		var col: Color = rows[i]["colour"]
+		_style_button(b, col, GOLD if not b.disabled else col.darkened(0.4), 1)
+	else:
+		b.disabled = true
+		b.add_theme_stylebox_override("disabled", _box(Color("#a08a6a"), 10, Color("#6b5a40"), 2, 1))
+	b.text = state if title == "" else "%s\n%s" % [title, state]
+
+
+# ---------------------------------------------------------------- gyms page
+
+func _build_gyms_page() -> Control:
+	var v := VBoxContainer.new()
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	region_prev = _arrow(head, "<", -1)
+	region_label = _label("", 24, Color("#6a2c91"), HORIZONTAL_ALIGNMENT_CENTER)
+	region_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(region_label)
+	region_next = _arrow(head, ">", 1)
+	bonus_box = HFlowContainer.new()
+	bonus_box.add_theme_constant_override("h_separation", 8)
+	bonus_box.add_theme_constant_override("v_separation", 0)
+	v.add_child(bonus_box)
+	gym_list = _scroll_list(v)[1]
+	return v
+
+
+func _arrow(parent: Control, text: String, step: int) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(48, 40)
+	b.pressed.connect(func() -> void:
+		region_shown = clampi(region_shown + step, 0, game.region_count() - 1)
+		_rebuild_gyms())
+	parent.add_child(b)
+	return b
+
+
+func _rebuild_gyms() -> void:
+	for c in gym_list.get_children():
+		c.queue_free()
+	if _gyms_region != region_shown:
+		_gyms_region = region_shown
+		(gym_list.get_parent() as ScrollContainer).scroll_vertical = 0
+	cards.clear()
+	var r := region_shown
+	var grid := _card_grid()
+	for w in GYMS:
+		_build_card(grid, r, w)
+	gym_list.add_child(_label("Elite Four And Champion", 20, Color("#6a2c91"), HORIZONTAL_ALIGNMENT_CENTER))
+	gym_list.add_child(_wrapped("One team after another. Lose, and you start again from the first, but every ribbon you have won stays.", 15))
+	var go := Button.new()
+	go.custom_minimum_size = Vector2(0, 48)
+	go.pressed.connect(func() -> void: _on_challenge(r, GYMS))
+	gym_list.add_child(go)
+	cards.append({"who": -1, "button": go})
+	grid = _card_grid()
+	for w in range(GYMS, LEAGUE):
+		_build_card(grid, r, w)
+	_refresh_gyms()
+
+
+func _wrapped(text: String, size_: int) -> Label:
+	var l := _label(text, size_, SOFT_INK, HORIZONTAL_ALIGNMENT_CENTER)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+
+func _card_grid() -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	gym_list.add_child(g)
+	return g
+
+
+## One trainer: their badge, who and where they are, what the badge does, their team, and a Battle button.
+func _build_card(parent: Control, r: int, w: int) -> void:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var cb := _box(ROW, 10, ROW_EDGE, 2)
+	cb.content_margin_left = 6
+	cb.content_margin_right = 6
+	card.add_theme_stylebox_override("panel", cb)
+	parent.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	card.add_child(v)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	v.add_child(h)
+	var kind := game.trainer_type(r, w)
+	var badge := Badge.new()
+	badge.custom_minimum_size = Vector2(54, 54)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	badge.setup(game.trainer_prize(r, w), game.type_colour(kind) if kind >= 0 else GOLD, w, w == CHAMPION, _type_texture(kind) if kind >= 0 else null)
+	h.add_child(badge)
+	var about := VBoxContainer.new()
+	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	about.add_theme_constant_override("separation", -3)
+	h.add_child(about)
+	for line in [[game.trainer_prize(r, w), 18, INK], ["%s, %s" % [game.trainer_name(r, w), game.trainer_place(r, w)], 14, SOFT_INK],
+			[game.prize_text(r, w), 14, Color("#1e7e3e")]]:
+		var l := _label(line[0], line[1], line[2])
+		l.clip_text = true
+		about.add_child(l)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 1)
+	v.add_child(foot)
+	var team := HBoxContainer.new()
+	team.add_theme_constant_override("separation", 0)
+	team.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(team)
+	for n in game.trainer_team(r, w):
+		team.add_child(_creature_picture(n, 27))
+	var state := _label("", 14, SOFT_INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(state)
+	var b := Button.new()
+	b.text = "Battle"
+	b.custom_minimum_size = Vector2(84, 36)
+	b.add_theme_font_size_override("font_size", 18)
+	_style_button(b, Color("#d9532c"), GOLD)
+	b.pressed.connect(func() -> void: _on_challenge(r, w))
+	foot.add_child(b)
+	cards.append({"who": w, "button": b, "state": state, "badge": badge, "box": cb})
+
+
+func _refresh_gyms() -> void:
+	var r := region_shown
+	region_label.text = "%s  ·  Badges %d/%d" % [game.region_name(r), game.badge_count(r), GYMS]
+	region_prev.disabled = r == 0
+	region_next.disabled = r >= game.region_count() - 1
+	var open := r <= game.region()
+	for c in cards:
+		var w: int = c["who"]
+		var b: Button = c["button"]
+		if w < 0:
+			var beaten := game.has_badge(r, CHAMPION)
+			b.disabled = not game.can_challenge(r, GYMS)
+			if beaten:
+				b.text = "%s Champion!" % game.region_name(r)
+			elif not b.disabled:
+				b.text = "Challenge The Elite Four"
+			elif game.in_battle() and game.at_league() == r and game.badge_count(r) == GYMS:
+				b.text = "Battle Going On"
+			elif game.at_league() == r:
+				b.text = "Needs %d More Badges" % (GYMS - game.badge_count(r))
+			else:
+				b.text = "Opens After Zone %d" % game.region_last_zone(r)
+			_style_button(b, Color("#b8860b") if beaten else Color("#d9532c"), GOLD)
+			continue
+		var has := game.has_badge(r, w)
+		var can := w < GYMS and game.can_challenge(r, w)
+		c["badge"].set_earned(has)
+		c["box"].bg_color = Color("#ffe9a8") if has else (ROW if open else Color("#dccba0"))
+		b.visible = can
+		c["state"].visible = not can
+		c["state"].add_theme_color_override("font_color", Color("#1e7e3e") if has else SOFT_INK)
+		if has:
+			c["state"].text = "Earned"
+		elif w >= GYMS:
+			c["state"].text = ""
+		elif game.highest_zone() >= game.gym_zone(r, w):
+			c["state"].text = "Battle Going On"
+		else:
+			c["state"].text = "Zone %d" % game.gym_zone(r, w)
+	# What all badges together do
+	for c in bonus_box.get_children():
+		c.queue_free()
+	var everyone := roundf((game.badges_all() - 1.0) * 100.0)
+	bonus_box.add_child(_label("Your Badges: Everyone +%s%%" % game.format_number(everyone) if everyone > 0.0 else "Win Badges To Boost Your Team", 16, Color("#1e7e3e") if everyone > 0.0 else SOFT_INK))
+	for ty in game.type_count() - 1:
+		var x := game.badges_type(ty)
+		if x > 1.0:
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 2)
+			h.add_child(_type_icon(ty, 20))
+			h.add_child(_label("x%s" % game.format_number(x), 16, Color("#1e7e3e")))
+			bonus_box.add_child(h)
+
+
+# ---------------------------------------------------------------- type skills
 
 ## One button per type. "?" until you have a hero of the type; then press it to boost all heroes of
 ## the type for a while. Shows seconds left while running, and the wait while recharging.
@@ -463,8 +846,17 @@ func _refresh_skills() -> void:
 		for style in ["normal", "hover", "pressed"]:
 			(s["button"] as Button).add_theme_stylebox_override(style, _box(Color("#3d2a1a"), 10, edge, 4 if state == "on" else 2, 2))
 		var type_name := game.type_name(ty)
-		(s["button"] as Button).tooltip_text = "Get a %s hero to unlock this" % type_name if state == "locked" else \
-			"%s: your %s heroes hit twice as hard for %d seconds" % [type_name, type_name, int(game.skill_duration())]
+		(s["button"] as Button).tooltip_text = _skill_help(ty) if state == "locked" else \
+			"%s Boost: %s" % [type_name, _skill_effect(ty)]
+
+
+func _skill_effect(ty: int) -> String:
+	var who := "all your heroes" if ty == STELLAR else "%s heroes" % game.type_name(ty)
+	return "%s hit twice as hard for %d seconds." % [who, int(game.skill_duration())]
+
+
+func _skill_help(ty: int) -> String:
+	return "This unlocks with the last region." if ty == STELLAR else "Get a %s hero to unlock this skill." % game.type_name(ty)
 
 
 ## 4:05 or 38
@@ -548,6 +940,28 @@ func _build_stage() -> void:
 		game.set_auto_advance(on)
 		_refresh_auto())
 	stage.add_child(auto_button)
+	leave_button = Button.new()
+	leave_button.text = "Leave"
+	leave_button.anchor_left = 1.0
+	leave_button.anchor_right = 1.0
+	leave_button.offset_left = -132
+	leave_button.offset_right = -12
+	leave_button.offset_top = 130
+	leave_button.offset_bottom = 180
+	leave_button.visible = false
+	leave_button.pressed.connect(func() -> void:
+		game.leave_battle()
+		_handle_events())
+	stage.add_child(leave_button)
+
+	# Optional: images/trainers/brock.png shows Brock while his battle is about to start.
+	trainer_picture = _picture(0)
+	trainer_picture.anchor_left = 0.25
+	trainer_picture.anchor_right = 0.75
+	trainer_picture.anchor_top = 0.24
+	trainer_picture.anchor_bottom = 0.74
+	trainer_picture.visible = false
+	stage.add_child(trainer_picture)
 
 	fx_layer = Control.new()
 	fx_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -599,9 +1013,9 @@ func _on_buy(i: int, card: Control) -> void:
 func _on_skill(ty: int) -> void:
 	var type_name := game.type_name(ty)
 	if game.use_skill(ty):
-		_toast("%s boost! %s heroes hit twice as hard for %d seconds." % [type_name, type_name, int(game.skill_duration())])
+		_toast("%s boost! %s" % [type_name, _capital(_skill_effect(ty))])
 	elif not game.skill_unlocked(ty):
-		_toast("Get a %s hero to unlock this skill." % type_name)
+		_toast(_skill_help(ty))
 	elif game.skill_time_left(ty) > 0.0:
 		_toast("%s boost is running." % type_name)
 	else:
@@ -610,10 +1024,20 @@ func _on_skill(ty: int) -> void:
 	_refresh_rows()
 
 
-func _on_upgrade(i: int, k: int) -> void:
-	if game.buy_upgrade(i, k):
-		_toast("Upgrade: " + game.upgrade_text(i, k))
+func _capital(s: String) -> String:
+	return s.left(1).to_upper() + s.substr(1)
+
+
+func _on_learn(i: int, m: int) -> void:
+	if game.learn(i, m):
+		_toast("%s learned %s! %s." % [game.name_of(game.hero_number(i)), game.move_name(m), game.move_text(m)])
 		_refresh_rows()
+		_refresh_moves()
+
+
+func _on_challenge(r: int, w: int) -> void:
+	if game.challenge(r, w):
+		_handle_events()
 
 
 func _on_zone(z: int) -> void:
@@ -631,7 +1055,10 @@ func _process(delta: float) -> void:
 	_row_timer += delta
 	if _row_timer > 0.25:
 		_row_timer = 0.0
-		_refresh_rows()
+		match page:
+			"heroes": _refresh_rows()
+			"moves": _refresh_moves()
+		_count_gyms()
 	_save_timer += delta
 	if _save_timer > 10.0:
 		_save_timer = 0.0
@@ -646,15 +1073,35 @@ func _show_hit(damage: float) -> void:
 	creature.hit()
 
 
+## Keep the number on the Gyms tab right.
+func _count_gyms() -> void:
+	var r := game.region()
+	var n := int(game.can_challenge(r, GYMS))
+	for w in GYMS:
+		n += int(game.can_challenge(r, w))
+	if n != _gyms_ready:
+		_gyms_ready = n
+		_refresh_tabs()
+		if page == "gyms":
+			_refresh_gyms()
+
+
+func _names(items: PackedStringArray) -> String:
+	if items.size() < 2:
+		return "".join(items)
+	return "%s And %s" % [", ".join(items.slice(0, -1)), items[-1]]
+
+
 func _handle_events() -> void:
 	var news := ""
+	var hold := 4.0
 	var new_skills := PackedStringArray()
 	for e in game.take_events():
 		match String(e["kind"]):
 			"spawned":
 				_refresh_monster()
 				hp_bar.value = 1.0
-				if game.zone() != _strip_zone:
+				if game.zone() != _strip_zone or game.in_battle() or leave_button.visible:
 					_refresh_strip()
 			"hit":
 				_show_hit(float(e["damage"]))
@@ -663,10 +1110,48 @@ func _handle_events() -> void:
 				_coins(float(e["gold"]), bool(e["boss"]))
 			"zone_opened":
 				_refresh_strip()
+				if page == "gyms":
+					_refresh_gyms()
+			"gym_opened":
+				news = "%s's gym is open! Look under Gyms." % game.trainer_name(e["region"], e["who"])
+			"league_reached":
+				var left_n := GYMS - game.badge_count(e["region"])
+				news = "The Elite Four of %s %s! Look under Gyms." % [game.region_name(e["region"]),
+					"is waiting" if left_n == 0 else "is waiting, but you need %d more badge%s" % [left_n, "" if left_n == 1 else "s"]]
+				_refresh_strip()
+			"battle_started":
+				news = "%s wants to battle!" % game.trainer_name(e["region"], e["who"])
+				hold = 2.5
+			"battle_won":
+				if bool(e["first"]):
+					news = "You beat %s and won the %s!\n%s" % [game.trainer_name(e["region"], e["who"]),
+						game.trainer_prize(e["region"], e["who"]), game.prize_text(e["region"], e["who"])]
+					hold = 5.0
+				if page == "gyms":
+					_refresh_gyms()
+			"battle_lost":
+				_toast("%s won this time. Get stronger, then try again." % game.trainer_name(e["region"], e["who"]), 4.0)
+				if page == "gyms":
+					_refresh_gyms()
+			"region_opened":
+				var fresh := PackedStringArray()
+				for ty in game.type_count():
+					if game.type_visible(ty) and not skill_slots[ty]["button"].visible:
+						fresh.append(game.type_name(ty))
+				news = "You are the Champion of %s! Welcome to %s." % [game.region_name(int(e["region"]) - 1), game.region_name(e["region"])]
+				if fresh.size() > 0:
+					news += "\nNew Type%s: %s" % ["s" if fresh.size() > 1 else "", _names(fresh)]
+				hold = 8.0
+				_fit_skills()
+				_refresh_strip()
+				if page == "gyms":
+					region_shown = game.region()
+					_rebuild_gyms()
 			"hero_joined":
 				news = "%s joined you!" % game.name_of(int(e["number"]))
 			"hero_evolved":
 				news = "%s evolved into %s!" % [game.name_of(int(e["from"])), game.name_of(int(e["number"]))]
+				_evolved = true
 			"skill_unlocked":
 				new_skills.append(game.type_name(int(e["type"])))
 			"boss_failed":
@@ -680,15 +1165,17 @@ func _handle_events() -> void:
 				_toast("%s now hits twice as hard!" % game.name_of(int(e["number"])))
 	if news != "":
 		if new_skills.size() > 0:
-			news += "\nNew skill%s: %s" % ["s" if new_skills.size() > 1 else "", " and ".join(new_skills)]
-		_toast(news, 4.0)
-		_rebuild_rows()
+			news += "\nNew Skill%s: %s" % ["s" if new_skills.size() > 1 else "", _names(new_skills)]
+		_toast(news, hold)
+	if rows.size() != game.hero_count() or _evolved:
+		_evolved = false
+		_update_rows()
 
 
 func _update_hud(delta: float) -> void:
 	gold_label.text = game.format_number(game.gold())
 	dps_label.text = "%s DPS" % game.format_number(game.dps())
-	best_label.text = "Best zone %d" % game.highest_zone()
+	best_label.text = "Best Zone %d" % game.highest_zone()
 	_refresh_skills()
 	var hp := game.monster_hp()
 	var mx := game.monster_max_hp()
@@ -701,11 +1188,15 @@ func _update_hud(delta: float) -> void:
 		var left_s := game.boss_time_left()
 		timer_bar.visible = true
 		timer_bar.value = left_s / game.boss_time_total()
-		progress_label.text = "%d seconds left" % ceili(left_s)
+		progress_label.text = "Starts In %d" % ceili(game.battle_intro()) if game.battle_intro() > 0.0 else "%d Seconds Left" % ceili(left_s)
+		trainer_picture.visible = trainer_picture.texture != null and game.battle_intro() > 0.0
+		creature.visible = not trainer_picture.visible
 	else:
+		trainer_picture.visible = false
+		creature.visible = true
 		timer_bar.visible = false
 		if z == game.highest_zone():
-			progress_label.text = "%d of %d defeated" % [game.kills(), game.kills_needed()]
+			progress_label.text = "%d Of %d Defeated" % [game.kills(), game.kills_needed()]
 		else:
 			progress_label.text = "Farming"
 
@@ -721,8 +1212,14 @@ func _refresh_monster() -> void:
 	# Website: fetch the next creature's picture while this one is on screen.
 	Pics.prefetch(dex % 1025 + 1)
 	scenery.set_tint(main)
-	place_label.text = "%s  ·  Zone %d" % [PLACES[types[0]], game.zone()]
-	name_label.text = "%s, Zone %d" % [game.monster_name(), game.zone()]
+	var fighting := game.in_battle()
+	place_label.text = PLACES[types[0]]
+	if fighting:
+		var w := game.battle_who()
+		place_label.text = game.trainer_place(game.battle_region(), w) + (" Gym" if w < GYMS and game.battle_region() != 6 else "")
+	name_label.text = game.monster_name()
+	auto_button.visible = not fighting
+	leave_button.visible = fighting
 	for c in chips.get_children():
 		c.queue_free()
 	for t in types:
@@ -752,6 +1249,13 @@ func _on_picture_ready(dex: int) -> void:
 	for row in rows:
 		if dex == 0 or row["number"] == dex:
 			_set_row_picture(row)
+	for number in ([dex] if dex != 0 else _waiting.keys()):
+		var tex := Pics.get_picture(number) if _waiting.has(number) else null
+		if tex:
+			for r in _waiting[number]:
+				if is_instance_valid(r):
+					r.texture = tex
+			_waiting.erase(number)
 	var current := game.monster_dex_number()
 	if dex != 0 and dex != current:
 		return
@@ -766,6 +1270,9 @@ func _refresh_strip() -> void:
 		c.queue_free()
 	var z := game.zone()
 	_strip_zone = z
+	if game.in_battle():
+		_team_strip()
+		return
 	var hz := game.highest_zone()
 	var first := maxi(1, z - 2)
 	var prev := Button.new()
@@ -806,13 +1313,30 @@ func _refresh_strip() -> void:
 	_refresh_auto()
 
 
+## During a trainer battle: their whole team, with the beaten ones faded and the current one in gold.
+func _team_strip() -> void:
+	var r := game.battle_region()
+	var w := game.battle_who()
+	var now := game.battle_beaten()
+	var file := "res://trainers/%s.png" % Badge.file_key(game.trainer_name(r, w))
+	trainer_picture.texture = load(file) if ResourceLoader.exists(file) else null
+	var team := game.trainer_team(r, w)
+	for k in team.size():
+		var slot := PanelContainer.new()
+		slot.add_theme_stylebox_override("panel", _box(Color("#2a1c12"), 10, GOLD if k == now else Color("#1a110b"), 3 if k == now else 2, 4))
+		var pic := _creature_picture(team[k], 46)
+		pic.modulate = Color(0.35, 0.35, 0.35, 0.6) if k < now else Color.WHITE
+		slot.add_child(pic)
+		strip.add_child(slot)
+
+
 func _refresh_auto() -> void:
 	var on := game.auto_advance()
 	auto_button.set_pressed_no_signal(on)
 	var col := GREEN if on else Color("#8a5a2b")
 	for s in ["normal", "pressed", "hover"]:
 		auto_button.add_theme_stylebox_override(s, _box(col if s != "hover" else col.lightened(0.1), 12, col.darkened(0.45), 3))
-	auto_button.text = "Auto on" if on else "Auto off"
+	auto_button.text = "Auto On" if on else "Auto Off"
 
 
 func _refresh_rows() -> void:
@@ -823,15 +1347,21 @@ func _refresh_rows() -> void:
 		_style_button(qty_buttons[i], Color("#c07a2c") if sel else Color("#6b4a2b"), Color("#3a2410"))
 	var q: int = QTYS[qty_index]
 	var gold := game.gold()
+	var view := hero_scroll.get_global_rect().grow(120.0)
 	for r in rows:
+		var card: Control = r["card"]
+		if card.size.y > 0.0 and not view.intersects(card.get_global_rect()):
+			continue  # out of sight: there can be hundreds
+		if r["picture"].texture == null:
+			_set_row_picture(r)
 		var i: int = r["i"]
 		var lvl := game.hero_level(i)
 		var buy: Button = r["buy"]
 		var eff := game.hero_effectiveness(i)
-		var about := _eff_text(eff) if r["number"] > 0 else "No type"
+		var about := _eff_text(eff) if r["number"] > 0 else "No Type"
 		r["level"].text = "Lvl %d" % lvl
 		if lvl == 0:
-			r["detail"].text = "%s  ·  +%s a level" % [about, game.format_number(game.hero_next_level_gain(i) * eff)]
+			r["detail"].text = "%s  ·  +%s/Lvl" % [about, game.format_number(game.hero_next_level_gain(i) * eff)]
 		else:
 			r["detail"].text = "%s  ·  %s DPS" % [about, game.format_number(game.hero_dps(i) * eff)]
 		r["detail"].add_theme_color_override("font_color", _eff_colour(eff))
@@ -839,36 +1369,38 @@ func _refresh_rows() -> void:
 		var price := game.hero_price(i, q)
 		buy.text = "%s\n%s" % [("HIRE" if lvl == 0 else "LVL UP") + ("" if n == 1 else " x%d" % n), game.format_price(price)]
 		buy.disabled = price > gold
-		var ups: Array[Button] = r["up_buttons"]
-		for k in ups.size():
-			var u := ups[k]
-			var owned := game.upgrade_owned(i, k)
-			var reached := lvl >= game.upgrade_level(k)
-			if owned:
-				u.text = "OK"
-				u.disabled = false
-				_style_button(u, GREEN, GREEN.darkened(0.45), 1)
-			elif reached:
-				u.text = game.format_price(game.upgrade_price(i, k))
-				u.disabled = not game.upgrade_affordable(i, k)
-				_style_button(u, r["colour"], GOLD if not u.disabled else r["colour"].darkened(0.4), 1)
-			else:
-				u.text = str(game.upgrade_level(k))
-				u.disabled = true
-				u.add_theme_stylebox_override("disabled", _box(Color("#a08a6a"), 10, Color("#6b5a40"), 2, 1))
-		r["ups"].visible = lvl >= 1 and ups.size() > 0
+		var ids := game.hero_moves(i)
+		r["moves"].visible = lvl >= 1 and ids.size() > 0
+		if not r["moves"].visible:
+			continue
+		var known := 0
+		var next_ids := PackedInt32Array()
+		for m in ids:
+			if game.knows_move(i, m):
+				known += 1
+			elif next_ids.size() < 2:
+				next_ids.append(m)
+		r["all"].text = "Moves\n%d/%d" % [known, ids.size()]
+		for k in 2:
+			var b: Button = r["next"][k]
+			b.visible = k < next_ids.size()
+			if b.visible:
+				var m := next_ids[k]
+				b.set_meta("move", m)
+				b.tooltip_text = "%s: %s" % [game.move_name(m), game.move_text(m)]
+				_paint_move(b, i, m, game.move_name(m))
 
 
 func _eff_text(e: float) -> String:
 	if e >= 4.0:
-		return "Super effective x4"
+		return "Super Effective x4"
 	if e >= 2.0:
-		return "Super effective x2"
+		return "Super Effective x2"
 	if e <= 0.25:
-		return "Barely works x0.25"
+		return "Barely Works x0.25"
 	if e < 1.0:
-		return "Not very effective x%s" % str(e)
-	return "Regular damage"
+		return "Not Very Effective x%s" % str(e)
+	return "Regular Damage"
 
 
 func _eff_colour(e: float) -> Color:
@@ -963,7 +1495,7 @@ func _load() -> void:
 		return
 	_time_away(Time.get_unix_time_from_system() - float(data.get("saved_at", 0.0)))
 	if game.take_refunded():
-		_toast("Creatures are your heroes now! Every Big one you've beaten has joined you, and your gold is back to level them.", 10.0)
+		_toast("Big update! Heroes now learn real moves, and there are gyms to beat. You keep your zone and your team, and your levels are back as gold to spend again.", 12.0)
 
 
 func _time_away(seconds: float) -> void:

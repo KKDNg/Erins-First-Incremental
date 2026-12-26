@@ -4,7 +4,7 @@ A Clicker Heroes style incremental game built with **Godot 4.7** and **Rust**.
 
 **Play it: https://kkdng.github.io/Erins-First-Incremental/** (works on computers and phones)
 
-1,025 creatures arrive in Pokédex order, one per 10 zones, with a Big timed version on every 10th zone. Beat the Big one and it joins you as a hero; beat its evolution and your hero evolves. The 15 types are skills that boost your heroes of that type.
+1,025 creatures arrive in Pokédex order, one per 10 zones, with a Big timed version on every 10th zone. Beat the Big one and it joins you as a hero; beat its evolution and your hero evolves. Heroes learn real moves, and types are skills that boost your heroes of that type. Every generation is a region with 8 gyms, whose badges boost your team, and an Elite Four and Champion at the end.
 
 Personal project, not for public release.
 

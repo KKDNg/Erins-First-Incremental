@@ -1,0 +1,130 @@
+# name | place | prize | type (- = mixed) | team with levels. 8 gyms, 4 Elite Four, 1 Champion per region.
+= Kanto
+Brock | Pewter City | Boulder Badge | Rock | Geodude 12, Onix 14
+Misty | Cerulean City | Cascade Badge | Water | Staryu 18, Starmie 21
+Lt. Surge | Vermilion City | Thunder Badge | Electric | Voltorb 21, Pikachu 18, Raichu 24
+Erika | Celadon City | Rainbow Badge | Grass | Victreebel 29, Tangela 24, Vileplume 29
+Koga | Fuchsia City | Soul Badge | Poison | Koffing 37, Muk 39, Koffing 37, Weezing 43
+Sabrina | Saffron City | Marsh Badge | Psychic | Kadabra 38, Mr. Mime 37, Venomoth 38, Alakazam 43
+Blaine | Cinnabar Island | Volcano Badge | Fire | Growlithe 42, Ponyta 40, Rapidash 42, Arcanine 47
+Giovanni | Viridian City | Earth Badge | Ground | Rhyhorn 45, Dugtrio 42, Nidoqueen 44, Nidoking 45, Rhydon 50
+Lorelei | Elite Four | Lorelei's Ribbon | Ice | Dewgong 54, Cloyster 53, Slowbro 54, Jynx 56, Lapras 56
+Bruno | Elite Four | Bruno's Ribbon | Fighting | Onix 53, Hitmonchan 55, Hitmonlee 55, Onix 56, Machamp 58
+Agatha | Elite Four | Agatha's Ribbon | Ghost | Gengar 56, Golbat 56, Haunter 55, Arbok 58, Gengar 60
+Lance | Elite Four | Lance's Ribbon | Dragon | Gyarados 58, Dragonair 56, Dragonair 56, Aerodactyl 60, Dragonite 62
+Blue | Champion | Kanto Trophy | - | Pidgeot 61, Alakazam 59, Rhydon 61, Exeggutor 61, Gyarados 63, Charizard 65
+= Johto
+Falkner | Violet City | Zephyr Badge | Flying | Pidgey 7, Pidgeotto 9
+Bugsy | Azalea Town | Hive Badge | Bug | Metapod 14, Kakuna 14, Scyther 16
+Whitney | Goldenrod City | Plain Badge | Normal | Clefairy 18, Miltank 20
+Morty | Ecruteak City | Fog Badge | Ghost | Gastly 21, Haunter 21, Haunter 23, Gengar 25
+Chuck | Cianwood City | Storm Badge | Fighting | Primeape 27, Poliwrath 30
+Jasmine | Olivine City | Mineral Badge | Steel | Magnemite 30, Magnemite 30, Steelix 35
+Pryce | Mahogany Town | Glacier Badge | Ice | Seel 27, Dewgong 29, Piloswine 31
+Clair | Blackthorn City | Rising Badge | Dragon | Dragonair 37, Dragonair 37, Dragonair 37, Kingdra 40
+Will | Elite Four | Will's Ribbon | Psychic | Xatu 40, Jynx 41, Slowbro 41, Exeggutor 41, Xatu 42
+Koga | Elite Four | Koga's Ribbon | Poison | Ariados 40, Venomoth 41, Forretress 43, Muk 42, Crobat 44
+Bruno | Elite Four | Bruno's Ribbon | Fighting | Hitmontop 42, Hitmonlee 42, Hitmonchan 42, Onix 43, Machamp 46
+Karen | Elite Four | Karen's Ribbon | Dark | Umbreon 42, Vileplume 42, Murkrow 44, Gengar 45, Houndoom 47
+Lance | Champion | Johto Trophy | - | Gyarados 44, Dragonite 47, Charizard 46, Aerodactyl 46, Dragonite 47, Dragonite 50
+= Hoenn
+Roxanne | Rustboro City | Stone Badge | Rock | Geodude 14, Nosepass 15
+Brawly | Dewford Town | Knuckle Badge | Fighting | Machop 17, Makuhita 18
+Wattson | Mauville City | Dynamo Badge | Electric | Magnemite 22, Voltorb 20, Magneton 23
+Flannery | Lavaridge Town | Heat Badge | Fire | Slugma 26, Slugma 26, Torkoal 28
+Norman | Petalburg City | Balance Badge | Normal | Slaking 28, Vigoroth 30, Slaking 31
+Winona | Fortree City | Feather Badge | Flying | Swellow 31, Pelipper 30, Skarmory 32, Altaria 33
+Tate & Liza | Mossdeep City | Mind Badge | Psychic | Lunatone 42, Solrock 42
+Wallace | Sootopolis City | Rain Badge | Water | Luvdisc 40, Whiscash 42, Sealeo 40, Seaking 42, Milotic 43
+Sidney | Elite Four | Sidney's Ribbon | Dark | Mightyena 46, Cacturne 46, Shiftry 48, Sharpedo 48, Absol 49
+Phoebe | Elite Four | Phoebe's Ribbon | Ghost | Dusclops 48, Banette 49, Banette 49, Sableye 50, Dusclops 51
+Glacia | Elite Four | Glacia's Ribbon | Ice | Glalie 50, Sealeo 50, Glalie 52, Sealeo 52, Walrein 53
+Drake | Elite Four | Drake's Ribbon | Dragon | Shelgon 52, Altaria 54, Flygon 53, Flygon 53, Salamence 55
+Steven | Champion | Hoenn Trophy | - | Skarmory 57, Cradily 56, Claydol 55, Armaldo 56, Aggron 56, Metagross 58
+= Sinnoh
+Roark | Oreburgh City | Coal Badge | Rock | Geodude 12, Onix 12, Cranidos 14
+Gardenia | Eterna City | Forest Badge | Grass | Cherubi 19, Turtwig 19, Roserade 22
+Maylene | Veilstone City | Cobble Badge | Fighting | Meditite 27, Machoke 27, Lucario 30
+Crasher Wake | Pastoria City | Fen Badge | Water | Gyarados 27, Quagsire 27, Floatzel 30
+Fantina | Hearthome City | Relic Badge | Ghost | Drifblim 32, Gengar 34, Mismagius 36
+Byron | Canalave City | Mine Badge | Steel | Bronzor 36, Steelix 36, Bastiodon 39
+Candice | Snowpoint City | Icicle Badge | Ice | Snover 38, Sneasel 38, Medicham 40, Abomasnow 42
+Volkner | Sunyshore City | Beacon Badge | Electric | Raichu 46, Ambipom 47, Octillery 48, Luxray 49
+Aaron | Elite Four | Aaron's Ribbon | Bug | Dustox 53, Beautifly 53, Heracross 54, Vespiquen 54, Drapion 57
+Bertha | Elite Four | Bertha's Ribbon | Ground | Quagsire 55, Whiscash 55, Golem 56, Sudowoodo 57, Hippowdon 59
+Flint | Elite Four | Flint's Ribbon | Fire | Rapidash 58, Steelix 57, Lopunny 57, Drifblim 58, Infernape 61
+Lucian | Elite Four | Lucian's Ribbon | Psychic | Mr. Mime 59, Girafarig 59, Medicham 60, Alakazam 60, Bronzong 63
+Cynthia | Champion | Sinnoh Trophy | - | Spiritomb 61, Gastrodon 60, Roserade 60, Milotic 63, Lucario 63, Garchomp 66
+= Unova
+Cilan | Striaton City | Trio Badge | Grass | Lillipup 12, Pansage 14
+Lenora | Nacrene City | Basic Badge | Normal | Herdier 18, Watchog 20
+Burgh | Castelia City | Insect Badge | Bug | Whirlipede 21, Dwebble 21, Leavanny 23
+Elesa | Nimbasa City | Bolt Badge | Electric | Emolga 25, Emolga 25, Zebstrika 27
+Clay | Driftveil City | Quake Badge | Ground | Krokorok 29, Palpitoad 29, Excadrill 31
+Skyla | Mistralton City | Jet Badge | Flying | Swoobat 33, Unfezant 33, Swanna 35
+Brycen | Icirrus City | Freeze Badge | Ice | Vanillish 37, Cryogonal 37, Beartic 39
+Drayden | Opelucid City | Legend Badge | Dragon | Fraxure 41, Druddigon 41, Haxorus 43
+Shauntal | Elite Four | Shauntal's Ribbon | Ghost | Cofagrigus 48, Jellicent 48, Golurk 48, Chandelure 50
+Grimsley | Elite Four | Grimsley's Ribbon | Dark | Scrafty 48, Liepard 48, Krookodile 48, Bisharp 50
+Caitlin | Elite Four | Caitlin's Ribbon | Psychic | Reuniclus 48, Musharna 48, Sigilyph 48, Gothitelle 50
+Marshal | Elite Four | Marshal's Ribbon | Fighting | Throh 48, Sawk 48, Conkeldurr 48, Mienshao 50
+Alder | Champion | Unova Trophy | - | Accelgor 75, Bouffalant 75, Druddigon 75, Vanilluxe 75, Escavalier 75, Volcarona 77
+= Kalos
+Viola | Santalune City | Bug Badge | Bug | Surskit 10, Vivillon 12
+Grant | Cyllage City | Cliff Badge | Rock | Amaura 25, Tyrunt 25
+Korrina | Shalour City | Rumble Badge | Fighting | Mienfoo 29, Machoke 28, Hawlucha 32
+Ramos | Coumarine City | Plant Badge | Grass | Jumpluff 30, Weepinbell 31, Gogoat 34
+Clemont | Lumiose City | Voltage Badge | Electric | Emolga 35, Magneton 35, Heliolisk 37
+Valerie | Laverre City | Fairy Badge | Fairy | Mr. Mime 39, Mawile 38, Sylveon 42
+Olympia | Anistar City | Psychic Badge | Psychic | Sigilyph 44, Slowking 45, Meowstic 48
+Wulfric | Snowbelle City | Iceberg Badge | Ice | Abomasnow 56, Cryogonal 55, Avalugg 59
+Malva | Elite Four | Malva's Ribbon | Fire | Pyroar 63, Torkoal 63, Chandelure 63, Talonflame 65
+Siebold | Elite Four | Siebold's Ribbon | Water | Clawitzer 63, Starmie 63, Gyarados 63, Barbaracle 65
+Wikstrom | Elite Four | Wikstrom's Ribbon | Steel | Klefki 63, Probopass 63, Scizor 63, Aegislash 65
+Drasna | Elite Four | Drasna's Ribbon | Dragon | Dragalge 63, Altaria 63, Druddigon 63, Noivern 65
+Diantha | Champion | Kalos Trophy | - | Hawlucha 64, Aurorus 65, Tyrantrum 65, Gourgeist 65, Goodra 66, Gardevoir 68
+= Alola
+# Alola has trials instead of gyms: captains and island kahunas give Z-Crystals. Sophocles's team is not on
+# pokemondb; it is his Totem trial.
+Hala | Melemele Island | Fightinium Z | Fighting | Mankey 14, Makuhita 14, Crabrawler 15
+Lana | Brooklet Hill | Waterium Z | Water | Chinchou 26, Shellder 26, Araquanid 27
+Kiawe | Wela Volcano Park | Firium Z | Fire | Growlithe 26, Fletchinder 26, Marowak 27
+Mallow | Lush Jungle | Grassium Z | Grass | Phantump 26, Shiinotic 26, Steenee 27
+Olivia | Akala Island | Rockium Z | Rock | Nosepass 26, Boldore 26, Lycanroc 27
+Sophocles | Hokulani Observatory | Electrium Z | Electric | Charjabug 27, Charjabug 28, Vikavolt 29
+Nanu | Ula'ula Island | Darkinium Z | Dark | Sableye 38, Krokorok 38, Persian 39
+Hapu | Poni Island | Groundium Z | Ground | Dugtrio 47, Gastrodon 47, Flygon 47, Mudsdale 48
+Hala | Elite Four | Hala's Ribbon | Fighting | Hariyama 54, Primeape 54, Bewear 54, Poliwrath 54, Crabominable 55
+Olivia | Elite Four | Olivia's Ribbon | Rock | Relicanth 54, Carbink 54, Golem 54, Probopass 54, Lycanroc 55
+Acerola | Elite Four | Acerola's Ribbon | Ghost | Sableye 54, Drifblim 54, Dhelmise 54, Froslass 54, Palossand 55
+Kahili | Elite Four | Kahili's Ribbon | Flying | Skarmory 54, Crobat 54, Oricorio 54, Mandibuzz 54, Toucannon 55
+Kukui | Champion | Alola Trophy | - | Lycanroc 57, Ninetales 57, Braviary 57, Magnezone 57, Snorlax 57, Incineroar 58
+= Galar
+Milo | Turffield | Grass Badge | Grass | Gossifleur 19, Eldegoss 20
+Nessa | Hulbury | Water Badge | Water | Goldeen 22, Arrokuda 23, Drednaw 24
+Kabu | Motostoke | Fire Badge | Fire | Ninetales 25, Arcanine 25, Centiskorch 27
+Bea | Stow-on-Side | Fighting Badge | Fighting | Hitmontop 34, Pangoro 34, Sirfetch'd 35, Machamp 36
+Opal | Ballonlea | Fairy Badge | Fairy | Weezing 36, Mawile 36, Togekiss 37, Alcremie 38
+Gordie | Circhester | Rock Badge | Rock | Barbaracle 40, Shuckle 40, Stonjourner 41, Coalossal 42
+Piers | Spikemuth | Dark Badge | Dark | Scrafty 44, Malamar 45, Skuntank 45, Obstagoon 46
+Raihan | Hammerlocke | Dragon Badge | Dragon | Gigalith 46, Flygon 47, Sandaconda 46, Duraludon 48
+# Galar has a Champion Cup instead of an Elite Four: these are its opponents.
+Marnie | Champion Cup | Marnie's Ribbon | Dark | Liepard 47, Toxicroak 47, Scrafty 47, Morpeko 48, Grimmsnarl 49
+Hop | Champion Cup | Hop's Ribbon | Steel | Dubwool 48, Snorlax 47, Pincurchin 47, Corviknight 48, Rillaboom 49
+Bede | Champion Cup | Bede's Ribbon | Fairy | Mawile 51, Gardevoir 51, Rapidash 52, Hatterene 53
+Raihan | Champion Cup | Raihan's Ribbon | Dragon | Torkoal 53, Goodra 54, Turtonator 54, Flygon 54, Duraludon 55
+Leon | Champion | Galar Trophy | - | Aegislash 62, Dragapult 62, Haxorus 63, Rhyperior 64, Cinderace 64, Charizard 65
+= Paldea
+Katy | Cortondo | Bug Badge | Bug | Nymble 14, Tarountula 14, Teddiursa 15
+Brassius | Artazon | Grass Badge | Grass | Petilil 16, Smoliv 16, Sudowoodo 17
+Iono | Levincia | Electric Badge | Electric | Wattrel 23, Bellibolt 23, Luxio 23, Mismagius 24
+Kofu | Cascarrafa | Water Badge | Water | Veluza 29, Wugtrio 29, Crabominable 30
+Larry | Medali | Normal Badge | Normal | Komala 35, Dudunsparce 35, Staraptor 36
+Ryme | Montenevera | Ghost Badge | Ghost | Banette 41, Mimikyu 41, Houndstone 41, Toxtricity 42
+Tulip | Alfornada | Psychic Badge | Psychic | Farigiraf 44, Gardevoir 44, Espathra 44, Florges 45
+Grusha | Glaseado Mountain | Ice Badge | Ice | Frosmoth 47, Beartic 47, Cetitan 47, Altaria 48
+Rika | Elite Four | Rika's Ribbon | Ground | Whiscash 57, Camerupt 57, Donphan 57, Dugtrio 57, Clodsire 58
+Poppy | Elite Four | Poppy's Ribbon | Steel | Copperajah 58, Magnezone 58, Bronzong 58, Corviknight 58, Tinkaton 59
+Larry | Elite Four | Larry's Ribbon | Flying | Tropius 59, Oricorio 59, Altaria 59, Staraptor 59, Flamigo 60
+Hassel | Elite Four | Hassel's Ribbon | Dragon | Noivern 60, Haxorus 60, Dragalge 60, Flapple 60, Baxcalibur 61
+Geeta | Champion | Paldea Trophy | - | Espathra 61, Gogoat 61, Veluza 61, Avalugg 61, Kingambit 61, Glimmora 62

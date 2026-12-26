@@ -6,6 +6,8 @@ The website and phone builds on GitHub run it by themselves.
 
 images/creatures  -> godot/pics/0001.webp ...   first number in the name = Pokédex number (1 to 1025)
 images/types      -> godot/types/fire.png ...   file name = type name
+images/badges     -> godot/badges/boulder.png   optional: "Boulder Badge.png" and "boulder.png" both work
+images/trainers   -> godot/trainers/brock.png   optional: gym leaders, Elite Four members and Champions by name
 images/other      -> godot/other/trainer.png    only trainer.png is used so far
 
 If two files are for the same creature or type, a newly added PNG/JPG beats an existing WebP,
@@ -56,6 +58,11 @@ def type_name(f: Path):
     return f.stem.lower() if f.stem.lower() in TYPES else None
 
 
+def plain_name(f: Path):
+    """Same as Badge.file_key in godot/scripts/badge.gd: 'Lt. Surge' -> 'ltsurge', 'Boulder Badge' -> 'boulder'."""
+    return re.sub(r"[^a-z0-9]", "", f.stem.lower().replace("badge", "")) or None
+
+
 def shrink(im: Image.Image, px: int) -> Image.Image:
     im = im.convert("RGBA")
     box = im.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox()
@@ -78,13 +85,21 @@ def main() -> int:
     out = fresh(ROOT / "godot/types", "*.png")
     for name, f in types.items():
         shrink(Image.open(f), TYPE_PX).save(out / f"{name}.png")
+    odd3 = []
+    for kind in ("badges", "trainers"):
+        src = ROOT / "images" / kind
+        found, odd = pick(src, plain_name) if src.is_dir() else ({}, [])
+        odd3 += odd
+        out = fresh(ROOT / "godot" / kind, "*.png")
+        for name, f in found.items():
+            shrink(Image.open(f), CREATURE_PX if kind == "trainers" else TYPE_PX).save(out / f"{name}.png")
     # Optional picture for the Trainer, the first hero
     out = fresh(ROOT / "godot/other", "*.png")
     for f in sorted((ROOT / "images/other").glob("*")):
         if f.stem.lower() == "trainer" and f.suffix.lower() in EXTS:
             shrink(Image.open(f), TYPE_PX).save(out / "trainer.png")
     print(f"{len(creatures)} creatures and {len(types)} types copied into the game")
-    for name in odd1 + odd2:
+    for name in odd1 + odd2 + odd3:
         print(f"skipped (name not recognised): {name}")
     return 0 if creatures and types else 1
 

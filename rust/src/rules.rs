@@ -1,19 +1,28 @@
 //! Erin's First Incremental game rules, with no Godot code in them, so they can be tested with `cargo test`.
 //!
-//! - Monster HP: zones 1 to 140 use 10 * (z - 1 + 1.55^(z - 1)), later zones multiply by 1.145 per zone.
+//! - Monster HP grows by a fixed factor per zone, set for each stretch of the Pokédex in `data/balance.json`.
 //!   The Big creature on every 10th zone has 10x HP and a 30 second timer. Gold per kill is ceil(HP / 10).
 //! - Heroes: you start with the Trainer. Beating a Big creature for the first time makes it join you;
-//!   if you already have the creature it evolves from, it takes that hero's place and keeps its level.
+//!   if you already have the creature it evolves from, it takes that hero's place and keeps its level and price.
 //! - A hero's price grows 7% with each of its own levels, and its damage doubles every 14 of its own levels.
-//!   Later heroes cost more and hit harder (hero_cost, hero_damage).
+//!   Later heroes cost more and hit harder. Damage also scales with the creature's better attack stat.
+//! - Moves are learned (bought) at 10 times the level they have in the real games. Attacks raise that hero's
+//!   damage by twice their power in percent; other moves give the whole team 5%.
 //! - A hero hits with the better of its types against the creature in front of it.
 //! - Type skills: having a hero of a type unlocks that type's skill, which doubles the damage of all
-//!   heroes of the type for a while and then recharges.
+//!   heroes of the type for a while and then recharges. Dark and Steel come with Gen 2, Fairy with Gen 6, and
+//!   the Stellar skill, which doubles everyone, with Gen 9.
+//! - Each generation is a region with 8 gyms, spread evenly over its zones, and an Elite Four and Champion at
+//!   the end. All are fights against a whole team on one timer. Every badge doubles its type and gives
+//!   everyone 25%. The next region opens when the Champion is beaten.
 //! - There is no clicking or tapping on monsters. All damage lands as one hit a second.
 
 use serde::{Deserialize, Serialize};
 
-pub const TYPES: usize = 15;
+pub const TYPES: usize = 18;
+/// Type skills plus Stellar, which has no creatures and boosts everyone.
+pub const SKILLS: usize = 19;
+pub const STELLAR: usize = 18;
 /// Zones per creature. The last zone of each block of 10 is the Big creature.
 pub const PER: u32 = 10;
 pub const COST_GROWTH: f64 = 1.07;
@@ -25,6 +34,8 @@ pub const DOUBLE: u32 = 14;
 pub const GOLD_DIV: f64 = 10.0;
 /// Kills needed on a normal zone before the next zone opens.
 pub const KILLS_NEEDED: u32 = 10;
+/// A Big creature has this many times the HP of its zone.
+pub const BOSS_HP: f64 = 10.0;
 /// Seconds to beat a Big creature.
 pub const BOSS_TIME: f64 = 30.0;
 /// Damage lands as one hit of your full DPS every this many seconds.
@@ -43,53 +54,61 @@ pub const TRAINER_COST: f64 = 5.0;
 pub const TRAINER_DAMAGE: f64 = 1.0;
 /// A hero's first level costs this many kills' worth of gold from the zone where it joins.
 pub const HERO_COST_KILLS: f64 = 5.0;
-/// A hero's damage per level is DAMAGE_SCALE * cost^DAMAGE_POWER. The power is below 1 so progress
-/// slows down over time. Tuned with the bot: `cargo run --release --example bot`.
+/// A hero's damage per level is DAMAGE_SCALE * cost^DAMAGE_POWER * its attack stat / AVERAGE_ATTACK.
+/// The power is below 1 so progress slows down over time.
 pub const DAMAGE_SCALE: f64 = 0.6;
 pub const DAMAGE_POWER: f64 = 0.8;
+pub const AVERAGE_ATTACK: f64 = 84.0;
+
+/// Moves are learned at this many times their level in the real games.
+pub const MOVE_LEVELS: u32 = 10;
+/// A move costs the hero's level price at that level times this.
+pub const MOVE_PRICE: f64 = 10.0;
+/// An attack of power P adds P / this to the damage multiplier: power 90 is +180%.
+pub const POWER_DIV: f64 = 50.0;
+/// Every other move multiplies the whole team's damage by this.
+pub const TEAM_MOVE: f64 = 1.05;
+/// Pay Day and friends raise gold instead.
+pub const GOLD_MOVE: f64 = 1.25;
+const GOLD_MOVES: [&str; 3] = ["Pay Day", "Make It Rain", "Happy Hour"];
 
 /// Type skills: how long the boost lasts, how strong it is, and seconds from one use to the next.
 pub const SKILL_TIME: f64 = 30.0;
 pub const SKILL_BOOST: f64 = 2.0;
 pub const SKILL_RECHARGE: f64 = 300.0;
 
-/// Hero levels at which each of the 7 upgrades can be bought. The Trainer has no upgrades.
-pub const UPGRADE_LEVELS: [u32; 7] = [10, 25, 50, 75, 100, 125, 150];
-/// Upgrade price = the hero's level price at that level times this.
-pub const UPGRADE_PRICE_MULT: [f64; 7] = [10.0, 10.0, 10.0, 15.0, 20.0, 25.0, 30.0];
+/// Trainer battles in a region: 8 gyms, 4 of the Elite Four and the Champion.
+pub const REGIONS: usize = 9;
+pub const GYMS: usize = 8;
+pub const CHAMPION: usize = 12;
+pub const TRAINERS: usize = 13;
+/// Seconds for a gym leader's whole team, and for each member of the Elite Four and the Champion.
+pub const GYM_TIME: f64 = 60.0;
+pub const LEAGUE_TIME: f64 = 90.0;
+/// Seconds before a trainer battle starts, to see who is next.
+pub const BATTLE_INTRO: f64 = 3.0;
+/// How much HP each team in the league has compared to the first one. Steep, so each member is a new wall.
+pub const LEAGUE_STEPS: [f64; 5] = [1.0, 2.0, 4.0, 8.0, 20.0];
+/// A badge or ribbon multiplies its type's damage and everyone's damage; a Champion's trophy only everyone's.
+pub const BADGE_TYPE: f64 = 2.0;
+pub const BADGE_ALL: f64 = 1.25;
+pub const TROPHY_ALL: f64 = 2.0;
 
 /// 1: types were the heroes, each with its own price. 2: types with one shared price. 3: creatures as heroes.
-pub const SAVE_VERSION: u32 = 3;
+/// 4: moves, base stats, gyms and leagues.
+pub const SAVE_VERSION: u32 = 4;
 
-pub const TYPE_NAMES: [&str; TYPES] = [
+pub const TYPE_NAMES: [&str; SKILLS] = [
     "Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison", "Ground",
-    "Flying", "Psychic", "Bug", "Rock", "Ghost", "Dragon",
+    "Flying", "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Fairy", "Stellar",
 ];
-pub const TYPE_COLOURS: [&str; TYPES] = [
+pub const TYPE_COLOURS: [&str; SKILLS] = [
     "#828282", "#e4613e", "#3099e1", "#dfbc28", "#439837", "#47c8c8", "#e49021", "#9354cb",
-    "#a4733c", "#74aad0", "#e96c8c", "#9f9f28", "#a9a481", "#6f4570", "#576fbc",
+    "#a4733c", "#74aad0", "#e96c8c", "#9f9f28", "#a9a481", "#6f4570", "#576fbc", "#4f4747",
+    "#74b0cb", "#e18ce1", "#35ace7",
 ];
-
-/// What one upgrade does.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Upgrade {
-    /// Multiplies this hero's own damage.
-    Own(f64),
-    /// Adds to every hero's damage (0.1 = +10%).
-    All(f64),
-    /// Adds to gold (0.25 = +25%).
-    Gold(f64),
-}
-
-/// Upgrade `k` for a hero of evolution family `family` (the same before and after evolving).
-pub fn upgrade(family: u32, k: usize) -> Upgrade {
-    match k {
-        3 => Upgrade::Own(4.0),
-        4 if family % 2 == 1 => Upgrade::Gold(0.25),
-        4 => Upgrade::All(0.1),
-        _ => Upgrade::Own(2.0),
-    }
-}
+/// The region (0 = Kanto) in which each type first appears.
+pub const TYPE_REGION: [usize; SKILLS] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 8];
 
 /// One creature in Pokédex order.
 #[derive(Clone, Debug)]
@@ -103,24 +122,88 @@ pub struct Creature {
     pub family: u32,
     /// Pokédex number it evolves from, 0 if none.
     pub evolves_from: u32,
+    /// The higher of its Attack and Special Attack.
+    pub attack: f64,
+    /// Moves it can learn: hero level needed, and position in `Data::moves`.
+    pub learns: Vec<(u32, u16)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MoveKind {
+    /// Multiplies the hero's own damage.
+    Attack(f64),
+    /// Multiplies the whole team's damage by TEAM_MOVE.
+    Team,
+    /// Multiplies gold by GOLD_MOVE.
+    Gold,
+}
+
+#[derive(Clone, Debug)]
+pub struct Move {
+    pub name: String,
+    pub kind: MoveKind,
+}
+
+/// A gym leader, a member of the Elite Four or a Champion.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Leader {
+    pub name: String,
+    pub place: String,
+    /// The badge, ribbon or trophy you get.
+    pub prize: String,
+    /// The type it boosts, or -1 for a Champion.
+    #[serde(rename = "type")]
+    pub kind: i32,
+    /// Pokédex number and level of each creature, in the order they fight.
+    pub team: Vec<(u32, u32)>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Region {
+    #[serde(rename = "region")]
+    pub name: String,
+    pub trainers: Vec<Leader>,
+}
+
+/// The numbers that decide how long the game takes (`data/balance.json`). `examples/tune.rs` finds them.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Balance {
+    /// Rows of (up to this Pokédex number, HP multiplier per zone). The last row also covers later zones.
+    pub growth: Vec<(u32, f64)>,
+    /// HP of a gym leader's whole team, in creatures of the zone where the gym opens.
+    pub gym_hp: f64,
+    /// HP of each region's first Elite Four team, in creatures of the region's last zone.
+    pub league_hp: Vec<f64>,
 }
 
 pub struct Data {
     pub dex: Vec<Creature>,
+    pub moves: Vec<Move>,
     /// chart[attacker][defender] multiplier.
     pub chart: [[f64; TYPES]; TYPES],
+    pub regions: Vec<Region>,
+    pub balance: Balance,
+    /// Last Pokédex number of each region.
+    pub region_ends: [u32; REGIONS],
+    /// HP on zone 10n for n = 0.. and growth per zone within the 10 zones after it.
+    curve: Vec<(f64, f64)>,
 }
 
 impl Data {
     pub fn load() -> Data {
-        let raw: Vec<serde_json::Value> =
-            serde_json::from_str(include_str!("../../data/dex.json")).expect("data/dex.json");
-        let from: Vec<u32> =
-            serde_json::from_str(include_str!("../../data/evolves_from.json")).expect("data/evolves_from.json");
-        let dex = raw
+        let raw: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../data/dex.json")).expect("data/dex.json");
+        let from: Vec<u32> = serde_json::from_str(include_str!("../../data/evolves_from.json")).expect("data/evolves_from.json");
+        let attack: Vec<f64> = serde_json::from_str(include_str!("../../data/attack.json")).expect("data/attack.json");
+        #[derive(Deserialize)]
+        struct RawMoves {
+            moves: Vec<(String, f64)>,
+            learn: Vec<Vec<(u32, u16)>>,
+        }
+        let moves: RawMoves = serde_json::from_str(include_str!("../../data/moves.json")).expect("data/moves.json");
+        let dex: Vec<Creature> = raw
             .iter()
-            .zip(from)
-            .map(|(e, evolves_from)| {
+            .enumerate()
+            .map(|(i, e)| {
                 let mut types = vec![e[1].as_u64().unwrap() as usize];
                 if let Some(t2) = e[2].as_i64().filter(|&t| t >= 0) {
                     types.push(t2 as usize);
@@ -131,19 +214,61 @@ impl Data {
                     stage: e[3].as_u64().unwrap_or(0) as u8,
                     legendary: e[4].as_u64().unwrap_or(0) == 1,
                     family: e[5].as_u64().unwrap_or(0) as u32,
-                    evolves_from,
+                    evolves_from: from[i],
+                    attack: attack[i],
+                    learns: moves.learn[i].iter().map(|&(level, m)| (level * MOVE_LEVELS, m)).collect(),
                 }
             })
             .collect();
-        let rows: Vec<Vec<f64>> =
-            serde_json::from_str(include_str!("../../data/chart.json")).expect("data/chart.json");
+        let moves = moves
+            .moves
+            .into_iter()
+            .map(|(name, power)| {
+                let kind = if GOLD_MOVES.contains(&name.as_str()) {
+                    MoveKind::Gold
+                } else if power > 0.0 {
+                    MoveKind::Attack(1.0 + power / POWER_DIV)
+                } else {
+                    MoveKind::Team
+                };
+                Move { name, kind }
+            })
+            .collect();
+        let rows: Vec<Vec<f64>> = serde_json::from_str(include_str!("../../data/chart.json")).expect("data/chart.json");
         let mut chart = [[1.0; TYPES]; TYPES];
         for (a, row) in rows.iter().enumerate() {
             for (d, m) in row.iter().enumerate() {
                 chart[a][d] = *m;
             }
         }
-        Data { dex, chart }
+        let regions = serde_json::from_str(include_str!("../../data/leagues.json")).expect("data/leagues.json");
+        let balance = serde_json::from_str(include_str!("../../data/balance.json")).expect("data/balance.json");
+        let mut d = Data { dex, moves, chart, regions, balance, region_ends: [151, 251, 386, 493, 649, 721, 809, 905, 1025], curve: vec![] };
+        d.apply_balance();
+        d
+    }
+
+    /// Work out the HP curve again after changing `balance`.
+    pub fn apply_balance(&mut self) {
+        self.curve.clear();
+        let mut hp = first_zones_hp(10);
+        self.curve.push((0.0, 0.0)); // zones 1 to 10 have their own formula
+        for n in 1..=self.dex.len() as u32 {
+            let rows = &self.balance.growth;
+            let g = rows.iter().find(|r| n < r.0).unwrap_or(rows.last().unwrap()).1;
+            self.curve.push((hp, g));
+            hp *= g.powi(PER as i32);
+        }
+    }
+
+    /// HP of a normal monster on `zone`, before rounding up.
+    pub fn hp_base(&self, zone: u32) -> f64 {
+        if zone <= PER {
+            return first_zones_hp(zone);
+        }
+        let n = ((zone - 1) / PER).min(self.dex.len() as u32);
+        let (hp, g) = self.curve[n as usize];
+        hp * g.powi((zone - n * PER) as i32)
     }
 
     /// The creature with this Pokédex number, or None for the Trainer.
@@ -180,23 +305,70 @@ impl Data {
         let big = if is_boss(zone) { "Big " } else { "" };
         format!("{big}{prefix}{}", self.dex[self.dex_of(zone)].name)
     }
-}
 
-/// Price of a hero's first level.
-pub fn hero_cost(number: u32) -> f64 {
-    if number == TRAINER {
-        TRAINER_COST
-    } else {
-        (HERO_COST_KILLS * hp_base(number * PER) / GOLD_DIV).ceil()
+    /// Price of the first level of a hero that joined as creature `number`.
+    pub fn hero_cost(&self, number: u32) -> f64 {
+        if number == TRAINER {
+            TRAINER_COST
+        } else {
+            (HERO_COST_KILLS * self.hp_base(number * PER) / GOLD_DIV).ceil()
+        }
+    }
+
+    // ----- regions -----
+
+    /// The region (0 = Kanto) of a zone. Everything after the last creature counts as the last region.
+    pub fn region_of(&self, zone: u32) -> usize {
+        let n = (zone - 1) / PER + 1;
+        self.region_ends.iter().position(|&end| n <= end).unwrap_or(REGIONS - 1)
+    }
+
+    pub fn region_start(&self, r: usize) -> u32 {
+        if r == 0 {
+            1
+        } else {
+            self.region_ends[r - 1] + 1
+        }
+    }
+
+    /// The region that ends on this zone, if any: its league has to be beaten to go on.
+    pub fn league_after(&self, zone: u32) -> Option<usize> {
+        self.region_ends.iter().position(|&end| end * PER == zone)
+    }
+
+    /// The zone at which a gym opens. The 8 gyms and the league split the region into 9 equal parts.
+    pub fn gym_zone(&self, r: usize, gym: usize) -> u32 {
+        let first = self.region_start(r) - 1;
+        let count = (self.region_ends[r] - first) as f64;
+        (first + (count * (gym + 1) as f64 / (GYMS + 1) as f64).round() as u32) * PER
+    }
+
+    /// Whole HP of each creature in a trainer's team. Higher levels have more, and the last one half as much again.
+    pub fn team_hp(&self, r: usize, who: usize) -> Vec<f64> {
+        let total = if who < GYMS {
+            self.balance.gym_hp * self.hp_base(self.gym_zone(r, who))
+        } else {
+            self.balance.league_hp[r] * LEAGUE_STEPS[who - GYMS] * self.hp_base(self.region_ends[r] * PER)
+        };
+        let team = &self.regions[r].trainers[who].team;
+        let weight = |i: usize| team[i].1 as f64 * if i + 1 == team.len() { 1.5 } else { 1.0 };
+        let all: f64 = (0..team.len()).map(weight).sum();
+        (0..team.len()).map(|i| (total * weight(i) / all).ceil()).collect()
     }
 }
 
-/// Damage per second of each level, before doubling and upgrades.
-pub fn hero_damage(number: u32) -> f64 {
-    if number == TRAINER {
-        TRAINER_DAMAGE
+/// Zones 1 to 10 have their own curve, so the very start is quick.
+fn first_zones_hp(zone: u32) -> f64 {
+    let z = zone as f64;
+    10.0 * (z - 1.0 + 1.4f64.powf(z - 1.0))
+}
+
+/// Seconds for a trainer's whole team.
+pub fn battle_time(who: usize) -> f64 {
+    if who < GYMS {
+        GYM_TIME
     } else {
-        (DAMAGE_SCALE * hero_cost(number).powf(DAMAGE_POWER)).ceil()
+        LEAGUE_TIME
     }
 }
 
@@ -221,15 +393,6 @@ pub fn is_boss(zone: u32) -> bool {
     zone % PER == 0
 }
 
-pub fn hp_base(zone: u32) -> f64 {
-    let z = zone as f64;
-    if zone <= 140 {
-        10.0 * (z - 1.0 + 1.55f64.powf(z - 1.0))
-    } else {
-        10.0 * (139.0 + 1.55f64.powi(139)) * 1.145f64.powf(z - 140.0)
-    }
-}
-
 /// Damage multiplier from a hero's own level: doubles every DOUBLE levels.
 pub fn level_mult(level: u32) -> f64 {
     2f64.powi((level / DOUBLE) as i32)
@@ -239,35 +402,78 @@ pub fn level_mult(level: u32) -> f64 {
 pub struct Hero {
     /// Pokédex number, or TRAINER.
     pub number: u32,
+    /// The creature it joined as. Its price and base damage stay with that one when it evolves.
+    pub joined_as: u32,
     pub level: u32,
-    /// Bit k set = upgrade k is owned.
-    pub upgrades: u8,
+    /// Moves it has learned, as positions in `Data::moves`.
+    #[serde(default)]
+    pub known: Vec<u16>,
+    // Worked out from the above by `refresh`, so damage is quick to add up.
+    #[serde(skip)]
+    pub first_cost: f64,
+    #[serde(skip)]
+    pub damage: f64,
+    #[serde(skip)]
+    pub mult: f64,
+    #[serde(skip)]
+    pub team_moves: i32,
+    #[serde(skip)]
+    pub gold_moves: i32,
 }
 
 impl Hero {
-    pub fn new(number: u32) -> Hero {
-        Hero { number, level: 0, upgrades: 0 }
+    pub fn new(d: &Data, number: u32) -> Hero {
+        let mut h = Hero {
+            number,
+            joined_as: number,
+            level: 0,
+            known: vec![],
+            first_cost: 0.0,
+            damage: 0.0,
+            mult: 1.0,
+            team_moves: 0,
+            gold_moves: 0,
+        };
+        h.refresh(d);
+        h
+    }
+
+    pub fn refresh(&mut self, d: &Data) {
+        self.first_cost = d.hero_cost(self.joined_as);
+        self.damage = match d.creature(self.number) {
+            None => TRAINER_DAMAGE,
+            Some(c) => (DAMAGE_SCALE * self.first_cost.powf(DAMAGE_POWER) * c.attack / AVERAGE_ATTACK).ceil(),
+        };
+        (self.mult, self.team_moves, self.gold_moves) = (1.0, 0, 0);
+        for &m in &self.known {
+            match d.moves[m as usize].kind {
+                MoveKind::Attack(x) => self.mult *= x,
+                MoveKind::Team => self.team_moves += 1,
+                MoveKind::Gold => self.gold_moves += 1,
+            }
+        }
     }
 
     pub fn cost(&self) -> f64 {
-        hero_cost(self.number) * COST_GROWTH.powi(self.level as i32)
+        self.first_cost * COST_GROWTH.powi(self.level as i32)
     }
 
-    pub fn owns(&self, k: usize) -> bool {
-        self.upgrades >> k & 1 == 1
+    /// Moves this creature learns: level needed and which move. The Trainer has none.
+    pub fn learns<'a>(&self, d: &'a Data) -> &'a [(u32, u16)] {
+        d.creature(self.number).map_or(&[], |c| &c.learns)
     }
 
-    pub fn has_upgrades(&self) -> bool {
-        self.number != TRAINER
+    pub fn knows(&self, m: u16) -> bool {
+        self.known.contains(&m)
     }
 
-    pub fn upgrade_price(&self, k: usize) -> f64 {
-        hero_cost(self.number) * COST_GROWTH.powi(UPGRADE_LEVELS[k] as i32) * UPGRADE_PRICE_MULT[k]
+    pub fn move_price(&self, level: u32) -> f64 {
+        (self.first_cost * COST_GROWTH.powi(level as i32) * MOVE_PRICE).ceil()
     }
 
-    fn owned<'a>(&'a self, data: &'a Data) -> impl Iterator<Item = Upgrade> + 'a {
-        let family = data.creature(self.number).map_or(0, |c| c.family);
-        (0..7).filter(|&k| self.owns(k)).map(move |k| upgrade(family, k))
+    /// Damage per second from levels and its own attacks, before types and team boosts.
+    pub fn raw(&self) -> f64 {
+        self.damage * self.level as f64 * level_mult(self.level) * self.mult
     }
 }
 
@@ -283,15 +489,29 @@ pub struct Monster {
     pub hp: f64,
     pub max: f64,
     pub gold: f64,
+    /// On a timer: a Big creature or one of a trainer's team.
     pub boss: bool,
     pub sp: usize,
-    /// Seconds left on the Big creature timer.
+    /// Seconds left on the timer.
     pub timer: f64,
     /// Above 0 while the defeat animation plays.
     pub dead: f64,
     /// Seconds until the next hit lands.
     #[serde(default)]
     pub next_hit: f64,
+    /// Seconds until a trainer battle starts. Nothing happens before that.
+    #[serde(default)]
+    pub intro: f64,
+}
+
+/// A fight against a trainer's team that is going on.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Battle {
+    pub region: usize,
+    /// 0 to 7: gyms, 8 to 11: Elite Four, 12: Champion.
+    pub who: usize,
+    /// Which creature of the team is fighting.
+    pub mon: usize,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -317,10 +537,14 @@ pub enum Event {
     BossFailed { auto_was_on: bool },
     /// This hero's damage doubled.
     Doubled(u32),
-}
-
-fn starting_heroes() -> Vec<Hero> {
-    vec![Hero::new(TRAINER)]
+    GymOpened { region: usize, who: usize },
+    /// The region's last Big creature is beaten; only the league stands in the way now.
+    LeagueReached(usize),
+    BattleStarted { region: usize, who: usize },
+    /// `first` is false for Elite Four members beaten on an earlier try.
+    BattleWon { region: usize, who: usize, first: bool },
+    BattleLost { region: usize, who: usize },
+    RegionOpened(usize),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -329,47 +553,58 @@ pub struct Game {
     pub zone: u32,
     /// Highest zone reached.
     pub highest: u32,
-    /// Kills so far on the highest zone.
+    /// Kills so far on the highest zone. On a region's last zone, 1 means its Big creature is beaten.
     pub kills: u32,
     pub gold: f64,
     /// In the order they joined; the Trainer is always first.
-    #[serde(default = "starting_heroes")]
+    #[serde(default)]
     pub heroes: Vec<Hero>,
     /// Bit t set = the skill of type t is unlocked.
     #[serde(default)]
     pub skills_unlocked: u32,
     #[serde(default)]
-    pub skills: [Skill; TYPES],
+    pub skills: [Skill; SKILLS],
+    /// For each region, bit w set = trainer w is beaten and their badge earned.
+    #[serde(default)]
+    pub badges: [u16; REGIONS],
+    #[serde(default)]
+    pub battle: Option<Battle>,
     pub auto_advance: bool,
     pub monster: Option<Monster>,
     pub stats: Stats,
     /// Set when loading an old save turned its levels back into gold, so the screen can say so.
     #[serde(skip)]
     pub refunded: bool,
-    /// Type levels and upgrades from saves before version 3; only read to refund them.
-    #[serde(default, rename = "levels", skip_serializing)]
-    old_levels: Vec<u32>,
-    #[serde(default, rename = "upgrades", skip_serializing)]
-    old_upgrades: Vec<u8>,
 }
 
 impl Default for Game {
     fn default() -> Self {
+        let trainer = Hero {
+            number: TRAINER,
+            joined_as: TRAINER,
+            level: 0,
+            known: vec![],
+            first_cost: TRAINER_COST,
+            damage: TRAINER_DAMAGE,
+            mult: 1.0,
+            team_moves: 0,
+            gold_moves: 0,
+        };
         Game {
             version: SAVE_VERSION,
             zone: 1,
             highest: 1,
             kills: 0,
             gold: 0.0,
-            heroes: starting_heroes(),
+            heroes: vec![trainer],
             skills_unlocked: 0,
-            skills: [Skill::default(); TYPES],
+            skills: [Skill::default(); SKILLS],
+            badges: [0; REGIONS],
+            battle: None,
             auto_advance: true,
             monster: None,
             stats: Stats::default(),
             refunded: false,
-            old_levels: vec![],
-            old_upgrades: vec![],
         }
     }
 }
@@ -379,6 +614,19 @@ impl Default for Game {
 pub enum Qty {
     N(u32),
     Max,
+}
+
+/// Damage multipliers that come from the whole team: moves, badges and running skills.
+#[derive(Clone, Copy, Debug)]
+pub struct Boosts {
+    pub all: f64,
+    pub by_type: [f64; TYPES],
+}
+
+impl Boosts {
+    pub fn of(&self, types: &[usize]) -> f64 {
+        types.iter().map(|&t| self.by_type[t]).product::<f64>() * self.all
+    }
 }
 
 impl Game {
@@ -407,23 +655,31 @@ impl Game {
         true
     }
 
-    pub fn can_buy_upgrade(&self, i: usize, k: usize) -> bool {
-        self.heroes.get(i).is_some_and(|h| {
-            h.has_upgrades() && k < 7 && !h.owns(k) && h.level >= UPGRADE_LEVELS[k] && self.gold >= h.upgrade_price(k)
+    /// Hero level at which hero `i` can learn move `m`, if it can.
+    pub fn move_level(&self, data: &Data, i: usize, m: u16) -> Option<u32> {
+        self.heroes.get(i)?.learns(data).iter().find(|l| l.1 == m).map(|l| l.0)
+    }
+
+    pub fn can_learn(&self, data: &Data, i: usize, m: u16) -> bool {
+        self.move_level(data, i, m).is_some_and(|level| {
+            let h = &self.heroes[i];
+            !h.knows(m) && h.level >= level && self.gold >= h.move_price(level)
         })
     }
 
-    pub fn buy_upgrade(&mut self, i: usize, k: usize) -> bool {
-        if !self.can_buy_upgrade(i, k) {
+    pub fn learn(&mut self, data: &Data, i: usize, m: u16) -> bool {
+        if !self.can_learn(data, i, m) {
             return false;
         }
-        self.gold -= self.heroes[i].upgrade_price(k);
-        self.heroes[i].upgrades |= 1 << k;
+        let level = self.move_level(data, i, m).unwrap();
+        self.gold -= self.heroes[i].move_price(level);
+        self.heroes[i].known.push(m);
+        self.heroes[i].refresh(data);
         true
     }
 
-    /// Creature `number` joins after its Big version is beaten for the first time.
-    /// It takes the place of the creature it evolves from, keeping the level and upgrades.
+    /// Creature `number` joins after its Big version is beaten for the first time. It takes the place of the
+    /// creature it evolves from, keeping the level, price and moves.
     fn recruit(&mut self, data: &Data, number: u32, ev: &mut Vec<Event>) {
         if self.heroes.iter().any(|h| h.number == number) {
             return;
@@ -432,25 +688,30 @@ impl Game {
         match self.heroes.iter_mut().find(|h| c.evolves_from != 0 && h.number == c.evolves_from) {
             Some(h) => {
                 h.number = number;
+                h.refresh(data);
                 ev.push(Event::HeroEvolved { from: c.evolves_from, to: number });
             }
             None => {
-                self.heroes.push(Hero::new(number));
+                self.heroes.push(Hero::new(data, number));
                 ev.push(Event::HeroJoined(number));
             }
         }
         for &t in &c.types {
-            if self.skills_unlocked >> t & 1 == 0 {
-                self.skills_unlocked |= 1 << t;
-                ev.push(Event::SkillUnlocked(t));
-            }
+            self.unlock_skill(t, ev);
         }
     }
 
     // ----- type skills -----
 
+    fn unlock_skill(&mut self, t: usize, ev: &mut Vec<Event>) {
+        if self.skills_unlocked >> t & 1 == 0 {
+            self.skills_unlocked |= 1 << t;
+            ev.push(Event::SkillUnlocked(t));
+        }
+    }
+
     pub fn skill_unlocked(&self, t: usize) -> bool {
-        t < TYPES && self.skills_unlocked >> t & 1 == 1
+        t < SKILLS && self.skills_unlocked >> t & 1 == 1
     }
 
     pub fn use_skill(&mut self, t: usize) -> bool {
@@ -469,36 +730,148 @@ impl Game {
         }
     }
 
+    // ----- badges -----
+
+    pub fn has_badge(&self, r: usize, who: usize) -> bool {
+        self.badges[r] >> who & 1 == 1
+    }
+
+    /// What all badges together do: everyone's multiplier and each type's.
+    pub fn badge_boosts(&self, data: &Data) -> Boosts {
+        let mut b = Boosts { all: 1.0, by_type: [1.0; TYPES] };
+        for (r, region) in data.regions.iter().enumerate().filter(|(r, _)| self.badges[*r] != 0) {
+            for (w, t) in region.trainers.iter().enumerate().filter(|(w, _)| self.has_badge(r, *w)) {
+                if w == CHAMPION {
+                    b.all *= TROPHY_ALL;
+                } else {
+                    b.all *= BADGE_ALL;
+                    if t.kind >= 0 {
+                        b.by_type[t.kind as usize] *= BADGE_TYPE;
+                    }
+                }
+            }
+        }
+        b
+    }
+
+    /// True when the region's last Big creature is beaten and only its league is left. Holds the region.
+    pub fn at_league(&self, data: &Data) -> Option<usize> {
+        data.league_after(self.highest).filter(|_| self.kills >= 1)
+    }
+
+    /// Whether this trainer can be challenged now. The league always starts with its first member.
+    pub fn can_challenge(&self, data: &Data, r: usize, who: usize) -> bool {
+        if self.battle.is_some() || r >= REGIONS {
+            return false;
+        }
+        if who < GYMS {
+            !self.has_badge(r, who) && self.highest >= data.gym_zone(r, who)
+        } else {
+            who == GYMS && self.at_league(data) == Some(r) && self.badges[r] & 0xff == 0xff
+        }
+    }
+
+    pub fn challenge(&mut self, data: &Data, r: usize, who: usize, ev: &mut Vec<Event>) -> bool {
+        if !self.can_challenge(data, r, who) {
+            return false;
+        }
+        self.start_battle(data, r, who, ev);
+        true
+    }
+
+    fn start_battle(&mut self, data: &Data, r: usize, who: usize, ev: &mut Vec<Event>) {
+        self.battle = Some(Battle { region: r, who, mon: 0 });
+        ev.push(Event::BattleStarted { region: r, who });
+        self.spawn_opponent(data, battle_time(who), BATTLE_INTRO, ev);
+    }
+
+    /// Give up a trainer battle and go back to the zone.
+    pub fn leave_battle(&mut self, data: &Data, ev: &mut Vec<Event>) {
+        if let Some(b) = self.battle.take() {
+            ev.push(Event::BattleLost { region: b.region, who: b.who });
+            self.spawn(data, ev);
+        }
+    }
+
+    fn spawn_opponent(&mut self, data: &Data, timer: f64, intro: f64, ev: &mut Vec<Event>) {
+        let b = self.battle.unwrap();
+        let hp = data.team_hp(b.region, b.who)[b.mon];
+        self.monster = Some(Monster {
+            hp,
+            max: hp,
+            gold: (hp / GOLD_DIV).ceil().max(1.0),
+            boss: true,
+            sp: data.regions[b.region].trainers[b.who].team[b.mon].0 as usize - 1,
+            timer,
+            dead: 0.0,
+            next_hit: FIRST_HIT,
+            intro,
+        });
+        ev.push(Event::Spawned);
+    }
+
+    /// One of the trainer's creatures is beaten: the next one, or the win.
+    fn next_opponent(&mut self, data: &Data, ev: &mut Vec<Event>) {
+        let Battle { region: r, who, mon } = self.battle.unwrap();
+        if mon + 1 < data.regions[r].trainers[who].team.len() {
+            self.battle.as_mut().unwrap().mon += 1;
+            let timer = self.monster.as_ref().map_or(0.0, |m| m.timer);
+            return self.spawn_opponent(data, timer, 0.0, ev);
+        }
+        let first = !self.has_badge(r, who);
+        self.badges[r] |= 1 << who;
+        ev.push(Event::BattleWon { region: r, who, first });
+        if (GYMS..CHAMPION).contains(&who) {
+            return self.start_battle(data, r, who + 1, ev);
+        }
+        self.battle = None;
+        if who == CHAMPION {
+            self.open_next_zone(data, ev);
+            if r + 1 < REGIONS {
+                ev.push(Event::RegionOpened(r + 1));
+            }
+            if r + 1 == TYPE_REGION[STELLAR] {
+                self.unlock_skill(STELLAR, ev);
+            }
+            if self.auto_advance {
+                self.zone = self.highest;
+            }
+        }
+        self.spawn(data, ev);
+    }
+
     // ----- damage -----
 
-    /// Multiplier on every hero's damage from upgrades.
-    pub fn all_mult(&self, data: &Data) -> f64 {
-        self.heroes.iter().flat_map(|h| h.owned(data)).map(|u| if let Upgrade::All(x) = u { 1.0 + x } else { 1.0 }).product()
+    pub fn boosts(&self, data: &Data) -> Boosts {
+        let mut b = self.badge_boosts(data);
+        b.all *= TEAM_MOVE.powi(self.heroes.iter().map(|h| h.team_moves).sum());
+        for t in 0..TYPES {
+            if self.skills[t].on > 0.0 {
+                b.by_type[t] *= SKILL_BOOST;
+            }
+        }
+        if self.skills[STELLAR].on > 0.0 {
+            b.all *= SKILL_BOOST;
+        }
+        b
     }
 
-    pub fn gold_mult(&self, data: &Data) -> f64 {
-        self.heroes.iter().flat_map(|h| h.owned(data)).map(|u| if let Upgrade::Gold(x) = u { 1.0 + x } else { 1.0 }).product()
+    pub fn gold_mult(&self) -> f64 {
+        GOLD_MOVE.powi(self.heroes.iter().map(|h| h.gold_moves).sum())
     }
 
-    /// Damage per second of one hero with its own upgrades and any active type skill, before
-    /// effectiveness and all-hero upgrades.
-    fn own_dps(&self, data: &Data, h: &Hero) -> f64 {
-        let own: f64 = h.owned(data).map(|u| if let Upgrade::Own(x) = u { x } else { 1.0 }).product();
-        let types = data.creature(h.number).map_or(&[][..], |c| &c.types);
-        let boost: f64 = types.iter().map(|&t| if self.skills[t].on > 0.0 { SKILL_BOOST } else { 1.0 }).product();
-        hero_damage(h.number) * h.level as f64 * level_mult(h.level) * own * boost
-    }
-
-    /// Damage per second of hero `i`, before effectiveness.
+    /// Damage per second of hero `i` with every boost, before effectiveness.
     pub fn hero_dps(&self, data: &Data, i: usize) -> f64 {
-        self.own_dps(data, &self.heroes[i]) * self.all_mult(data)
+        let h = &self.heroes[i];
+        h.raw() * self.boosts(data).of(data.creature(h.number).map_or(&[], |c| &c.types))
     }
 
     /// Damage hero `i` would gain from one more level, before effectiveness.
     pub fn next_level_gain(&self, data: &Data, i: usize) -> f64 {
-        let mut h = self.heroes[i].clone();
-        h.level += 1;
-        (self.own_dps(data, &h) - self.own_dps(data, &self.heroes[i])) * self.all_mult(data)
+        let h = &self.heroes[i];
+        let mut up = h.clone();
+        up.level += 1;
+        (up.raw() - h.raw()) * self.boosts(data).of(data.creature(h.number).map_or(&[], |c| &c.types))
     }
 
     /// Total damage per second against the current monster: the flat base plus every hero.
@@ -515,16 +888,36 @@ impl Game {
 
     /// The same before rounding, to compare small improvements.
     pub fn exact_dps_against(&self, data: &Data, sp: usize) -> f64 {
-        let heroes: f64 = self.heroes.iter().map(|h| self.own_dps(data, h) * data.hero_effectiveness(h.number, sp)).sum();
-        BASE_DPS + heroes * self.all_mult(data)
+        self.dps_with(data, sp, &self.boosts(data))
+    }
+
+    pub fn dps_with(&self, data: &Data, sp: usize, b: &Boosts) -> f64 {
+        let eff: [f64; TYPES] = std::array::from_fn(|t| data.effectiveness(t, sp));
+        let mut heroes = 0.0;
+        for h in self.heroes.iter().filter(|h| h.level > 0) {
+            heroes += h.raw()
+                * match data.creature(h.number) {
+                    None => 1.0,
+                    Some(c) => {
+                        let (mut e, mut m) = (0.0f64, 1.0);
+                        for &t in &c.types {
+                            e = e.max(eff[t]);
+                            m *= b.by_type[t];
+                        }
+                        e * m
+                    }
+                };
+        }
+        BASE_DPS + heroes * b.all
     }
 
     // ----- fighting -----
 
+    /// Put the zone's creature on screen.
     pub fn spawn(&mut self, data: &Data, ev: &mut Vec<Event>) {
         let z = self.zone;
         let boss = is_boss(z);
-        let hp = (hp_base(z) * if boss { 10.0 } else { 1.0 }).ceil();
+        let hp = (data.hp_base(z) * if boss { BOSS_HP } else { 1.0 }).ceil();
         self.monster = Some(Monster {
             hp,
             max: hp,
@@ -534,12 +927,13 @@ impl Game {
             timer: if boss { BOSS_TIME } else { 0.0 },
             dead: 0.0,
             next_hit: FIRST_HIT,
+            intro: 0.0,
         });
         ev.push(Event::Spawned);
     }
 
     fn hit(&mut self, data: &Data, dmg: f64, ev: &mut Vec<Event>) {
-        let gold_mult = self.gold_mult(data);
+        let gold_mult = self.gold_mult();
         let Some(m) = self.monster.as_mut() else { return };
         if m.dead > 0.0 {
             return;
@@ -556,25 +950,37 @@ impl Game {
         self.stats.gold_earned += gold;
         self.stats.kills += 1;
         ev.push(Event::Killed { gold, boss });
-        if self.zone != self.highest {
+        if self.battle.is_some() || self.zone != self.highest {
             return;
         }
-        if boss {
-            self.stats.bosses += 1;
-            self.open_next_zone(ev);
-            self.recruit(data, number, ev);
-        } else {
+        if !boss {
             self.kills += 1;
             if self.kills >= KILLS_NEEDED {
-                self.open_next_zone(ev);
+                self.open_next_zone(data, ev);
             }
+        } else if let Some(r) = data.league_after(self.zone) {
+            // The end of a region: the creature joins, but the way on is through the league.
+            if self.kills == 0 {
+                self.kills = 1;
+                self.stats.bosses += 1;
+                self.recruit(data, number, ev);
+                ev.push(Event::LeagueReached(r));
+            }
+        } else {
+            self.stats.bosses += 1;
+            self.open_next_zone(data, ev);
+            self.recruit(data, number, ev);
         }
     }
 
-    fn open_next_zone(&mut self, ev: &mut Vec<Event>) {
+    fn open_next_zone(&mut self, data: &Data, ev: &mut Vec<Event>) {
         self.highest += 1;
         self.kills = 0;
         ev.push(Event::ZoneOpened(self.highest));
+        let r = data.region_of(self.highest);
+        for who in (0..GYMS).filter(|&w| data.gym_zone(r, w) == self.highest) {
+            ev.push(Event::GymOpened { region: r, who });
+        }
     }
 
     /// Advance time by `dt` seconds.
@@ -584,20 +990,28 @@ impl Game {
         if self.monster.is_none() {
             self.spawn(data, ev);
         }
-        let dead = self.monster.as_ref().unwrap().dead;
-        if dead > 0.0 {
-            let left = dead - dt;
-            if left <= 0.0 {
+        let m = self.monster.as_mut().unwrap();
+        if m.intro > 0.0 {
+            m.intro = (m.intro - dt).max(0.0);
+            return;
+        }
+        if m.dead > 0.0 {
+            m.dead -= dt;
+            if m.dead <= 0.0 {
+                m.dead = 0.0;
+                if self.battle.is_some() {
+                    return self.next_opponent(data, ev);
+                }
                 if self.auto_advance && self.zone < self.highest {
                     self.zone += 1;
                 }
                 self.spawn(data, ev);
-            } else {
-                self.monster.as_mut().unwrap().dead = left;
             }
             return;
         }
-        let m = self.monster.as_mut().unwrap();
+        if m.boss {
+            m.timer -= dt;
+        }
         m.next_hit -= dt;
         // The small margin keeps rounding errors in the countdown from delaying a hit by a frame.
         if m.next_hit <= 1e-9 {
@@ -607,8 +1021,10 @@ impl Game {
         }
         let m = self.monster.as_mut().unwrap();
         if m.dead == 0.0 && m.boss {
-            m.timer -= dt;
-            if m.timer <= 0.0 {
+            if m.timer <= 1e-9 {
+                if self.battle.is_some() {
+                    return self.leave_battle(data, ev);
+                }
                 let auto_was_on = self.auto_advance;
                 if auto_was_on {
                     // Step back a zone and stop auto advance so the player can farm.
@@ -625,6 +1041,9 @@ impl Game {
     /// Stepping by exactly this much plays the game correctly and very fast; the bot uses it.
     pub fn next_moment(&self) -> f64 {
         let Some(m) = &self.monster else { return 0.0 };
+        if m.intro > 0.0 {
+            return m.intro;
+        }
         if m.dead > 0.0 {
             return m.dead;
         }
@@ -642,7 +1061,7 @@ impl Game {
 
     pub fn go_zone(&mut self, data: &Data, z: u32, ev: &mut Vec<Event>) {
         let z = z.clamp(1, self.highest);
-        if z != self.zone {
+        if z != self.zone && self.battle.is_none() {
             self.zone = z;
             self.spawn(data, ev);
         }
@@ -650,9 +1069,12 @@ impl Game {
 
     /// Gold and seconds per kill when farming normal monsters in `zone` with your current damage.
     pub fn farm(&self, data: &Data, zone: u32) -> (f64, f64) {
-        let hp = hp_base(zone).ceil();
-        let dps = self.dps_against(data, data.dex_of(zone));
-        let gold = ((hp / GOLD_DIV).ceil().max(1.0) * self.gold_mult(data)).round();
+        self.farm_with(data, zone, self.dps_against(data, data.dex_of(zone)))
+    }
+
+    pub fn farm_with(&self, data: &Data, zone: u32, dps: f64) -> (f64, f64) {
+        let hp = data.hp_base(zone).ceil();
+        let gold = ((hp / GOLD_DIV).ceil().max(1.0) * self.gold_mult()).round();
         (gold, FIRST_HIT + ((hp / dps).ceil() - 1.0) * HIT_EVERY + DEATH_TIME)
     }
 
@@ -661,6 +1083,25 @@ impl Game {
         let s = seconds.clamp(0.0, 24.0 * 3600.0);
         let (gold, kill_time) = self.farm(data, self.zone);
         (s / kill_time).floor() * gold
+    }
+
+    /// Clear the best zone (a normal one) in one go with the current damage, for the bot. Returns the seconds it takes.
+    pub fn sweep_zone(&mut self, data: &Data, dps: f64, ev: &mut Vec<Event>) -> f64 {
+        let (gold, time) = self.farm_with(data, self.highest, dps);
+        let kills = (KILLS_NEEDED - self.kills) as f64;
+        self.earn(gold * kills, time * kills);
+        self.open_next_zone(data, ev);
+        self.zone = self.highest;
+        self.monster = None;
+        time * kills
+    }
+
+    /// Let time pass while farming, for the bot.
+    pub fn earn(&mut self, gold: f64, seconds: f64) {
+        self.gold += gold;
+        self.stats.gold_earned += gold;
+        self.stats.seconds += seconds;
+        self.pass_skill_time(seconds);
     }
 
     // ----- saving -----
@@ -672,44 +1113,55 @@ impl Game {
     pub fn from_json(data: &Data, s: &str) -> Option<Game> {
         let mut v: serde_json::Value = serde_json::from_str(s).ok()?;
         whole_floats_to_ints(&mut v);
+        if v.get("version")?.as_u64()? < 4 {
+            return Game::from_old_save(data, &v);
+        }
         let mut g: Game = serde_json::from_value(v).ok()?;
-        g.heroes.retain(|h| h.number as usize <= data.dex.len());
+        g.heroes.retain(|h| h.number as usize <= data.dex.len() && h.joined_as as usize <= data.dex.len());
         if !g.heroes.iter().any(|h| h.number == TRAINER) {
-            g.heroes.insert(0, Hero::new(TRAINER));
+            g.heroes.insert(0, Hero::new(data, TRAINER));
+        }
+        for h in &mut g.heroes {
+            h.known.retain(|&m| (m as usize) < data.moves.len());
+            h.refresh(data);
         }
         g.highest = g.highest.max(1);
         g.zone = g.zone.clamp(1, g.highest);
-        g.upgrade_old_save(data);
+        let fits = |b: &Battle| b.region < REGIONS && b.who < TRAINERS && b.mon < data.regions[b.region].trainers[b.who].team.len();
+        if g.battle.as_ref().is_some_and(|b| !fits(b)) || g.monster.as_ref().is_some_and(|m| m.sp >= data.dex.len()) {
+            g.battle = None;
+            g.monster = None;
+        }
         Some(g)
     }
 
-    /// Before version 3 the 15 types were the heroes. Give back the gold spent on their levels and
-    /// upgrades, and let every Big creature already beaten join. Zones and gold are kept.
-    fn upgrade_old_save(&mut self, data: &Data) {
-        if self.version >= SAVE_VERSION {
-            return;
+    /// Before version 4 there were no moves, badges or leagues, and prices and health were very different.
+    /// The zone and every creature already beaten are kept. Levels are given back as a fair amount of gold for
+    /// that zone at the new prices.
+    fn from_old_save(data: &Data, v: &serde_json::Value) -> Option<Game> {
+        let mut g = Game::default();
+        g.highest = (v.get("highest")?.as_u64()? as u32).max(1);
+        g.auto_advance = v.get("auto_advance").and_then(|a| a.as_bool()).unwrap_or(true);
+        if let Some(s) = v.get("stats").and_then(|s| serde_json::from_value(s.clone()).ok()) {
+            g.stats = s;
         }
-        const TYPE_COST: f64 = 5.0;
-        let g = COST_GROWTH;
-        let sum = |l: u32| TYPE_COST * (g.powi(l as i32) - 1.0) / (g - 1.0);
-        let total: u32 = self.old_levels.iter().sum();
-        let levels: f64 = if self.version == 2 { sum(total) } else { self.old_levels.iter().map(|&l| sum(l)).sum() };
-        let upgrades: f64 = self
-            .old_upgrades
-            .iter()
-            .flat_map(|&u| (0..7).filter(move |k| u >> k & 1 == 1))
-            .map(|k| TYPE_COST * g.powi(UPGRADE_LEVELS[k] as i32) * UPGRADE_PRICE_MULT[k])
-            .sum();
-        self.gold = (self.gold + levels + upgrades).round();
-        for number in 1..=((self.highest - 1) / PER).min(data.dex.len() as u32) {
-            self.recruit(data, number, &mut vec![]);
+        let gate = data.region_ends[0] * PER;
+        let mut beaten = (g.highest - 1) / PER;
+        if g.highest > gate {
+            (g.highest, g.kills, beaten) = (gate, 1, data.region_ends[0]);
         }
-        self.version = SAVE_VERSION;
-        self.old_levels.clear();
-        self.old_upgrades.clear();
-        self.refunded = total > 0 || self.heroes.len() > 1;
+        g.zone = (v.get("zone").and_then(|z| z.as_u64()).unwrap_or(1) as u32).clamp(1, g.highest);
+        for number in 1..=beaten {
+            g.recruit(data, number, &mut vec![]);
+        }
+        // About what beating each zone once pays, times what a player earns by farming on the way.
+        g.gold = (1..g.highest).map(|z| data.hp_base(z)).sum::<f64>().round() * OLD_SAVE_GOLD;
+        g.refunded = g.highest > 1;
+        Some(g)
     }
 }
+
+const OLD_SAVE_GOLD: f64 = 2.0;
 
 /// Godot's JSON writes every number as a float ("40.0"). Turn whole floats back into integers
 /// so saves edited or rebuilt in GDScript still load. Gold stays a float either way.
@@ -762,9 +1214,15 @@ mod tests {
 
     #[test]
     fn hp_curve() {
-        assert_eq!(hp_base(1), 10.0);
-        assert!((hp_base(2) - 25.5).abs() < 1e-9);
-        assert!((hp_base(141) / hp_base(140) - 1.145).abs() < 1e-9);
+        let d = data();
+        assert_eq!(d.hp_base(1), 10.0);
+        // It never drops, and each stretch grows by the factor in balance.json
+        for z in 1..=d.region_ends[REGIONS - 1] * PER {
+            assert!(d.hp_base(z + 1) > d.hp_base(z), "zone {z}");
+        }
+        let (until, g) = d.balance.growth[1];
+        assert!((d.hp_base(until * PER) / d.hp_base(until * PER - 1) - g).abs() < 1e-9);
+        assert!((d.hp_base(until * PER + 1) / d.hp_base(until * PER) - d.balance.growth[2].1).abs() < 1e-9);
     }
 
     #[test]
@@ -790,15 +1248,250 @@ mod tests {
     }
 
     #[test]
-    fn evolving_keeps_level_and_upgrades_and_hits_harder() {
+    fn evolving_keeps_level_price_and_moves_and_hits_harder() {
         let d = data();
         let mut g = after(&d, 1);
-        g.heroes[1].level = 40;
-        g.heroes[1].upgrades = 0b11;
-        let before = g.hero_dps(&d, 1);
+        g.heroes[1].level = 100;
+        g.gold = 1e30;
+        let vine_whip = g.heroes[1].learns(&d).iter().find(|l| d.moves[l.1 as usize].name == "Leech Seed").unwrap().1;
+        assert!(g.learn(&d, 1, vine_whip));
+        let (before, price) = (g.hero_dps(&d, 1), g.heroes[1].cost());
         g.recruit(&d, 2, &mut vec![]);
-        assert_eq!(g.heroes[1], Hero { number: 2, level: 40, upgrades: 0b11 });
-        assert!(g.hero_dps(&d, 1) > before * 2.0);
+        let h = &g.heroes[1];
+        assert_eq!((h.number, h.joined_as, h.level, h.known.clone(), h.cost()), (2, 1, 100, vec![vine_whip], price));
+        // Ivysaur's best attack stat is 80 to Bulbasaur's 65
+        assert!((g.hero_dps(&d, 1) / before - 80.0 / 65.0).abs() < 0.02);
+    }
+
+    #[test]
+    fn a_late_evolution_does_not_break_the_balance() {
+        // Golbat is number 42 and Crobat 169: keeping the level must not come with number 169's base damage.
+        let d = data();
+        let mut g = after(&d, 168);
+        let i = g.heroes.iter().position(|h| h.number == 42).unwrap();
+        g.heroes[i].level = 900;
+        let before = g.hero_dps(&d, i);
+        g.recruit(&d, 169, &mut vec![]);
+        assert_eq!(g.heroes[i].number, 169);
+        assert!(g.hero_dps(&d, i) / before < 2.0);
+    }
+
+    #[test]
+    fn damage_follows_base_stats() {
+        let d = data();
+        let h = |n| Hero::new(&d, n);
+        // Magikarp and Gyarados cost almost the same but hit very differently
+        assert!(h(130).damage / h(129).damage > 7.0);
+        assert_eq!((d.dex[128].attack, d.dex[129].attack, d.dex[149].attack), (15.0, 125.0, 154.0));
+    }
+
+    #[test]
+    fn moves_come_at_ten_times_their_real_level() {
+        let d = data();
+        let list = |n: u32| -> Vec<(u32, &str)> { Hero::new(&d, n).learns(&d).iter().map(|&(l, m)| (l, d.moves[m as usize].name.as_str())).collect() };
+        assert_eq!(list(6), vec![(90, "Ember"), (150, "Leer"), (240, "Rage"), (360, "Slash"), (460, "Flamethrower"), (550, "Fire Spin")]);
+        // A stone evolution learns nothing new in the games, so it keeps the list of its earlier form
+        assert_eq!(list(26), list(25));
+        assert!(list(0).is_empty() && list(10).is_empty());
+    }
+
+    #[test]
+    fn moves_need_level_and_gold_and_work_once() {
+        let d = data();
+        let mut g = after(&d, 4); // Trainer, Venusaur, Charmander
+        let find = |name: &str| d.moves.iter().position(|m| m.name == name).unwrap() as u16;
+        let (ember, leer) = (find("Ember"), find("Leer"));
+        g.heroes[1].level = 10;
+        g.heroes[2].level = 89;
+        g.gold = 1e30;
+        assert!(!g.learn(&d, 2, ember), "needs level 90");
+        g.heroes[2].level = 150;
+        assert!(!g.learn(&d, 1, ember), "Venusaur cannot learn Ember");
+        assert!(!g.learn(&d, 0, ember), "the Trainer has no moves");
+        let (own, other) = (g.hero_dps(&d, 2), g.hero_dps(&d, 1));
+        assert!(g.learn(&d, 2, ember));
+        assert!(!g.learn(&d, 2, ember), "only once");
+        // Power 40: +80% for Charmander only
+        assert!((g.hero_dps(&d, 2) / own - 1.8).abs() < 1e-9 && g.hero_dps(&d, 1) == other);
+        // Leer is not an attack: +5% for the whole team
+        assert!(g.learn(&d, 2, leer));
+        assert!((g.hero_dps(&d, 1) / other - TEAM_MOVE).abs() < 1e-9);
+        g.gold = 0.0;
+        g.heroes[2].level = 900;
+        assert!(!g.can_learn(&d, 2, find("Rage")), "needs gold");
+    }
+
+    #[test]
+    fn new_types_come_with_their_generation() {
+        let d = data();
+        for (i, c) in d.dex.iter().enumerate() {
+            let region = d.region_of(i as u32 * PER + 1);
+            assert!(c.types.iter().all(|&t| TYPE_REGION[t] <= region), "{} has a type from a later generation", c.name);
+        }
+        let has = |n: usize, t: usize| d.dex[n - 1].types.contains(&t);
+        assert!(!has(81, 16) && has(208, 16) && has(198, 15)); // Magnemite, Steelix, Murkrow
+        assert!(!has(35, 17) && has(700, 17)); // Clefairy, Sylveon
+        assert_eq!(d.chart[17][14], 2.0); // Fairy beats Dragon
+    }
+
+    // ----- gyms and leagues -----
+
+    #[test]
+    fn regions_and_teams_make_sense() {
+        let d = data();
+        assert_eq!(d.regions.len(), REGIONS);
+        for (r, reg) in d.regions.iter().enumerate() {
+            assert_eq!(reg.trainers.len(), TRAINERS);
+            for (w, t) in reg.trainers.iter().enumerate() {
+                assert!((1..=6).contains(&t.team.len()) && t.team.iter().all(|m| m.0 >= 1 && m.0 <= d.region_ends[r]), "{}", t.name);
+                assert_eq!(t.kind < 0, w == CHAMPION, "{}", t.name);
+                assert!(t.kind < 0 || TYPE_REGION[t.kind as usize] <= r);
+                assert!(d.team_hp(r, w).iter().all(|hp| hp.fract() == 0.0 && *hp > 0.0));
+            }
+            // Evenly spread, inside the region, and all before the league
+            let zones: Vec<u32> = (0..GYMS).map(|g| d.gym_zone(r, g)).collect();
+            let gaps: Vec<u32> = zones.windows(2).map(|w| w[1] - w[0]).chain([d.region_ends[r] * PER - zones[7]]).collect();
+            assert!(zones[0] > d.region_start(r) * PER && gaps.iter().max().unwrap() - gaps.iter().min().unwrap() <= PER, "{gaps:?}");
+        }
+        assert_eq!((0..GYMS).map(|g| d.gym_zone(0, g)).collect::<Vec<_>>(), vec![170, 340, 500, 670, 840, 1010, 1170, 1340]);
+    }
+
+    /// Strong enough to beat anything in one hit.
+    fn strong(d: &Data, number: u32) -> Game {
+        let mut g = after(d, number);
+        g.heroes[0].level = 1;
+        g.heroes[0].damage = 1e60;
+        g
+    }
+
+    fn run(g: &mut Game, d: &Data, until: impl Fn(&Game) -> bool) -> Vec<Event> {
+        let mut ev = vec![];
+        for _ in 0..100_000 {
+            g.step(d, g.next_moment(), &mut ev);
+            if until(g) {
+                return ev;
+            }
+        }
+        panic!("it never happened");
+    }
+
+    #[test]
+    fn a_gym_opens_at_its_zone_and_its_badge_boosts_type_and_team() {
+        let d = data();
+        let mut g = strong(&d, 15);
+        (g.highest, g.zone, g.kills) = (169, 169, 9);
+        assert!(!g.can_challenge(&d, 0, 0));
+        let ev = run(&mut g, &d, |g| g.highest == 170);
+        assert!(ev.contains(&Event::GymOpened { region: 0, who: 0 }));
+        assert!(g.can_challenge(&d, 0, 0) && !g.can_challenge(&d, 0, 1) && !g.can_challenge(&d, 1, 0) && !g.can_challenge(&d, 0, GYMS));
+
+        g.auto_advance = false;
+        let (gold, zone) = (g.gold, g.zone);
+        let mut ev = vec![];
+        assert!(g.challenge(&d, 0, 0, &mut ev));
+        assert_eq!(g.monster.as_ref().unwrap().sp, 73); // Geodude first
+        assert!(!g.challenge(&d, 0, 0, &mut ev), "one battle at a time");
+        g.go_zone(&d, 5, &mut ev);
+        assert_eq!(g.zone, zone, "no walking off during a battle");
+        g.step(&d, 1.0, &mut ev);
+        assert!(!ev.iter().any(|e| matches!(e, Event::Hit(_))), "nothing happens before it starts");
+        let ev = run(&mut g, &d, |g| g.battle.is_none());
+        assert_eq!(ev.iter().filter(|e| matches!(e, Event::Killed { .. })).count(), 2, "Geodude and Onix");
+        let paid: f64 = d.team_hp(0, 0).iter().map(|hp| (hp / 10.0).ceil()).sum();
+        assert!(((g.gold - gold) / paid - 1.0).abs() < 1e-9, "gold for each of them");
+        assert!(ev.contains(&Event::BattleWon { region: 0, who: 0, first: true }));
+        assert!(g.has_badge(0, 0) && !g.can_challenge(&d, 0, 0));
+        assert_eq!((g.zone, g.highest, g.monster.as_ref().unwrap().sp), (zone, 170, 16), "back in the zone");
+        let b = g.badge_boosts(&d);
+        assert_eq!((b.all, b.by_type[12], b.by_type[0]), (1.25, 2.0, 1.0));
+    }
+
+    #[test]
+    fn the_whole_team_shares_one_timer() {
+        let d = data();
+        let mut g = strong(&d, 17);
+        g.heroes[0].level = 0;
+        g.auto_advance = false;
+        // Just enough damage to beat Geodude but not Onix as well
+        let hp = d.team_hp(0, 0);
+        g.heroes[0].level = 1;
+        g.heroes[0].damage = (hp[0] / 40.0).ceil();
+        g.challenge(&d, 0, 0, &mut vec![]);
+        let mut fought = vec![];
+        let ev = {
+            let mut ev = vec![];
+            while g.battle.is_some() {
+                g.step(&d, 1.0 / 60.0, &mut ev);
+                if let (Some(b), Some(m)) = (g.battle, &g.monster) {
+                    fought.push((b.mon, m.timer));
+                }
+            }
+            ev
+        };
+        let onix = fought.iter().find(|f| f.0 == 1).unwrap().1;
+        assert!(onix < 22.0, "Onix starts with what Geodude left: {onix}");
+        assert!(ev.contains(&Event::BattleLost { region: 0, who: 0 }) && !g.has_badge(0, 0));
+        assert!(g.can_challenge(&d, 0, 0), "try again as often as you like");
+    }
+
+    #[test]
+    fn the_league_ends_a_region_and_the_champion_opens_the_next() {
+        let d = data();
+        let mut g = strong(&d, 150);
+        (g.highest, g.zone) = (1510, 1510);
+        let ev = run(&mut g, &d, |g| g.kills == 1);
+        assert!(ev.contains(&Event::HeroJoined(151)) && ev.contains(&Event::LeagueReached(0)));
+        // Mew can be fought again, but there is no way past
+        run(&mut g, &d, |g| g.stats.kills > 5);
+        assert_eq!((g.zone, g.highest, g.at_league(&d)), (1510, 1510, Some(0)));
+        assert_eq!(g.heroes.iter().filter(|h| h.number == 151).count(), 1);
+
+        assert!(!g.can_challenge(&d, 0, GYMS), "all 8 badges first");
+        g.badges[0] = 0xff;
+        assert!(g.can_challenge(&d, 0, GYMS) && !g.can_challenge(&d, 0, GYMS + 1) && !g.can_challenge(&d, 0, CHAMPION));
+        g.challenge(&d, 0, GYMS, &mut vec![]);
+        let ev = run(&mut g, &d, |g| g.battle.is_none());
+        let won: Vec<usize> = ev.iter().filter_map(|e| if let Event::BattleWon { who, .. } = e { Some(*who) } else { None }).collect();
+        assert_eq!(won, vec![8, 9, 10, 11, 12]);
+        assert_eq!(ev.iter().filter(|e| matches!(e, Event::Killed { .. })).count(), 26, "5 + 5 + 5 + 5 + 6");
+        assert!(ev.contains(&Event::RegionOpened(1)));
+        assert_eq!((g.highest, g.zone, g.at_league(&d)), (1511, 1511, None));
+        assert!(!g.can_challenge(&d, 0, GYMS));
+        assert!((g.badge_boosts(&d).all / (BADGE_ALL.powi(12) * TROPHY_ALL) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn losing_in_the_league_starts_over_but_keeps_ribbons() {
+        let d = data();
+        let mut g = after(&d, 151);
+        (g.highest, g.zone, g.kills, g.badges[0]) = (1510, 1500, 1, 0xff);
+        g.auto_advance = false;
+        g.heroes[0].level = 1;
+        // Enough for Lorelei, not for Bruno, who has twice the HP
+        g.heroes[0].damage = d.team_hp(0, GYMS).iter().sum::<f64>() / 75.0 / g.badge_boosts(&d).all;
+        g.challenge(&d, 0, GYMS, &mut vec![]);
+        let ev = run(&mut g, &d, |g| g.battle.is_none());
+        assert!(ev.contains(&Event::BattleLost { region: 0, who: GYMS + 1 }));
+        assert!(g.has_badge(0, GYMS) && !g.has_badge(0, GYMS + 1), "Lorelei's Ribbon stays");
+        assert!(g.can_challenge(&d, 0, GYMS) && !g.can_challenge(&d, 0, GYMS + 1), "but the run starts over");
+        assert_eq!((g.zone, g.highest), (1500, 1510));
+    }
+
+    #[test]
+    fn the_stellar_skill_comes_with_the_last_region_and_boosts_everyone() {
+        let d = data();
+        let mut g = strong(&d, 905);
+        (g.highest, g.zone, g.kills) = (9050, 9050, 1);
+        g.badges = [0x1fff; REGIONS];
+        (g.badges[7], g.badges[8]) = (0x0fff, 0);
+        g.heroes[0].damage = 1e270;
+        assert!(!g.skill_unlocked(STELLAR));
+        g.challenge(&d, 7, GYMS, &mut vec![]);
+        run(&mut g, &d, |g| g.highest == 9051);
+        assert!(g.skill_unlocked(STELLAR));
+        let before = g.hero_dps(&d, 0);
+        assert!(g.use_skill(STELLAR));
+        assert_eq!(g.hero_dps(&d, 0), before * 2.0);
     }
 
     #[test]
@@ -835,13 +1528,11 @@ mod tests {
     }
 
     #[test]
-    fn later_heroes_cost_more_and_hit_harder() {
-        // Up to zone 4,800; beyond that the numbers are too big for f64 (a known limit).
-        for n in 0..480 {
-            assert!(hero_cost(n + 1) > hero_cost(n) && hero_damage(n + 1) > hero_damage(n), "hero {}", n + 1);
+    fn later_heroes_cost_more() {
+        let d = data();
+        for n in 0..1025 {
+            assert!(d.hero_cost(n + 1) > d.hero_cost(n) && d.hero_cost(n + 1).is_finite(), "hero {}", n + 1);
         }
-        // More damage, but at a slightly worse price each time, so progress slows
-        assert!(hero_damage(5) / hero_cost(5) < hero_damage(4) / hero_cost(4));
     }
 
     #[test]
@@ -853,7 +1544,7 @@ mod tests {
         let charmander = g.bulk(2, Qty::N(1)).1;
         assert!(g.buy(1, Qty::N(30), &mut ev));
         assert_eq!(g.bulk(2, Qty::N(1)).1, charmander);
-        assert!((g.heroes[1].cost() / (hero_cost(3) * 1.07f64.powi(30)) - 1.0).abs() < 1e-9);
+        assert!((g.heroes[1].cost() / (d.hero_cost(1) * 1.07f64.powi(30)) - 1.0).abs() < 1e-9);
         assert!(ev.contains(&Event::Doubled(3)));
     }
 
@@ -864,21 +1555,6 @@ mod tests {
         let (n, price) = g.bulk(0, Qty::Max);
         assert!(price <= g.gold && n > 1);
         assert!(g.bulk(0, Qty::N(n + 1)).1 > g.gold);
-    }
-
-    #[test]
-    fn upgrades_need_level_and_gold_and_the_trainer_has_none() {
-        let d = data();
-        let mut g = after(&d, 1);
-        g.gold = 1e12;
-        g.heroes[0].level = 200;
-        assert!(!g.buy_upgrade(0, 0), "the Trainer has no upgrades");
-        assert!(!g.buy_upgrade(1, 0), "needs level 10");
-        g.heroes[1].level = 10;
-        let before = g.hero_dps(&d, 1);
-        assert!(g.buy_upgrade(1, 0));
-        assert!(!g.buy_upgrade(1, 0), "only once");
-        assert_eq!(g.hero_dps(&d, 1), before * 2.0);
     }
 
     #[test]
@@ -958,7 +1634,8 @@ mod tests {
             g.spawn(&d, &mut vec![]);
             assert_eq!(g.monster.as_ref().unwrap().hp.fract(), 0.0);
             assert_eq!(g.dps(&d).fract(), 0.0);
-            assert_eq!(hero_cost(n).fract(), 0.0);
+            assert_eq!(d.hero_cost(n).fract(), 0.0);
+            assert!(g.heroes.iter().all(|h| h.move_price(70).fract() == 0.0));
         }
     }
 
@@ -969,8 +1646,13 @@ mod tests {
         g.gold = 42.0;
         g.heroes[2].level = 7;
         g.use_skill(1);
+        g.heroes[2].known.push(3);
+        g.heroes[2].refresh(&d);
+        g.badges[0] = 0b101;
+        g.battle = Some(Battle { region: 0, who: 1, mon: 1 });
         let back = Game::from_json(&d, &g.to_json()).unwrap();
         assert_eq!((back.gold, &back.heroes, back.zone, back.refunded), (42.0, &g.heroes, 41, false));
+        assert_eq!((back.badges, back.battle), (g.badges, g.battle));
         assert_eq!(back.skills, g.skills);
         assert_eq!(back.skills_unlocked, g.skills_unlocked);
         // Godot writes whole numbers as floats
@@ -980,24 +1662,22 @@ mod tests {
     }
 
     #[test]
-    fn old_saves_get_their_gold_back_and_the_heroes_they_beat() {
+    fn old_saves_keep_their_zone_and_team() {
         let d = data();
-        let old = |version: u32, levels: &str| {
-            format!(
-                r#"{{"version":{version},"zone":48,"highest":49,"kills":3,"gold":100.0,"levels":{levels},"upgrades":[3,0],"auto_advance":true,"monster":null,"stats":{{"taps":9,"kills":5,"bosses":4,"gold_earned":1.0,"seconds":2.0}}}}"#
-            )
-        };
-        let sum = |l: i32| 5.0 * (1.07f64.powi(l) - 1.0) / 0.07;
-        let ups = 5.0 * 1.07f64.powi(10) * 10.0 + 5.0 * 1.07f64.powi(25) * 10.0;
-        // Version 1: each type had its own price
-        let g = Game::from_json(&d, &old(1, "[300,280]")).unwrap();
-        assert!((g.gold / (sum(300) + sum(280) + ups + 100.0) - 1.0).abs() < 1e-9);
-        assert_eq!((numbers(&g), g.zone, g.highest, g.refunded), (vec![0, 3, 4], 48, 49, true));
-        // Version 2: one price for the total level
-        let g = Game::from_json(&d, &old(2, "[100,80]")).unwrap();
-        assert!((g.gold - (sum(180) + ups + 100.0)).abs() <= 1.0);
+        let v2 = r#"{"version":2,"zone":48,"highest":49,"kills":3,"gold":100.0,"levels":[300,280],"upgrades":[3,0],"auto_advance":true,"monster":null,"stats":{"taps":9,"kills":5,"bosses":4,"gold_earned":1.0,"seconds":2.0}}"#;
+        let g = Game::from_json(&d, v2).unwrap();
+        assert_eq!((numbers(&g), g.zone, g.highest, g.refunded, g.stats.kills), (vec![0, 3, 4], 48, 49, true, 5));
+        assert!(g.gold > d.hp_base(48));
+        // Version 3, written by Godot, with levels that would be far too strong now
+        let v3 = r#"{"version":3.0,"zone":131.0,"highest":131.0,"kills":0.0,"gold":5e25,"heroes":[{"number":0,"level":300,"upgrades":0},{"number":3,"level":600,"upgrades":127}],"skills_unlocked":144,"skills":[{"on":0.0,"wait":3.0}],"auto_advance":false,"monster":null,"stats":{"kills":5,"bosses":4,"gold_earned":1.0,"seconds":2.0}}"#;
+        let g = Game::from_json(&d, v3).unwrap();
+        assert_eq!((g.zone, g.highest, g.auto_advance, g.heroes.len()), (131, 131, false, after(&d, 13).heroes.len()));
+        assert!(g.gold < 1e20 && g.heroes.iter().all(|h| h.level == 0) && g.skill_unlocked(4));
         // Only once
         let again = Game::from_json(&d, &g.to_json()).unwrap();
         assert_eq!((again.gold, again.refunded), (g.gold, false));
+        // Beyond Kanto the league comes first
+        let far = Game::from_json(&d, &v2.replace("49", "2000")).unwrap();
+        assert_eq!((far.highest, far.at_league(&d)), (1510, Some(0)));
     }
 }
