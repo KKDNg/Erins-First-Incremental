@@ -114,7 +114,9 @@ jobs:
           ls ../export/web | grep -q "erins_first_incremental.web.wasm"
 
       - name: Add creature pictures (downloaded by the game as needed)
-        run: python3 tools/web_pics.py godot/pics export/web/pics
+        run: |
+          python3 tools/web_pics.py godot/pics export/web/pics
+          python3 tools/web_pics.py godot/shiny export/web/shiny
 
       - uses: actions/upload-pages-artifact@v3
         with:

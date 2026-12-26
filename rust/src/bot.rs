@@ -109,7 +109,7 @@ fn offers(g: &Game, d: &Data) -> Vec<Offer> {
             if h.number == TRAINER {
                 o.team = (1.0 + TRAINER_TEAM * level as f64) / g.trainer_mult();
             }
-            o.raw = h.damage * level as f64 * level_mult(level) * h.mult;
+            o.raw = h.raw_at(level);
             if let Some((at, m)) = learn {
                 o.price += h.move_price(at);
                 match d.moves[m as usize].kind {
@@ -300,8 +300,10 @@ pub struct Diary {
     pub stops: Vec<Stop>,
     pub levels: u64,
     pub moves: u64,
-    /// Creatures beaten by the year player while farming and passing through, by Pokédex number.
+    /// The year player's kills so far, by evolution family. It finds a shiny after an average hunt, SHINY_ODDS kills.
     pub kills: std::collections::BTreeMap<u32, f64>,
+    /// Shinies in the order they were found: the family, when, and whether it was hunted on purpose.
+    pub shinies: Vec<(u32, f64, bool)>,
     pub skill_presses: [u32; SKILLS],
     /// Trainers beaten for the first time: region, who, and when.
     pub wins: Vec<(usize, usize, f64)>,
@@ -340,6 +342,7 @@ impl Watch {
         self.that(g.gold.is_finite() && g.gold >= 0.0, || format!("gold is {} at zone {z}", g.gold));
         self.that(g.highest >= before.highest, || format!("the best zone went down from {}", before.highest));
         self.that(g.zone <= g.highest, || format!("in zone {z}, which is not open yet"));
+        self.that(g.shinies.starts_with(&before.shinies), || format!("a shiny was lost in zone {z}"));
         self.that((0..REGIONS).all(|r| g.badges[r] & before.badges[r] == before.badges[r]), || format!("a badge was lost in zone {z}"));
         for r in 0..REGIONS {
             // Nobody gets past a region without its Champion, or a badge before its gym opens.
@@ -356,7 +359,7 @@ impl Watch {
             if let (Event::Hit(x), Some(m)) = (e, &before.monster) {
                 let shown = g.dps_against(d, m.sp);
                 // A boost can end in the same step as a hit, so allow either number.
-                self.that(*x == shown || *x == before.dps_against(d, m.sp) || g.heroes != before.heroes || g.badges != before.badges, || {
+                self.that(*x == shown || *x == before.dps_against(d, m.sp) || g.heroes != before.heroes || g.badges != before.badges || g.shinies != before.shinies, || {
                     format!("a hit in zone {z} did {x}, but the DPS shown was {shown}")
                 });
             }
@@ -373,6 +376,7 @@ impl Watch {
         seen.sort();
         seen.dedup();
         self.that(seen.len() == g.heroes.len(), || format!("the same hero is there twice at zone {z}"));
+        self.that(g.heroes.iter().all(|h| h.shiny == g.is_shiny(d, h.number)), || format!("a hero has the wrong shininess at zone {z}"));
 
         match Game::from_json(d, &g.to_json()) {
             None => self.that(false, || format!("the save at zone {z} does not load")),
@@ -382,6 +386,7 @@ impl Watch {
                     && (back.zone, back.highest, back.kills, back.skills_unlocked) == (g.zone, g.highest, g.kills, g.skills_unlocked)
                     && back.badges == g.badges
                     && back.battle == g.battle
+                    && (&back.shinies, back.random, back.next) == (&g.shinies, g.random, g.next)
                     && back.dps(d) == g.dps(d)
                     && !back.refunded;
                 self.that(same, || format!("saving and loading at zone {z} changes the game"));
@@ -527,8 +532,8 @@ impl Run {
     }
 
     /// Spend gold on whole goals: the best one if it can be paid, and on the way to it anything that pays for
-    /// itself before then (not if `patient`). Returns the price it is saving for.
-    fn shop_ahead(&mut self, d: &Data, patient: bool) -> f64 {
+    /// itself before then (not if `patient`). Returns the price it is saving for, and its gain per gold.
+    fn shop_ahead(&mut self, d: &Data, patient: bool) -> (f64, f64) {
         let aims = targets(&self.game, d, true);
         loop {
             let g = &self.game;
@@ -544,13 +549,13 @@ impl Run {
                     now = Some((deal, o));
                 }
             }
-            let want = best.unwrap().1;
+            let (want_deal, want) = best.unwrap();
             let o = if can_pay(want.price) {
                 want
             } else {
                 match now {
                     Some((deal, o)) if !patient && deal * (want.price - g.gold) > 1.0 => o,
-                    _ => return want.price,
+                    _ => return (want.price, want_deal),
                 }
             };
             if o.levels > 0 {
@@ -629,6 +634,63 @@ impl Run {
         best
     }
 
+    /// The year player's farm: of the zones that pay about the best, the one where a shiny is still to be found
+    /// and most creatures fall. Returns the zone, gold per second and kills per second.
+    fn best_farm_for_shinies(&self, d: &Data, b: &Boosts) -> (u32, f64, f64) {
+        let g = &self.game;
+        let top = if g.at_league(d).is_some() { g.highest + 1 } else { g.highest };
+        let mut all: Vec<(u32, f64, f64)> = vec![];
+        let mut last = (usize::MAX, 0.0);
+        for z in (top.saturating_sub(120).max(1)..top).rev().filter(|&z| !is_boss(z)) {
+            let sp = d.dex_of(z);
+            if sp != last.0 {
+                last = (sp, g.dps_with(d, sp, b).round());
+            }
+            let (gold, time) = g.farm_with(d, z, last.1);
+            all.push((z, gold / time, 1.0 / time));
+        }
+        let most = all.iter().map(|x| x.1).fold(0.0, f64::max);
+        let fresh = |x: &&(u32, f64, f64)| x.1 >= 0.98 * most && !g.is_shiny(d, d.dex_of(x.0) as u32 + 1);
+        let best = all.iter().filter(fresh).max_by(|a, b| a.2.total_cmp(&b.2));
+        *best.or(all.iter().max_by(|a, b| a.1.total_cmp(&b.1))).unwrap_or(&(1, 1.0, 1.0))
+    }
+
+    /// The shiny most worth hunting on purpose: its hero's place in the list, the seconds an average hunt still
+    /// takes, and what it is worth per second.
+    fn best_hunt(&self, d: &Data, b: &Boosts) -> Option<(usize, f64, f64)> {
+        let g = &self.game;
+        let team = Team::new(g, d, &targets(g, d, true));
+        let mut best: Option<(usize, f64, f64)> = None;
+        for (i, h) in g.heroes.iter().enumerate().filter(|(_, h)| h.number != TRAINER && !h.shiny) {
+            let c = d.creature(h.number).unwrap();
+            let sp = d.family_first(h.number) as usize - 1;
+            let zone = sp as u32 * PER + 1;
+            // Old zones fall to 10 a hit whatever the matchup, so only work out the damage for recent ones.
+            let time = if d.hp_base(zone) * 1e6 < d.hp_base(g.highest) {
+                (FIRST_HIT + DEATH_TIME) / OVERKILL as f64
+            } else {
+                g.farm_with(d, zone, g.dps_with(d, sp, b).round()).1
+            };
+            let seconds = (SHINY_ODDS as f64 - self.diary.kills.get(&c.family).copied().unwrap_or(0.0)).max(1.0) * time;
+            let doubled = Offer { hero: i, levels: 0, learn: None, price: 0.0, raw: h.raw() * SHINY_BOOST, team: SHINY_TEAM, gold: 0 };
+            let worth = team.gain(g, &doubled) / seconds;
+            if best.is_none_or(|x| worth > x.2) {
+                best = Some((i, seconds, worth));
+            }
+        }
+        best
+    }
+
+    /// Count kills towards the shiny of a creature's family.
+    fn count_kills(&mut self, d: &Data, number: u32, kills: f64, on_purpose: bool) {
+        let family = d.creature(number).unwrap().family;
+        let sum = self.diary.kills.entry(family).or_default();
+        *sum += kills;
+        if *sum >= SHINY_ODDS as f64 && self.game.catch_shiny(d, number) {
+            self.diary.shinies.push((family, self.seconds, on_purpose));
+        }
+    }
+
     /// Play every hit until the clock shows `until`, or `max_zone` is beaten.
     fn play(&mut self, d: &Data, plan: Plan, until: f64, max_zone: u32) {
         let mut waiting_for = 0.0;
@@ -684,7 +746,7 @@ impl Run {
     pub fn play_ahead(&mut self, d: &Data, done: impl Fn(&Game) -> bool, limit: f64) {
         self.game.auto_advance = false;
         while !done(&self.game) && self.seconds < limit {
-            let need = self.shop_ahead(d, false);
+            let (need, deal) = self.shop_ahead(d, false);
             let g = &self.game;
             let fight = worth_challenging(g, d, true);
             let boss_next = is_boss(g.highest) && g.at_league(d).is_none();
@@ -694,8 +756,8 @@ impl Run {
                 let dps = g.dps_with(d, sp, &calm).round();
                 if g.farm_with(d, g.highest, dps).1 < 60.0 {
                     let mut ev = vec![];
-                    *self.diary.kills.entry(sp as u32 + 1).or_default() += KILLS_NEEDED as f64;
                     self.seconds += self.game.sweep_zone(d, dps, &mut ev);
+                    self.count_kills(d, sp as u32 + 1, KILLS_NEEDED as f64, false);
                     continue;
                 }
             }
@@ -724,16 +786,33 @@ impl Run {
             }
             // Farm until the next purchase, or until the skills are back if only they are missing.
             let g = &self.game;
-            let (farm_zone, farm_rate) = self.best_farm(d, &calm);
-            let kill_time = g.farm_with(d, farm_zone, g.dps_with(d, d.dex_of(farm_zone), &calm).round()).1;
+            let (farm_zone, farm_rate, kill_rate) = self.best_farm_for_shinies(d, &calm);
             let rate = 0.9 * farm_rate + 0.1 * self.best_farm(d, &with_all_skills(g, calm)).1;
             let mut dt = ((need * (1.0 + 1e-9) - g.gold) / rate).max(1.0);
             if !ready {
                 dt = dt.min(g.skills.iter().map(|s| s.wait).fold(1.0, f64::max));
             }
-            let dt = dt.min(limit - self.seconds + 1.0);
-            *self.diary.kills.entry(d.dex_of(farm_zone) as u32 + 1).or_default() += dt / kill_time;
+            let mut dt = dt.min(limit - self.seconds + 1.0);
+            // Hunt a shiny instead when that makes the team stronger faster than gold would.
+            if dt > 60.0 {
+                if let Some((i, seconds, worth)) = self.best_hunt(d, &calm) {
+                    if worth > deal * rate {
+                        let number = g.heroes[i].number;
+                        self.game.earn(0.0, seconds); // old zones pay next to nothing
+                        self.seconds += seconds;
+                        self.count_kills(d, number, SHINY_ODDS as f64, true);
+                        continue;
+                    }
+                }
+            }
+            // Stop when the family being farmed should have turned shiny.
+            let number = d.dex_of(farm_zone) as u32 + 1;
+            if !g.is_shiny(d, number) {
+                let so_far = self.diary.kills.get(&d.dex[number as usize - 1].family).copied().unwrap_or(0.0);
+                dt = dt.min(((SHINY_ODDS as f64 - so_far) / kill_rate).max(1.0));
+            }
             self.game.earn(rate * dt, dt);
+            self.count_kills(d, number, dt * kill_rate, false);
             self.seconds += dt;
         }
     }

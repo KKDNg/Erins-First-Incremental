@@ -25,9 +25,9 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Scientific notation, Capitalised Phrases, newest hero at the bottom, no zone number in names (2026-12-26)
 - [x] Trainer boosts the whole team; "Super Effective" and similar labels removed (2026-12-26)
 - [x] Saves keep their worth when the balance changes (2026-12-26)
-
-## Next
-- [ ] Shiny Pokémon (design in ROADMAP.md; needs shiny pictures in images/shiny)
+- [x] Shiny Pokémon, with the owner's 1,025 shiny sprites, a Shiny tab and hunting (2026-12-26)
+- [x] Overkill: leftover damage goes on to the next ones (2026-12-26)
+- [x] Moves for Metapod and the 23 others that had none (2026-12-26)
 
 ## Later (owner asked to be reminded)
 - [ ] Ascension: souls, +10% damage per soul, and a reset (idea: New Game+)

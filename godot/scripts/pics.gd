@@ -1,5 +1,6 @@
 class_name Pics
-## Your own creature pictures. tools/sync_images.py copies them here from images/creatures.
+## Your own creature pictures. tools/sync_images.py copies them here from images/creatures and images/shiny.
+## A shiny picture is asked for by its Pokédex number plus SHINY.
 ## The first number in a file name is its Pokédex number: 1.png, 0001.webp and 25-name.png all work.
 ## If two files share a number, the one named with just the number wins.
 ##
@@ -7,7 +8,8 @@ class_name Pics
 ## The website does not, so the first load stays small: the Pages workflow copies them next to the
 ## game as pics/0001.webp ... with pics/manifest.json, and each one downloads when its creature appears.
 
-const DIR := "res://pics"
+const SHINY := 10000
+const FOLDERS := {0: "pics", SHINY: "shiny"}  # added to the number -> folder, both in the game and on the website
 const EXTENSIONS := ["png", "webp", "jpg", "jpeg", "svg"]
 
 static var _paths := {}  # dex number -> res:// path (packed builds) or file name (website)
@@ -31,12 +33,13 @@ static func setup(host: Node, on_ready: Callable) -> void:
 	if is_web():
 		_scanned = true
 		_base_url = str(JavaScriptBridge.eval("new URL('.', document.baseURI).href", true))
-		_download(_base_url + "pics/manifest.json", func(body: PackedByteArray) -> void:
-			var data = JSON.parse_string(body.get_string_from_utf8())
-			if typeof(data) == TYPE_DICTIONARY:
-				for k in data:
-					_paths[int(k)] = String(data[k])
-			_notify(0))
+		for extra: int in FOLDERS:
+			_download(_base_url + FOLDERS[extra] + "/manifest.json", func(body: PackedByteArray) -> void:
+				var data = JSON.parse_string(body.get_string_from_utf8())
+				if typeof(data) == TYPE_DICTIONARY:
+					for k in data:
+						_paths[int(k) + extra] = "%s/%s" % [FOLDERS[extra], data[k]]
+				_notify(0))
 	else:
 		scan()
 
@@ -45,11 +48,16 @@ static func scan() -> void:
 	_paths.clear()
 	_cache.clear()
 	_scanned = true
+	for extra: int in FOLDERS:
+		_scan_folder("res://" + FOLDERS[extra], extra)
+
+
+static func _scan_folder(dir: String, extra: int) -> void:
 	var files := PackedStringArray()
 	if ResourceLoader.has_method("list_directory"):
-		files = ResourceLoader.list_directory(DIR)
-	elif DirAccess.dir_exists_absolute(DIR):
-		files = DirAccess.get_files_at(DIR)
+		files = ResourceLoader.list_directory(dir)
+	elif DirAccess.dir_exists_absolute(dir):
+		files = DirAccess.get_files_at(dir)
 	var re := RegEx.create_from_string("(\\d{1,4})")
 	var plain := RegEx.create_from_string("^\\D*0*\\d+\\.\\w+$")
 	var is_plain := {}
@@ -64,8 +72,8 @@ static func scan() -> void:
 		if n < 1 or n > 1025:
 			continue
 		var p := plain.search(name) != null
-		if not _paths.has(n) or (p and not is_plain.get(n, false)):
-			_paths[n] = DIR + "/" + name
+		if not _paths.has(n + extra) or (p and not is_plain.get(n, false)):
+			_paths[n + extra] = dir + "/" + name
 			is_plain[n] = p
 
 
@@ -98,7 +106,7 @@ static func prefetch(dex_number: int) -> void:
 		return
 	_pending[dex_number] = true
 	var file: String = _paths[dex_number]
-	_download(_base_url + "pics/" + file, func(body: PackedByteArray) -> void:
+	_download(_base_url + file, func(body: PackedByteArray) -> void:
 		_pending.erase(dex_number)
 		var img := Image.new()
 		var err := ERR_FILE_UNRECOGNIZED

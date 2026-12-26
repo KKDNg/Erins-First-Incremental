@@ -38,25 +38,31 @@ json.dump(chart, open(OUT / "chart.json", "w"), separators=(",", ":"))
 mv = {r["id"]: r for r in R("moves")}
 mname = {r["move_id"]: r["name"].replace("\u2019", "'") for r in R("move_names") if r["local_language_id"] == "9"}
 from_ = json.load(open(OUT / "evolves_from.json"))
-versions = {1: ["1"], 2: ["3"], 3: ["5"], 4: ["8"], 5: ["11"], 6: ["15"], 7: ["17", "18"], 8: ["20", "25"], 9: ["25"]}
-raw = {}
+versions = {1: ["1"], 2: ["3"], 3: ["5"], 4: ["8"], 5: ["11"], 6: ["15"], 7: ["17", "18", "19"], 8: ["20", "25"], 9: ["25"]}
+raw, start = {}, {}
 for r in R("pokemon_moves"):
     i = int(r["pokemon_id"])
-    if i <= 1025 and r["pokemon_move_method_id"] == "1" and int(r["level"]) > 1:
-        d = raw.setdefault((i, r["version_group_id"]), {}); d[r["move_id"]] = min(int(r["level"]), d.get(r["move_id"], 999))
+    if i <= 1025 and r["pokemon_move_method_id"] == "1":
+        d = (raw if int(r["level"]) > 1 else start).setdefault((i, r["version_group_id"]), {}); d[r["move_id"]] = min(int(r["level"]), d.get(r["move_id"], 999))
 own = {}
 for i in range(1, 1026):
     own[i] = next((raw[(i, v)] for v in versions[gen(i)] if raw.get((i, v))), None)
-index, moves, learn = {}, [], []
+first = {i: next(({m: 1 for m in start[(i, v)]} for v in versions[gen(i)] if start.get((i, v))), {}) for i in range(1, 1026)}
+# Saves store moves by position in this list, so moves already in it must keep their place: new ones go at the end.
+old = json.load(open(OUT / "moves.json", encoding="utf-8"))["moves"] if (OUT / "moves.json").exists() else []
+id_of = {n: m for m, n in mname.items() if int(m) < 10000}
+index, moves, learn = {id_of[n]: k for k, (n, _) in enumerate(old)}, [[n, 0] for n, _ in old], []
+kind = lambda m: 0 if mv[m]["damage_class_id"] == "1" else int(mv[m]["power"] or 60)
+for m, k in index.items(): moves[k][1] = kind(m)
 for i in range(1, 1026):
     s = i
     while s and not own[s]: s = from_[s - 1]   # stone evolutions learn what their earlier form does
     row = []
-    for m, l in sorted((own[s] if s else {}).items(), key=lambda x: (x[1], int(x[0]))):
+    # Caterpie, Metapod, Abra, Ditto and so on never learn anything by level: they get what they start with.
+    for m, l in sorted((own[s] if s else first[i]).items(), key=lambda x: (x[1], int(x[0]))):
         if m not in index:
             index[m] = len(moves)
-            status = mv[m]["damage_class_id"] == "1"
-            moves.append([mname[m], 0 if status else int(mv[m]["power"] or 60)])
+            moves.append([mname[m], kind(m)])
         row.append([l, index[m]])
     learn.append(row)
 json.dump({"moves": moves, "learn": learn}, open(OUT / "moves.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))

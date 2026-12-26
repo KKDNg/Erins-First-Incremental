@@ -5,6 +5,7 @@ Run it after changing anything in images/, before opening or exporting the Godot
 The website and phone builds on GitHub run it by themselves.
 
 images/creatures  -> godot/pics/0001.webp ...   first number in the name = Pokédex number (1 to 1025)
+images/shiny      -> godot/shiny/0001.webp ...  the same, for shiny creatures
 images/types      -> godot/types/fire.png ...   file name = type name
 images/badges     -> godot/badges/boulder.png   optional: "Boulder Badge.png" and "boulder.png" both work
 images/trainers   -> godot/trainers/brock.png   optional: gym leaders, Elite Four members and Champions by name
@@ -74,13 +75,15 @@ def shrink(im: Image.Image, px: int) -> Image.Image:
 
 def main() -> int:
     creatures, odd1 = pick(ROOT / "images/creatures", dex_number)
-    out = fresh(ROOT / "godot/pics", "*.webp")
-    for n, f in creatures.items():
-        dst = out / f"{n:04d}.webp"
-        if f.suffix.lower() == ".webp" and max(Image.open(f).size) <= CREATURE_PX:
-            shutil.copyfile(f, dst)  # already the right size: keep it exactly
-        else:
-            shrink(Image.open(f), CREATURE_PX).save(dst, "WEBP", quality=88, method=4)
+    shinies, odd4 = pick(ROOT / "images/shiny", dex_number)
+    for found, folder in ((creatures, "godot/pics"), (shinies, "godot/shiny")):
+        out = fresh(ROOT / folder, "*.webp")
+        for n, f in found.items():
+            dst = out / f"{n:04d}.webp"
+            if f.suffix.lower() == ".webp" and max(Image.open(f).size) <= CREATURE_PX:
+                shutil.copyfile(f, dst)  # already the right size: keep it exactly
+            else:
+                shrink(Image.open(f), CREATURE_PX).save(dst, "WEBP", quality=88, method=4)
     types, odd2 = pick(ROOT / "images/types", type_name)
     out = fresh(ROOT / "godot/types", "*.png")
     for name, f in types.items():
@@ -98,8 +101,8 @@ def main() -> int:
     for f in sorted((ROOT / "images/other").glob("*")):
         if f.stem.lower() == "trainer" and f.suffix.lower() in EXTS:
             shrink(Image.open(f), TYPE_PX).save(out / "trainer.png")
-    print(f"{len(creatures)} creatures and {len(types)} types copied into the game")
-    for name in odd1 + odd2 + odd3:
+    print(f"{len(creatures)} creatures, {len(shinies)} shinies and {len(types)} types copied into the game")
+    for name in odd1 + odd2 + odd3 + odd4:
         print(f"skipped (name not recognised): {name}")
     return 0 if creatures and types else 1
 

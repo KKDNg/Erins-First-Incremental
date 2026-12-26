@@ -116,6 +116,39 @@ func _run() -> void:
 	await _shot("03_moves")
 	main._show_page("heroes")
 
+	# Overkill: 10 at a time in a zone far below you. Then a shiny Bulbasaur turns Venusaur shiny.
+	g.set_auto_advance(false)
+	g.go_zone(3)
+	await _frames(60)
+	_check("Best Zone button when farming lower down", main.best_button.visible)
+	_check("overkill beats 10 at a time", main.fx_layer.get_children().any(func(n: Node) -> bool: return n is Label and n.text == "Overkill x10"))
+	await _shot("03b_overkill")
+	_edit(func(d: Dictionary) -> void:
+		d["monster"] = null
+		for s in d["skills"]:  # so no boost runs out while comparing damage
+			s["on"] = 0
+		d["next"] = {"zone": 3, "shiny": true, "carry": 0})
+	was = g.hero_dps(1)
+	await _until("a shiny appears", func() -> bool: return g.monster_is_shiny())
+	await _frames(6)
+	_check("it is named: " + main.name_label.text, main.name_label.text == "Shiny Bulbasaur")
+	_check("it has its own picture", main.creature.picture != null and main.creature.picture == load("res://shiny/0001.webp"))
+	await _shot("03c_shiny")
+	await _until("Venusaur is shiny", func() -> bool: return g.is_shiny(3))
+	await _frames(20)
+	_check("twice the damage and 2%% for the team: %s" % main.toast_label.text.replace("\n", " / "), absf(g.hero_dps(1) / was - 2.04) < 0.001)
+	main._show_page("shiny")
+	await _frames(3)
+	main._on_hunt(4)
+	await _frames(20)
+	_check("hunting Charmander in zone 31: " + main.shiny_label.text, g.zone() == 31 and not g.auto_advance())
+	await _shot("03d_shiny_page")
+	main.best_button.pressed.emit()
+	_check("back to the best zone", g.zone() == g.highest_zone() and g.auto_advance())
+	main._show_page("heroes")
+	await _frames(20)
+	await _shot("03e_shiny_hero")
+
 	# Brock opens at zone 170.
 	_jump(169, 9)
 	g.add_gold(1e30)

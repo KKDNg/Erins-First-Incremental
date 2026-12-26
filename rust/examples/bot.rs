@@ -174,6 +174,13 @@ fn main() {
     }
     let badges: Vec<String> = best.diary.wins.iter().map(|x| format!("{} at {}", d.regions[x.0].trainers[x.1].name, clock(x.2))).collect();
     let _ = writeln!(w, "\nThe best player's badges: {}.", if badges.is_empty() { "none".into() } else { badges.join(", ") });
+    let kanto = |f: &u32| d.dex.iter().position(|c| c.family == *f).is_some_and(|i| (i as u32) < d.region_ends[0]);
+    let end = |r: usize| year.diary.wins.iter().find(|x| (x.0, x.1) == (r, CHAMPION)).map_or(f64::MAX, |x| x.2);
+    let early = year.diary.shinies.iter().filter(|s| s.1 <= end(0)).count();
+    let hunted = year.diary.shinies.iter().filter(|s| s.2).count();
+    let all = d.dex.iter().map(|c| c.family).collect::<std::collections::BTreeSet<_>>();
+    let _ = writeln!(w, "\n## Shinies\n");
+    let _ = writeln!(w, "Counting an average hunt of {SHINY_ODDS} kills, the year player has {early} of Kanto's {} families shiny when it beats the Champion there, and {} of {} by the end of the year. It went hunting on purpose for {hunted}; the others came while farming. The casual player had {} by zone {MAX_ZONE}.\n", all.iter().filter(|f| kanto(f)).count(), year.diary.shinies.len(), all.len(), casual.game.shinies.len());
     let presses: u32 = best.diary.skill_presses.iter().sum();
     let _ = writeln!(w, "It bought {} levels and {} moves, and pressed skills {presses} times.", best.diary.levels, best.diary.moves);
     print!("{out}");
