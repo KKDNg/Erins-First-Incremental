@@ -189,7 +189,7 @@ impl Team {
                 let each: Vec<f64> = g
                     .heroes
                     .iter()
-                    .map(|h| h.type_factor(d, &eff) * h.boost_factor(d, &b) * (1.0 + d.critical_chance(h.number) * (g.critical_mult() - 1.0)))
+                    .map(|h| h.type_factor(d, &eff) * h.boost_factor(d, &b) * (1.0 + h.critical_chance(d) * (g.critical_mult() - 1.0)))
                     .collect();
                 let sum: f64 = g.heroes.iter().zip(&each).map(|(h, m)| h.raw() * m).sum();
                 (share, b.all, sum, each)
@@ -279,6 +279,7 @@ pub fn forecast(g: &Game, d: &Data, r: usize, who: usize, press: u8) -> usize {
     let mut calm_game = g.clone();
     calm_game.skills = [Skill::default(); SKILLS];
     calm_game.x_attack = 0.0;
+    calm_game.treats = Default::default();
     pick_party(&mut calm_game, d, &trainer_targets(g, d, r, who));
     let g = &{
         let mut with = g.clone();
@@ -390,6 +391,7 @@ pub struct Diary {
     pub gift_points: f64,
     pub jobs: u32,
     pub job_points: f64,
+    pub berries: u32,
     /// Every ascension: when, the highest zone, and the Battle Points it paid.
     pub ascensions: Vec<(f64, u32, f64)>,
 }
@@ -477,6 +479,8 @@ impl Watch {
                     && (back.partner, &back.medals, &back.hall, &back.eggs) == (g.partner, &g.medals, &g.hall, &g.eggs)
                     && back.best_ever == g.best_ever.max(g.highest)
                     && (back.roam_wait - g.roam_wait).abs() < 1e-6
+                    && back.patch.iter().zip(&g.patch).all(|(a, b)| a.berry == b.berry && (a.left - b.left).abs() < 1e-6)
+                    && back.treats == g.treats
                     && (&back.shinies, back.random, back.next) == (&g.shinies, g.random, g.next)
                     && back.dps(d) == g.dps(d)
                     && !back.refunded;
@@ -541,7 +545,13 @@ pub struct Run {
     /// When this journey started, and the highest zone with the time it was reached.
     pub started: f64,
     pub reached: (u32, f64),
+    /// A player with a life: plays for SESSION seconds, then is away for this long. 0 = never away.
+    pub every: f64,
+    /// When this session ends.
+    pub until: f64,
 }
+
+pub const SESSION: f64 = 900.0;
 
 impl Run {
     /// When the last Big creature was beaten.
@@ -707,6 +717,7 @@ impl Run {
         }
         let sp = d.dex_of(g.highest);
         g.x_attack = 0.0;
+        g.treats.iter_mut().filter(|t| **t < 120.0).for_each(|t| *t = 0.0);
         let hot = g.dps_with(d, sp, &g.boosts(d).against_big()).round();
         g.skills.iter_mut().for_each(|s| s.on = 0.0);
         let calm = g.dps_with(d, sp, &g.boosts(d).against_big()).round();
@@ -784,6 +795,7 @@ impl Run {
         if let Some((right, _)) = self.game.quiz(d) {
             self.game.answer_quiz(d, right);
         }
+        self.tend_patch(d);
         for k in 0..self.game.jobs.len() {
             if let Some((_, points, _)) = self.game.finish_job(d, k) {
                 self.diary.jobs += 1;
@@ -796,16 +808,46 @@ impl Run {
         }
     }
 
-    /// Farm for `dt` seconds at this rate, opening gifts on the way.
+    /// Berries: always the flavour that does the most for the damage, one after another, so it never works twice at once.
+    fn tend_patch(&mut self, d: &Data) {
+        if !self.game.has_patch() {
+            return;
+        }
+        for k in 0..PLOTS {
+            if self.game.treats.iter().all(|&t| t <= 0.0) && self.game.eat(k).is_some() {
+                self.diary.berries += 1;
+            }
+        }
+        if self.game.patch.iter().any(|p| p.berry.is_none()) {
+            let b = self.game.boosts(d);
+            let mut worth = [0.0; FLAVOURS.len()];
+            for h in &self.game.heroes {
+                if let Some(f) = h.flavour() {
+                    worth[f] += h.raw() * h.boost_factor(d, &b);
+                }
+            }
+            let best = (0..worth.len()).max_by(|&a, &b| worth[a].total_cmp(&worth[b])).unwrap();
+            (0..PLOTS).for_each(|k| {
+                self.game.plant(k, best);
+            });
+        }
+    }
+
+    /// Farm for `dt` seconds at this rate, opening gifts on the way. Stops when a berry starts or stops working, because
+    /// the rate changes then.
     fn farm(&mut self, d: &Data, rate: f64, dt: f64) {
         let mut left = dt;
         while left > 0.0 {
-            let part = left.min(2.0 * GIFT_WAIT);
+            let on = self.game.treat_bits();
+            let part = self.game.treats.iter().filter(|&&t| t > 0.0).fold(left.min(2.0 * GIFT_WAIT), |a, &t| a.min(t));
             self.game.earn(d, rate * part * if self.game.x_attack > 0.0 { 1.0 + self.game.x_attack.min(part) / part } else { 1.0 }, part);
             self.game.look_for_virus(part / (APPEAR + DEATH_TIME), &mut vec![]);
             self.seconds += part;
             left -= part;
             self.collect(d);
+            if self.game.treat_bits() != on {
+                break;
+            }
         }
     }
 
@@ -1014,6 +1056,18 @@ impl Run {
                 self.diary.kills.clear();
                 continue;
             }
+            if self.every > 0.0 && self.seconds >= self.until {
+                let mut quiet = self.game.clone(); // what is running now is over long before the next session
+                quiet.skills.iter_mut().for_each(|s| s.on = 0.0);
+                (quiet.x_attack, quiet.treats) = (0.0, Default::default());
+                let rate = self.gold_rate(d, self.farm_zone(), &quiet.boosts(d));
+                self.game.earn(d, rate * self.every, self.every);
+                self.game.look_for_virus(self.every / (APPEAR + DEATH_TIME), &mut vec![]);
+                self.seconds += self.every;
+                self.until = self.seconds + SESSION;
+                self.collect(d);
+                continue;
+            }
             // Farm until the next purchase, or until the skills are back if only they are missing.
             let g = &self.game;
             let zone = self.farm_zone();
@@ -1023,6 +1077,7 @@ impl Run {
                 dt = dt.min(g.skills.iter().map(|s| s.wait).fold(1.0, f64::max));
             }
             let dt = dt.min(limit - self.seconds + 1.0);
+            let dt = if self.every > 0.0 { dt.min((self.until - self.seconds).max(1.0)) } else { dt };
             // Hunt a shiny instead when that makes the team stronger faster than gold would.
             if dt > 60.0 {
                 if let Some((i, seconds, worth)) = self.best_hunt(d, &calm, deal) {

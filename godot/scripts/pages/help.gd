@@ -29,9 +29,11 @@ func topics() -> Array:
 		["Weather", "It changes every ten minutes and makes some types stronger. The bar under the place name shows which.", zone > 30 or again],
 		["Shinies", "Big final evolutions are shiny 1 time in 4,096. A shiny pays ten minutes of gold, and its whole family does more damage for good, every time you find it. Once per ascension for each family.", true],
 		["Mystery Gifts And Who's That Pokémon", "Both turn up by themselves on the left of the island. Up to three gifts wait for you.", zone > 10 or again],
+		["Natures", "The heart on a row. Every monster gets one of the 25 real natures when it joins you, and keeps it until you ascend. Each helps a little with one thing, and its colour shows the flavour it likes: red is spicy, yellow sour, blue dry, green bitter, pink sweet. Grey ones do nothing, like in the games.", game.hero_count() > 2 or again],
+		["Berries", "Plant them under Berries. Five of them make every monster that likes the flavour do +50% damage for half an hour. A Leppa Berry makes all skills ready, and a Pinap Berry doubles your gold for ten minutes. A ripe one waits until you eat it.", game.has_patch()],
 		["Poké Jobs", "Send up to three monsters to work under Jobs. They can't fight meanwhile, and bring back gold, Battle Points or an Egg. An Egg makes one family stronger for good.", game.has_jobs()],
 		["Gyms And League", "A gym is a whole team on one timer. Its badge makes your team stronger for good. With all eight you can take on the Elite Four and the Champion, who open the next region.", true],
-		["Key Items", "Every region's Champion gives you one, and you keep it for good. It works by itself: there is nothing to switch on. The Gyms page shows what each one does.", zone > 170 or again],
+		["Key Items", "Every region's Champion gives you one, and you keep it for good. It works by itself: there is nothing to switch on. The Key Items tab shows what each one does.", game.has_key_items()],
 		["Mega Evolution", "The Key Stone lets one monster Mega Evolve for x%d damage. Press the round M on its picture. Only the ones that can in the games have it." % game.mega_boost(), game.has_key_stone()],
 		["Roaming Legendaries", "One comes near every hour or two and waits until you fight it. If it gets away it stays hurt, so try again later.", zone > 100 or again],
 		["Pokérus", "A rare and friendly virus: 1 win in 21,845 gives it to a monster in your party, which then does +50% damage until you ascend. For four hours it can spread to the others in the party. Look for PKRS on the row.", zone > 100 or again],
@@ -49,31 +51,6 @@ func open() -> void:
 		list.add_child(m._label(t[0], 19, PURPLE))
 		list.add_child(_text(t[1], 16))
 	m._popup_button(v, "Back", Color("#6b4a2b"), m.options.open)
-
-
-## All nine key items: what they do, and whose Champion has them.
-func open_key_items() -> void:
-	var v: VBoxContainer = m._popup(600)
-	v.add_child(m._label("Key Items", 28, PURPLE, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(m._wrapped("Beat a region's Champion to get one. You keep it for good, also when you ascend, and it works by itself.", 16))
-	var list := _list(v)
-	for r in game.region_count():
-		var have := game.has_badge(r, m.CHAMPION)
-		var box := PanelContainer.new()
-		box.mouse_filter = Control.MOUSE_FILTER_PASS
-		box.add_theme_stylebox_override("panel", m._box(Color("#ffe9a8") if have else Color("#e8d6ab"), 9, Color("#d99a00") if have else m.ROW_EDGE.lightened(0.2), 2, 10))
-		list.add_child(box)
-		var in_ := VBoxContainer.new()
-		in_.add_theme_constant_override("separation", -1)
-		box.add_child(in_)
-		var top := HBoxContainer.new()
-		in_.add_child(top)
-		var title: Label = m._label(game.key_item_name(r), 19, PURPLE)
-		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top.add_child(title)
-		top.add_child(m._label("Yours" if have else "%s's Champion" % game.region_name(r), 15, Color("#1e7e3e") if have else m.SOFT_INK))
-		in_.add_child(_text(game.key_item_text(r), 16))
-	m._popup_button(v, "Close", Color("#6b4a2b"), m._close_popup)
 
 
 func _list(v: Control) -> VBoxContainer:

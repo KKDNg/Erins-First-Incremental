@@ -4,12 +4,13 @@ extends Control
 
 signal pressed(index: int)
 
-enum Kind { ATTACK, TEAM, GOLD, EVOLVED, SAME_TYPE, ABILITY, MASTER }  # SAME_TYPE: an attack of the monster's own type
-enum State { LOCKED, SAVING, READY, LEARNED }
+enum Kind { ATTACK, TEAM, GOLD, EVOLVED, SAME_TYPE, ABILITY, MASTER, NATURE }  # NATURE + the flavour it likes, 0 to 5  # SAME_TYPE: an attack of the monster's own type
+enum State { LOCKED, SAVING, READY, LEARNED, PLAIN }
 
 const PX := 28.0
 const GAP := 4.0
-const COLOURS := [Color("#d2483a"), Color("#3f79c9"), Color("#c98a12"), Color("#8a4fc0"), Color("#d2483a"), Color("#1f9c94"), Color("#d18b00")]
+const COLOURS := [Color("#d2483a"), Color("#3f79c9"), Color("#c98a12"), Color("#8a4fc0"), Color("#d2483a"), Color("#1f9c94"), Color("#d18b00"),
+	Color("#e0562f"), Color("#d9b400"), Color("#5b6fd6"), Color("#4f9a3c"), Color("#e06aa8"), Color("#8f8779")]
 const WHITE := Color(1, 1, 1, 0.96)
 
 var kinds := PackedInt32Array()
@@ -91,7 +92,7 @@ func _draw() -> void:
 		box.bg_color = tile
 		box.set_corner_radius_all(7)
 		box.border_color = edge
-		box.set_border_width_all(3 if state >= State.READY else 2)
+		box.set_border_width_all(3 if state in [State.READY, State.LEARNED] else 2)
 		if state == State.READY:
 			box.shadow_color = Color(1.0, 0.8, 0.2, 0.75)
 			box.shadow_size = 3
@@ -104,6 +105,7 @@ func _draw() -> void:
 			Kind.EVOLVED: _arrows(c, ink)
 			Kind.ABILITY: _swirl(c, ink)
 			Kind.MASTER: _big_star(c, ink)
+			_ when kinds[i] >= Kind.NATURE: _heart(c, ink)
 			Kind.SAME_TYPE:
 				_sword(c + Vector2(1.5, 1.5), ink)
 				_star(at + Vector2(8.0, 8.0), Color(Color("#ffe27a"), ink.a))
@@ -134,6 +136,13 @@ func _swirl(c: Vector2, ink: Color) -> void:
 		for k in 14:
 			pts.append(c + Vector2.from_angle(PI * side + k * 0.33) * (9.5 - k * 0.62))
 		draw_polyline(pts, ink, 2.8, true)
+
+
+## A heart, for the nature.
+func _heart(c: Vector2, ink: Color) -> void:
+	for side in [-1.0, 1.0]:
+		draw_circle(c + Vector2(side * 4.0, -2.6), 4.7, ink, true, -1.0, true)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-8.2, -0.6), c + Vector2(8.2, -0.6), c + Vector2(0, 9.0)]), ink)
 
 
 ## Five points, for level 1000.

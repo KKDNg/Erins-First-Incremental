@@ -17,7 +17,11 @@
 //! - Pokérus: one win in 21,845 (as in the games) gives a party member 50% more damage until you ascend.
 //! - Partner: a starter you choose for every journey. All monsters of its type do 50% more damage until you ascend.
 //! - Key items: every Champion gives one, for good, with something from the games of that region (`KEY_ITEMS`).
-//! - Medals: goals in sixteen kinds, for good; each adds 2% gold. Hall of Fame: who was in the party at every Champion.
+//! - Natures: every monster has one of the 25 real ones from the moment it joins. Each helps with one thing and likes one
+//!   flavour, as in the games; five do nothing.
+//! - Berries: a patch with three plots, open or closed. Five berries make every monster that likes the flavour do 50% more
+//!   damage for half an hour; one makes all skills ready, one doubles the gold. A ripe one waits until you eat it.
+//! - Medals: goals in seventeen kinds, for good; each adds 2% gold. Hall of Fame: who was in the party at every Champion.
 //! - Battle Tower: from the first Champion on. Every floor is beaten once, for good, and pays Battle Points.
 
 use crate::rules::*;
@@ -149,6 +153,47 @@ pub const QUIZ_MOST: u32 = 10;
 /// It starts once this many are registered: there have to be some to choose from.
 pub const QUIZ_FROM: u32 = 8;
 
+/// The real natures: four that like each flavour, then the five that like none. In the games the first group raises
+/// Attack, then Defense, Special Attack, Special Defense and Speed.
+pub const NATURES: [&str; 25] = [
+    "Lonely", "Brave", "Adamant", "Naughty", "Bold", "Relaxed", "Impish", "Lax", "Modest", "Mild", "Quiet", "Rash", "Calm", "Gentle", "Sassy", "Careful",
+    "Timid", "Hasty", "Jolly", "Naive", "Hardy", "Docile", "Serious", "Bashful", "Quirky",
+];
+pub const NO_NATURE: u8 = 255;
+pub const FLAVOURS: [&str; 5] = ["Spicy", "Sour", "Dry", "Bitter", "Sweet"];
+pub const SPICY: usize = 0;
+pub const SOUR: usize = 1;
+pub const DRY: usize = 2;
+pub const BITTER: usize = 3;
+pub const SWEET: usize = 4;
+/// Spicy natures: damage. Sour ones: damage against Big ones and trainers. Dry ones: damage while a skill of its type is
+/// on. Bitter ones: gold, for each in the party. Sweet ones: chance of a critical hit.
+pub const NATURE_POWER: f64 = 1.2;
+pub const NATURE_BIG: f64 = 1.3;
+pub const NATURE_SKILL: f64 = 1.3;
+pub const NATURE_GOLD: f64 = 0.1;
+pub const NATURE_CRIT: (u32, u32) = (3, 2);
+
+/// Berries: name, and hours until ripe. The first five have the flavours in order.
+pub const BERRIES: [(&str, f64); 7] = [("Figy Berry", 4.0), ("Iapapa Berry", 4.0), ("Wiki Berry", 4.0), ("Aguav Berry", 4.0), ("Mago Berry", 4.0), ("Leppa Berry", 1.0), ("Pinap Berry", 2.0)];
+pub const LEPPA: usize = 5;
+pub const PINAP: usize = 6;
+pub const PLOTS: usize = 3;
+pub const BERRY_ZONE: u32 = 80;
+/// What a flavour does to those who like it, a Pinap to gold, and for how long.
+/// (x2 made a year of perfect play three times shorter, so skipping berries would have cost too much.)
+pub const TREAT: f64 = 1.5;
+pub const TREAT_TIME: f64 = 1800.0;
+pub const PINAP_GOLD: f64 = 2.0;
+pub const PINAP_TIME: f64 = 600.0;
+
+/// One plot of the berry patch: what grows there, and the seconds until it is ripe.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Plot {
+    pub berry: Option<usize>,
+    pub left: f64,
+}
+
 /// How much of its HP a Big creature loses per hour you are stuck at it, and the most it can lose.
 pub const TIRED: f64 = 0.01;
 pub const TIRED_MOST: f64 = 0.8;
@@ -184,8 +229,8 @@ pub const PARTNER_EVOLVES: [u32; 2] = [160, 360];
 /// What each region's Champion gives you: a name, and what it does.
 pub const KEY_ITEMS: [(&str, &str); REGIONS] = [
     ("Key Stone", "One of your monsters can Mega Evolve and do x3 damage. Press the M on its picture; you can switch at any time."),
-    ("Roaming Map", "Roaming legendaries come by twice as often."),
-    ("Weather Radar", "Weather gives its types +100% damage instead of +50%."),
+    ("GS Ball", "Roaming legendaries come by twice as often."),
+    ("Blue Orb", "Weather gives its types +100% damage instead of +50%."),
     ("Poké Radar", "Shiny Pokémon turn up twice as often."),
     ("Dream Mist", "Mystery gifts come twice as often."),
     ("Mega Ring", "Two monsters can be Mega Evolved at the same time instead of one."),
@@ -199,7 +244,7 @@ pub const DYNAMAX: f64 = 3.0;
 pub const TERA_PARTY: f64 = 5.0;
 
 /// Medals: what they are for, and the goals.
-pub const MEDALS: [(&str, &str, &[f64]); 16] = [
+pub const MEDALS: [(&str, &str, &[f64]); 17] = [
     ("Explorer", "Best Zone", &[100.0, 500.0, 1510.0, 2510.0, 3860.0, 4930.0, 6490.0, 7210.0, 8090.0, 9050.0, 10250.0]),
     ("Fighter", "Wins", &[1e3, 1e4, 1e5, 1e6, 1e8, 1e10, 1e12]),
     ("Collector", "Badges, Ribbons And Trophies", &[1.0, 8.0, 13.0, 26.0, 52.0, 78.0, 117.0]),
@@ -216,6 +261,7 @@ pub const MEDALS: [(&str, &str, &[f64]); 16] = [
     ("Breeder", "Eggs Hatched", &[1.0, 10.0, 50.0, 200.0]),
     ("Professor", "Shadows Named", &[1.0, 10.0, 50.0, 250.0, 1000.0]),
     ("Genius", "Shadows Named In A Row", &[3.0, 10.0, 25.0]),
+    ("Gardener", "Berries Eaten", &[1.0, 25.0, 100.0, 500.0]),
 ];
 pub const MEDAL_GOLD: f64 = 0.02;
 
@@ -251,7 +297,32 @@ impl Hero {
             Some(AbilityKind::Pinch) if c.types.iter().any(|&t| b.skills_on >> t & 1 == 1) => m *= 2.0,
             _ => {}
         }
+        if let Some(f) = self.flavour() {
+            match f {
+                SOUR if b.big => m *= NATURE_BIG,
+                DRY if c.types.iter().any(|&t| b.skills_on >> t & 1 == 1) => m *= NATURE_SKILL,
+                _ => {}
+            }
+            if b.treats >> f & 1 == 1 {
+                m *= TREAT;
+            }
+        }
         m
+    }
+
+    /// The flavour its nature likes, if any.
+    pub fn flavour(&self) -> Option<usize> {
+        (self.nature < 20).then(|| self.nature as usize / 4)
+    }
+
+    /// Its chance of a critical hit, out of CRITICAL_ODDS.
+    pub fn critical_points(&self, d: &Data) -> u32 {
+        let p = d.critical_points(self.number);
+        if self.flavour() == Some(SWEET) { (p * NATURE_CRIT.0 / NATURE_CRIT.1).min(CRITICAL_ODDS) } else { p }
+    }
+
+    pub fn critical_chance(&self, d: &Data) -> f64 {
+        self.critical_points(d) as f64 / CRITICAL_ODDS as f64
     }
 }
 
@@ -295,6 +366,20 @@ impl Game {
         self.x_attack = (self.x_attack - dt).max(0.0);
         self.weather_left -= dt; // it changes with the next creature, see `turn_weather`
         self.virus_left = (self.virus_left - dt).max(0.0);
+        for (f, t) in self.treats.iter_mut().enumerate().filter(|(_, t)| **t > 0.0) {
+            *t = (*t - dt).max(0.0);
+            if *t <= 1e-9 {
+                *t = 0.0;
+                ev.push(Event::TreatOver(f));
+            }
+        }
+        for (k, p) in self.patch.iter_mut().enumerate().filter(|(_, p)| p.berry.is_some() && p.left > 0.0) {
+            p.left -= dt;
+            if p.left <= 1e-9 {
+                p.left = 0.0;
+                ev.push(Event::BerryRipe(k));
+            }
+        }
         if self.pass_roam_time(data, dt) {
             ev.push(Event::RoamerNear(self.roamer.unwrap().number));
         }
@@ -343,6 +428,12 @@ impl Game {
         }
         if self.x_attack > 0.0 {
             t = t.min(self.x_attack);
+        }
+        for &x in self.treats.iter().filter(|&&x| x > 0.0) {
+            t = t.min(x);
+        }
+        for p in self.patch.iter().filter(|p| p.berry.is_some() && p.left > 0.0) {
+            t = t.min(p.left);
         }
         if self.roam_clock_runs() {
             t = t.min(self.roam_wait);
@@ -578,6 +669,46 @@ impl Game {
         Some(got)
     }
 
+    // ----- berries -----
+
+    pub fn has_patch(&self) -> bool {
+        self.highest > BERRY_ZONE || self.ascensions > 0
+    }
+
+    pub fn plant(&mut self, k: usize, berry: usize) -> bool {
+        let ok = self.has_patch() && berry < BERRIES.len() && self.patch.get(k).is_some_and(|p| p.berry.is_none());
+        if ok {
+            self.patch[k] = Plot { berry: Some(berry), left: BERRIES[berry].1 * 3600.0 };
+        }
+        ok
+    }
+
+    /// Eat the ripe berry of this plot. Returns which one it was.
+    pub fn eat(&mut self, k: usize) -> Option<usize> {
+        let berry = self.patch.get(k).filter(|p| p.left <= 0.0)?.berry?;
+        self.patch[k] = Plot::default();
+        self.stats.berries += 1;
+        match berry {
+            LEPPA => self.skills.iter_mut().for_each(|s| s.wait = 0.0),
+            PINAP => self.treats[SWEET + 1] += PINAP_TIME,
+            f => self.treats[f] += TREAT_TIME,
+        }
+        Some(berry)
+    }
+
+    /// One bit for every flavour that is working now.
+    pub fn treat_bits(&self) -> u32 {
+        (0..=SWEET).filter(|&f| self.treats[f] > 0.0).map(|f| 1 << f).sum()
+    }
+
+    pub fn nature_gold(&self) -> f64 {
+        1.0 + NATURE_GOLD * self.heroes.iter().filter(|h| h.in_party && h.flavour() == Some(BITTER)).count() as f64
+    }
+
+    pub fn roll_nature(&mut self) -> u8 {
+        (self.random() % NATURES.len() as u32) as u8
+    }
+
     // ----- Who's That Pokémon -----
 
     /// The one to guess and three wrong ones, in a random order, or None if it is not time yet. Asking again gives the
@@ -727,6 +858,7 @@ impl Game {
         let mut calm = self.clone();
         calm.skills = [Skill::default(); SKILLS];
         calm.x_attack = 0.0;
+        calm.treats = Default::default();
         let b = calm.boosts(data).against_big();
         foes.iter().map(|&(n, hp)| (hp / calm.average_dps(data, n as usize - 1, &b)).max(APPEAR)).sum()
     }
@@ -792,7 +924,8 @@ impl Game {
             12 => self.heroes.len() as f64 - 1.0,
             13 => self.eggs.len() as f64,
             14 => s.answers as f64,
-            _ => s.streak as f64,
+            15 => s.streak as f64,
+            _ => s.berries as f64,
         }
     }
 
@@ -973,7 +1106,7 @@ mod tests {
         let d = Data::load();
         let find = |k: AbilityKind| (1..=1025).find(|&n| d.ability(n).unwrap().kind == k).unwrap();
         let normal = [1.0; TYPES];
-        let calm = Boosts { all: 1.0, by_type: [1.0; TYPES], weather: NO_WEATHER, big: false, skills_on: 0 };
+        let calm = Boosts { all: 1.0, by_type: [1.0; TYPES], weather: NO_WEATHER, big: false, skills_on: 0, treats: 0 };
         let factor = |n: u32, b: &Boosts| Hero::new(&d, n).boost_factor(&d, b);
         let swift = find(AbilityKind::In(2));
         assert!(factor(swift, &calm) == 1.0 && factor(swift, &Boosts { weather: 2, ..calm }) == 2.0);
@@ -1110,6 +1243,96 @@ mod tests {
         g.jobs[1] = Job { wants: 1, length: 2, points: true, egg: false, name: 0, team: vec![2], worth: 1.0, left: 0.0 };
         let waiting = g.bp_waiting();
         assert!(g.ascend() && g.bp >= waiting + 1.0 && g.jobs.is_empty() && g.megas.is_empty());
+    }
+
+    #[test]
+    fn natures_come_with_the_monster_and_help_with_one_thing() {
+        let d = Data::load();
+        let mut g = after(&d, 60);
+        assert!(g.heroes.iter().all(|h| (h.nature == NO_NATURE) == (h.number == TRAINER)));
+        assert!((0..5).all(|f| g.heroes.iter().any(|h| h.flavour() == Some(f))), "a bit of everything");
+        // Saved with the monster, and still there after evolving
+        assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().heroes, g.heroes);
+        // Saves from before get one for everybody, and it lasts
+        let old = without_natures(&g.to_json());
+        let new = Game::from_json(&d, &old).unwrap();
+        assert!(new.heroes.iter().all(|h| (h.nature == NO_NATURE) == (h.number == TRAINER)) && new.heroes.iter().any(|h| h.nature != new.heroes[1].nature && h.number != TRAINER));
+        let i = who(&g, 6);
+        let mut with = |n: u8, big: bool, skill: bool| {
+            g.heroes[i].nature = n;
+            let mut b = g.boosts(&d);
+            b.big = big;
+            b.skills_on = if skill { 1 << 1 } else { 0 };
+            let h = &g.heroes[i];
+            (h.raw() * h.boost_factor(&d, &b), h.critical_chance(&d))
+        };
+        let plain = |big, skill, w: &mut dyn FnMut(u8, bool, bool) -> (f64, f64)| w(24, big, skill);
+        for (n, big, skill, times) in [(0u8, false, false, NATURE_POWER), (4, true, false, NATURE_BIG), (4, false, false, 1.0), (8, false, true, NATURE_SKILL), (8, true, false, 1.0), (12, true, true, 1.0)] {
+            let base = plain(big, skill, &mut with).0;
+            assert!((with(n, big, skill).0 / base - times).abs() < 1e-9, "{} {big} {skill}", NATURES[n as usize]);
+        }
+        let base = plain(false, false, &mut with).1;
+        assert!((with(16, false, false).1 / base - 1.5).abs() < 0.02);
+        // Bitter ones: gold, but only in the party
+        g.heroes.iter_mut().for_each(|h| h.nature = 24);
+        let gold = g.gold_mult();
+        g.heroes[i].nature = 13;
+        assert_eq!(g.gold_mult(), gold);
+        assert!(g.toggle_party(i) && (g.gold_mult() / gold - 1.0 - NATURE_GOLD).abs() < 1e-9);
+    }
+
+    /// The save without natures, as it was before 2026-12-27.
+    fn without_natures(save: &str) -> String {
+        let mut v: serde_json::Value = serde_json::from_str(save).unwrap();
+        v["heroes"].as_array_mut().unwrap().iter_mut().for_each(|h| {
+            h.as_object_mut().unwrap().remove("nature");
+        });
+        v.to_string()
+    }
+
+    #[test]
+    fn berries_grow_wait_and_work_for_those_who_like_them() {
+        let d = Data::load();
+        assert!(!after(&d, 5).plant(0, 0), "no patch before zone {BERRY_ZONE}");
+        let mut g = after(&d, 60);
+        g.zone = 5;
+        g.auto_advance = false;
+        assert!(g.plant(0, SPICY) && !g.plant(0, SOUR) && !g.plant(9, 0) && !g.plant(1, 99) && g.eat(0).is_none(), "one at a time, and not before it is ripe");
+        assert!(g.plant(1, LEPPA) && g.plant(2, PINAP));
+        let saved = Game::from_json(&d, &g.to_json()).unwrap();
+        assert_eq!((saved.patch, saved.treats), (g.patch, g.treats));
+        // They ripen while the game is closed, and wait
+        g.come_back(&d, 3.0 * 3600.0);
+        assert_eq!(g.patch.map(|p| p.left <= 0.0), [false, true, true]);
+        g.come_back(&d, 30.0 * 3600.0);
+        assert!(g.patch.iter().all(|p| p.berry.is_some() && p.left == 0.0));
+        let (likes, other) = (g.heroes.iter().position(|h| h.flavour() == Some(SPICY)).unwrap(), g.heroes.iter().position(|h| h.flavour() == Some(DRY)).unwrap());
+        g.weather_left = 1e9;
+        let was = (g.hero_dps(&d, likes), g.hero_dps(&d, other), g.gold_mult());
+        assert_eq!(g.eat(0), Some(SPICY));
+        assert!((g.hero_dps(&d, likes) / was.0 - TREAT).abs() < 1e-9 && g.hero_dps(&d, other) == was.1 && g.patch[0] == Plot::default());
+        assert_eq!(g.eat(2), Some(PINAP));
+        assert!((g.gold_mult() / was.2 - PINAP_GOLD).abs() < 1e-9);
+        assert!(g.use_skill(0) && g.skills[0].wait > 0.0 && g.eat(1) == Some(LEPPA) && g.skills[0].wait == 0.0);
+        // Worn off after exactly this long
+        let mut ev = vec![];
+        run_for(&mut g, &d, PINAP_TIME + 1.0, &mut ev);
+        assert!(ev.contains(&Event::TreatOver(SWEET + 1)) && g.treats[SWEET + 1] == 0.0 && g.treat_bits() == 1);
+        run_for(&mut g, &d, TREAT_TIME - PINAP_TIME, &mut ev);
+        assert!(ev.contains(&Event::TreatOver(SPICY)) && g.treat_bits() == 0 && g.stats.berries == 3);
+        // The patch goes on growing after ascending
+        g.plant(1, DRY);
+        g.highest = 401;
+        assert!(g.ascend() && g.patch[1].berry == Some(DRY) && g.has_patch());
+    }
+
+    fn run_for(g: &mut Game, d: &Data, seconds: f64, ev: &mut Vec<Event>) {
+        let mut left = seconds;
+        while left > 0.0 {
+            let dt = g.next_moment(d).min(left);
+            g.step(d, dt, ev);
+            left -= dt;
+        }
     }
 
     #[test]

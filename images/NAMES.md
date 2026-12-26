@@ -2,6 +2,8 @@
 
 Save a picture under one of these names (PNG, WebP or JPG). Capitals, spaces and dots don't matter, and a missing one is fine: the game then draws a badge, or shows no trainer.
 
+The Elite Four's ribbons can be skipped: the games have no pictures of them, so the drawn ones stay. Champion Ribbons from the games fit well as trophies.
+
 Trainers go in `images/trainers`, badges, ribbons and trophies in `images/badges`. Someone who appears twice needs one picture. Badges that exist in more than one region have the region in front.
 
 ## Kanto
@@ -172,4 +174,14 @@ These go in `images/items`. Without one the game shows a letter.
 
 `Life Orb.png`, `Amulet Coin.png`, `Scope Lens.png`, `Silk Scarf.png` (used for every Plate), `Focus Band.png`, `Power Herb.png`, `Shiny Charm.png`, `Expert Belt.png`, `Lucky Egg.png`, `Luck Incense.png`, `Quick Claw.png`, `Destiny Knot.png`, `Macho Brace.png`
 
-`Master Ball.png` in the same folder is the symbol that counts how often a shiny was found. Without it the game draws a plain purple ball.
+## Key items
+
+Also in `images/items`: `Key Stone.png`, `GS Ball.png`, `Blue Orb.png`, `Poke Radar.png`, `Dream Mist.png`, `Mega Ring.png`, `Z-Power Ring.png`, `Dynamax Band.png`, `Tera Orb.png`
+
+## Berries
+
+Also in `images/items`: `Figy Berry.png`, `Iapapa Berry.png`, `Wiki Berry.png`, `Aguav Berry.png`, `Mago Berry.png`, `Leppa Berry.png`, `Pinap Berry.png`. Without them the game draws round ones.
+
+## Balls
+
+`Poke Ball.png`, `Great Ball.png`, `Ultra Ball.png` and `Master Ball.png`, also in `images/items`. The first three are for an idea that is not in the game yet. `Master Ball.png` is the symbol that counts how often a shiny was found. Without it the game draws a plain purple ball.

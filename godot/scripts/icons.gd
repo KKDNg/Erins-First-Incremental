@@ -1,5 +1,5 @@
 extends Control
-## Small drawn pictures: a gear, a wrapped present and the weathers.
+## Small drawn pictures: a gear, a wrapped present, the weathers and the berry patch.
 
 var what := "gear"
 var ink := Color.WHITE
@@ -30,10 +30,48 @@ func _cloud(c: Vector2, r: float, col: Color) -> void:
 	draw_rect(Rect2(c + Vector2(-r * 0.55, r * 0.05), Vector2(r * 1.1, r * 0.53)), col)
 
 
+const BERRIES := [Color("#e0562f"), Color("#e3c22a"), Color("#5b6fd6"), Color("#6fb04a"), Color("#ee83b8"), Color("#c93a3a"), Color("#f0a830")]
+
+
+func _leaves(c: Vector2, r: float) -> void:
+	for side in [-1.0, 1.0]:
+		draw_colored_polygon(PackedVector2Array([c, c + Vector2(side * 0.3, -0.34) * r, c + Vector2(side * 0.72, -0.3) * r, c + Vector2(side * 0.42, 0.02) * r]), Color("#4f9a3c") if side < 0 else Color("#66b54c"))
+
+
+func _soil(c: Vector2, r: float) -> void:
+	var pts := PackedVector2Array()
+	for k in 13:
+		pts.append(c + Vector2(0, 0.85) * r + Vector2.from_angle(PI + PI * k / 12.0) * Vector2(0.95, 0.42) * r)
+	draw_colored_polygon(pts, Color("#7a4a24"))
+
+
+func _berry(c: Vector2, r: float, kind: int) -> void:
+	var col: Color = BERRIES[kind]
+	draw_circle(c + Vector2(0, 0.16) * r, r * 0.68, col.darkened(0.3), true, -1.0, true)
+	draw_circle(c + Vector2(0, 0.14) * r, r * 0.6, col, true, -1.0, true)
+	draw_circle(c + Vector2(-0.2, -0.08) * r, r * 0.17, col.lightened(0.5), true, -1.0, true)
+	_leaves(c + Vector2(0, -0.42) * r, r * 0.8)
+
+
 func _draw() -> void:
 	var r := minf(size.x, size.y) * 0.5
 	var c := size * 0.5
+	if what.begins_with("berry"):
+		_berry(c, r, int(what.right(1)))
+		return
+	if what.begins_with("bush"):
+		_soil(c, r)
+		draw_line(c + Vector2(0, 0.5) * r, c + Vector2(0, -0.3) * r, Color("#4f9a3c"), r * 0.12, true)
+		_leaves(c + Vector2(0, 0.25) * r, r)
+		_berry(c + Vector2(0, -0.45) * r, r * 0.5, int(what.right(1)))
+		return
 	match what:
+		"soil":
+			_soil(c, r)
+		"sprout":
+			_soil(c, r)
+			draw_line(c + Vector2(0, 0.5) * r, c + Vector2(0, 0.05) * r, Color("#4f9a3c"), r * 0.12, true)
+			_leaves(c + Vector2(0, 0.1) * r, r)
 		"gear":
 			for i in 8:
 				var d := Vector2.from_angle(TAU * i / 8.0)

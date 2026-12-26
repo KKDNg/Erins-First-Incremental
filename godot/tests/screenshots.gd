@@ -111,6 +111,52 @@ func _new_mechanics() -> void:
 	await _frames(5)
 	_check("collected: " + main.toast_label.text, "brought back" in main.toast_label.text and int(g.job(0)["state"]) == 0 and g.gold() >= before)
 	main.toast_panel.visible = false
+	# Natures and berries
+	await _click(main.tab_berries)
+	await _frames(20)
+	_check("three empty plots", main.berries_page.cards.size() == 3 and main.berries_page.cards[0]["button"].text == "Plant")
+	await _shot("34_berries")
+	await _click(main.berries_page.cards[0]["button"])
+	await _frames(10)
+	await _shot("34b_choose_berry")
+	var liked := 0
+	while not range(1, g.hero_count()).any(func(i: int) -> bool: return g.flavour_of(i) == liked):
+		liked += 1
+	await _click(main.popup.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Plant")[liked])
+	_check("planted", main.popup == null and g.plot_berry(0) == liked and g.plot_left(0) > 14000.0)
+	_edit(func(d: Dictionary) -> void:
+		d["patch"][0]["left"] = 5000.0
+		d["patch"][1] = {"berry": 6, "left": 6000.0}
+		d["patch"][2] = {"berry": 5, "left": 0.0})
+	await _frames(20)
+	await _shot("34c_growing")
+	_edit(func(d: Dictionary) -> void:
+		d["patch"][0]["left"] = 0.4
+		d["patch"][1]["left"] = 0.0)
+	g.tick(1.0)
+	await _frames(20)
+	_check("ripe: " + main.toast_label.text, "ripe" in main.toast_label.text and g.berries_ripe() == 3)
+	await _shot("34d_ripe")
+	var fan: int = range(1, g.hero_count()).filter(func(i: int) -> bool: return g.flavour_of(i) == liked)[0]
+	var plain_dps: float = g.hero_dps(fan)
+	await _click(main.berries_page.cards[0]["button"])
+	_check("eaten: " + main.toast_label.text, absf(g.hero_dps(fan) / plain_dps - 1.5) < 0.001 and g.plot_berry(0) == -1)
+	await _click(main.berries_page.cards[1]["button"])
+	main.toast_panel.visible = false
+	await _frames(20)
+	_check("the times show under the weather", main.treat_box.visible and main._treat_times.size() == 2 and main._treat_times[0].text.begins_with("29:"))
+	await _shot("34e_eaten")
+	await _click(main.tab_heroes)
+	await _frames(20)
+	main._refresh_upgrades(main.rows[fan])
+	print(main._upgrade_text(fan, 1).replace("\n", " / "))
+	_check("a nature on every row, and it glows", main.rows[fan]["upgrades"].kinds[1] == 7 + liked and main.rows[fan]["upgrades"].states[1] == 2)
+	await _shot("34f_hearts")
+	await _click(main.tab_keys)
+	await _frames(20)
+	await _shot("35_key_items")
+	await _click(main.tab_jobs)
+	await _frames(10)
 	# An Egg from the Day Care
 	_edit(func(d: Dictionary) -> void:
 		d["jobs"][0] = {"wants": 1, "length": 2, "points": false, "egg": true, "name": 3, "team": [], "worth": 0.0, "left": 0.0})
@@ -258,7 +304,7 @@ func _new_mechanics() -> void:
 	await _frames(10)
 	_check("left the tower: " + main.toast_label.text, not g.in_battle() and g.tower_floors() == 0)
 	main.toast_panel.visible = false
-	# Options: a save code brings everything back
+	# Options, how it works, and starting over
 	await _click(main.gear_button)
 	await _frames(5)
 	_check("the options open with a click", main.popup != null)
@@ -266,19 +312,9 @@ func _new_mechanics() -> void:
 	await _frames(10)
 	await _shot("26b_how_it_works")
 	await _click(_button("Back"))
-	await _click(_button("Key Items"))
-	await _frames(10)
-	await _shot("26c_key_items")
-	await _click(_button("Close"))
-	await _click(main.gear_button)
 	await _frames(20)
 	await _shot("26_options")
-	var code: String = main.options.code()
 	var zone: int = g.highest_zone()
-	print("save code: %d letters" % code.length())
-	g.reset()
-	_check("nonsense is refused", not main.options.load_code("hello") and not main.options.load_code("ERIN1-aGVsbG8gd29ybGQgdGhpcyBpcyBub3QgYSBzYXZl"))
-	_check("the code brings the game back", main.options.load_code("  " + code + "\n") and g.highest_zone() == zone and main.rows.size() == g.hero_count())
 	main.options._start_over()
 	_check("one press does not start over", g.highest_zone() == zone)
 	main.options._over = Button.new()
@@ -422,7 +458,7 @@ func _run() -> void:
 	var ember: int = g.hero_moves(2)[0]
 	_check("Charmander's first move is Ember at level 90", g.move_name(ember) == "Ember" and g.move_level(2, ember) == 90)
 	var was: float = g.hero_dps(2)
-	main._on_upgrade(2, 1)
+	main._on_upgrade(2, 2)
 	_check("Ember adds 60%, as Charmander is Fire too", absf(g.hero_dps(2) / was - 1.6) < 0.001)
 	main._on_skill(4)
 	_check("Grass boost: " + main.toast_label.text, g.skill_time_left(4) > 0.0)
@@ -438,15 +474,15 @@ func _run() -> void:
 	var strip: Control = main.rows[1]["upgrades"]
 	print("Venusaur, first upgrade: ", strip._get_tooltip(Vector2(5, 5)).replace("\n", " / "))
 	_check("Venusaur's ability comes first", strip._get_tooltip(Vector2(5, 5)).begins_with("Overgrow (Ability)"))
-	_check("Venusaur knows what its earlier forms could learn", strip._get_tooltip(strip._corner(1) + Vector2(5, 5)).begins_with("Evolution"))
+	_check("Venusaur knows what its earlier forms could learn", strip._get_tooltip(strip._corner(2) + Vector2(5, 5)).begins_with("Evolution"))
 	var ch: Control = main.rows[2]["upgrades"]
 	print("Charmander: ", range(ch.kinds.size()).map(func(k: int) -> String: return main._upgrade_text(2, k).replace("\n", " / ")))
-	_check("Ember's picture shows it is learned", ch.states[1] == 3 and ch.kinds[1] == 4 and ch.kinds[3] == 0 and ch.kinds[0] == 5)
+	_check("Ember's picture shows it is learned", ch.states[2] == 3 and ch.kinds[2] == 4 and ch.kinds[4] == 0 and ch.kinds[0] == 5 and ch.kinds[1] >= 7)
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
-	click.position = ch._corner(2) + Vector2(10, 10)
+	click.position = ch._corner(3) + Vector2(10, 10)
 	ch._gui_input(click)
-	_check("clicking one you can't have says what it is: " + main.toast_label.text.replace("\n", " / "), "Needs Level" in main.toast_label.text or ch.states[2] == 3)
+	_check("clicking one you can't have says what it is: " + main.toast_label.text.replace("\n", " / "), "Needs Level" in main.toast_label.text or ch.states[3] == 3)
 	var move := InputEventMouseMotion.new()
 	move.position = ch.get_global_transform_with_canvas() * Vector2(15, 15)
 	move.global_position = move.position
