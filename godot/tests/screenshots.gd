@@ -32,6 +32,17 @@ func _until(what: String, done: Callable, seconds := 12.0) -> void:
 		await process_frame
 
 
+func _click(on: Control) -> void:
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = on.get_global_transform_with_canvas() * (on.size / 2.0)
+		e.global_position = e.position
+		root.push_input(e)
+		await _frames(2)
+
+
 func _check(what: String, ok: bool) -> void:
 	print("ok      " if ok else "FAILED  ", what)
 
@@ -265,9 +276,21 @@ func _run() -> void:
 	for i in range(1, 9):
 		main._on_party(i)
 	_check("a party of 6, x3: " + main.toast_label.text, g.party().size() == 6 and absf(g.hero_dps(2) / alone - 3.0) < 0.01)
-	main._on_party_slot(5)
 	main.hero_scroll.scroll_vertical = 0
 	await _frames(20)
+	# The same with real mouse clicks: the slot at the top, the button on the row, and the picture.
+	var first: int = g.party()[0]
+	await _click(main.party_slots[0]["button"])
+	_check("clicking a slot takes it out", g.party().size() == 5 and first not in g.party())
+	await _click(main.rows[first]["party"])
+	_check("clicking + Party puts it in", first in g.party() and main.rows[first]["party"].text == "In Party")
+	await _click(main.rows[first]["party"])
+	_check("clicking In Party takes it out", first not in g.party() and main.rows[first]["party"].text == "+ Party")
+	await _click(main.rows[first]["picture"])
+	_check("clicking the picture puts it in", first in g.party())
+	await _click(main.rows[2]["party"])
+	main.toast_panel.visible = false
+	await _frames(5)
 	await _shot("12b_party")
 	_edit(func(d: Dictionary) -> void:
 		d["gold"] = 1e42
