@@ -118,6 +118,11 @@ jobs:
           python3 tools/web_pics.py godot/pics export/web/pics
           python3 tools/web_pics.py godot/shiny export/web/shiny
 
+      - name: Play the finished website in Chrome (stops here if it is broken)
+        run: |
+          npm install --no-save --silent puppeteer-core@24
+          node tools/web_check.mjs export/web
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: export/web

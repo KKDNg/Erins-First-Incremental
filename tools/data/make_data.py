@@ -1,4 +1,4 @@
-"""Makes data/dex.json (types), chart.json, moves.json, move_types.json, attack.json, speed.json and leagues.json.
+"""Makes data/dex.json (types), chart.json, moves.json, move_types.json, attack.json, speed.json, abilities.json, mega.json and leagues.json.
 
     python3 tools/data/make_data.py <folder with the PokeAPI CSV files>
 
@@ -73,6 +73,27 @@ for r in R("pokemon_stats"):
     if int(r["pokemon_id"]) <= 1025: S.setdefault(int(r["pokemon_id"]), {})[r["stat_id"]] = int(r["base_stat"])
 json.dump([max(S[i]["2"], S[i]["4"]) for i in range(1, 1026)], open(OUT / "attack.json", "w"), separators=(",", ":"))
 json.dump([S[i]["6"] for i in range(1, 1026)], open(OUT / "speed.json", "w"), separators=(",", ":"))
+
+# Abilities: one per creature. Weather makers first, then a few famous ones, then its first ability.
+aname = {r["ability_id"]: r["name"].replace("\u2019", "'") for r in R("ability_names") if r["local_language_id"] == "9"}
+kinds = {}
+for line in open(HERE / "abilities.txt", encoding="utf-8"):
+    if line.strip() and not line.startswith("#"):
+        k, names = line.split(":")
+        for n in names.split(","): kinds[n.strip()] = (k.split() + ["0"])[:2]
+has = {}
+for r in R("pokemon_abilities"):
+    if int(r["pokemon_id"]) <= 1025: has.setdefault(int(r["pokemon_id"]), []).append((int(r["slot"]), aname[r["ability_id"]]))
+FAMOUS = {"Huge Power", "Pure Power", "Adaptability", "Tinted Lens", "Super Luck", "Technician"}
+def ability(i):
+    a = [n for _, n in sorted(has[i])]; open_ = [n for s, n in sorted(has[i]) if s < 3]
+    return next((n for n in a if kinds.get(n, [""])[0] == "brings"), next((n for n in open_ if n in FAMOUS), a[0]))
+of = [ability(i) for i in range(1, 1026)]
+names = sorted(set(of))
+json.dump({"abilities": [[n, kinds.get(n, ["power", "130"])[0], int(kinds.get(n, ["power", "130"])[1])] for n in names], "of": [names.index(n) for n in of]},
+          open(OUT / "abilities.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+species = {r["id"]: int(r["species_id"]) for r in R("pokemon")}
+json.dump(sorted({species[f["pokemon_id"]] for f in R("pokemon_forms") if f["is_mega"] == "1" or "primal" in f["form_identifier"]}), open(OUT / "mega.json", "w"), separators=(",", ":"))
 
 plain = lambda s: re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower())
 number = {plain(e[0]): i for i, e in enumerate(dex, 1)}

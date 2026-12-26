@@ -10,7 +10,7 @@
 //!   Later heroes cost more and hit harder. Damage also scales with the creature's better attack stat.
 //! - Moves are learned (bought) at 10 times the level they have in the real games. Attacks raise that hero's
 //!   damage by their power in percent, and half as much again if they have the same type as the hero; other moves
-//!   give the whole team 2%.
+//!   give the whole team 1%.
 //! - A hero hits with the better of its types against the creature in front of it.
 //! - Type skills: having a hero of a type unlocks that type's skill, which doubles the damage of all
 //!   heroes of the type for a while and then recharges. Dark and Steel come with Gen 2, Fairy with Gen 6, and
@@ -33,8 +33,10 @@
 //! - Evolving keeps the level and price, and everything the earlier forms could have learned counts as learned.
 //! - Ascension: from the first gym on you can start the journey again for Battle Points. They buy held items, which
 //!   are kept for good, as are badges and shinies. Unspent points raise damage too, but only half as much.
+//! - Weather, abilities, Mega Evolution, gifts, jobs, the Pokédex bonus, Pokérus and the Battle Tower are in `mechanics.rs`.
 //! - There is no clicking or tapping on monsters. The game goes on just the same while it is closed.
 
+use crate::mechanics::*;
 use serde::{Deserialize, Serialize};
 
 pub const TYPES: usize = 18;
@@ -113,7 +115,7 @@ pub const POWER_DIV: f64 = 100.0;
 /// An attack of the same type as the hero has this many times the power, as in the real games.
 pub const SAME_TYPE: f64 = 1.5;
 /// Every other move multiplies the whole team's damage by this.
-pub const TEAM_MOVE: f64 = 1.02;
+pub const TEAM_MOVE: f64 = 1.01;
 /// Pay Day and friends raise gold instead.
 pub const GOLD_MOVE: f64 = 1.25;
 const GOLD_MOVES: [&str; 3] = ["Pay Day", "Make It Rain", "Happy Hour"];
@@ -237,6 +239,10 @@ pub struct Creature {
     /// Every move of the forms before it (the ones earlier in the Pokédex). All of these count from the start, on
     /// top of its own list, so there is never a reason to put off evolving.
     pub inherited: Vec<u16>,
+    /// Position in `Data::abilities`.
+    pub ability: usize,
+    /// Whether it can Mega Evolve (or go through Primal Reversion).
+    pub mega: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -293,6 +299,7 @@ pub struct Data {
     pub crowns: Vec<[f32; 3]>,
     pub dex: Vec<Creature>,
     pub moves: Vec<Move>,
+    pub abilities: Vec<Ability>,
     /// chart[attacker][defender] multiplier.
     pub chart: [[f64; TYPES]; TYPES],
     pub regions: Vec<Region>,
@@ -319,6 +326,13 @@ impl Data {
             learn: Vec<Vec<(u32, u16)>>,
         }
         let moves: RawMoves = serde_json::from_str(include_str!("../../data/moves.json")).expect("data/moves.json");
+        #[derive(Deserialize)]
+        struct RawAbilities {
+            abilities: Vec<(String, String, u32)>,
+            of: Vec<usize>,
+        }
+        let abilities: RawAbilities = serde_json::from_str(include_str!("../../data/abilities.json")).expect("data/abilities.json");
+        let mega: Vec<u32> = serde_json::from_str(include_str!("../../data/mega.json")).expect("data/mega.json");
         let dex: Vec<Creature> = raw
             .iter()
             .enumerate()
@@ -338,6 +352,8 @@ impl Data {
                     speed: speed[i],
                     learns: moves.learn[i].iter().map(|&(level, m)| (level * MOVE_LEVELS, m)).collect(),
                     inherited: vec![],
+                    ability: abilities.of[i],
+                    mega: mega.contains(&(i as u32 + 1)),
                 }
             })
             .collect();
@@ -367,7 +383,8 @@ impl Data {
         let regions = serde_json::from_str(include_str!("../../data/leagues.json")).expect("data/leagues.json");
         let balance = serde_json::from_str(include_str!("../../data/balance.json")).expect("data/balance.json");
         let crowns = serde_json::from_str(include_str!("../../data/crowns.json")).expect("data/crowns.json");
-        let mut d = Data { dex, moves, chart, regions, balance, region_ends: [151, 251, 386, 493, 649, 721, 809, 905, 1025], curve: vec![], finals: vec![false], final_of_family: vec![0], crowns };
+        let abilities = abilities.abilities.into_iter().map(|(name, kind, x)| read_ability(name, &kind, x)).collect();
+        let mut d = Data { dex, moves, abilities, chart, regions, balance, region_ends: [151, 251, 386, 493, 649, 721, 809, 905, 1025], curve: vec![], finals: vec![false], final_of_family: vec![0], crowns };
         for n in 1..=d.dex.len() as u32 {
             d.finals.push(!d.dex.iter().any(|c| c.evolves_from == n));
         }
@@ -417,10 +434,15 @@ impl Data {
         matches!(m.kind, MoveKind::Attack(_)) && self.creature(number).is_some_and(|c| c.types.contains(&m.type_))
     }
 
+    /// How much more power this creature's attacks of its own type have.
+    pub fn same_type_power(&self, number: u32) -> f64 {
+        if self.ability(number).is_some_and(|a| a.kind == AbilityKind::Adapt) { ADAPT_POWER } else { SAME_TYPE }
+    }
+
     /// What knowing a move multiplies this creature's own damage by.
     pub fn move_mult(&self, number: u32, m: u16) -> f64 {
         match self.moves[m as usize].kind {
-            MoveKind::Attack(x) if self.same_type(number, m) => 1.0 + (x - 1.0) * SAME_TYPE,
+            MoveKind::Attack(x) if self.same_type(number, m) => 1.0 + (x - 1.0) * self.same_type_power(number),
             MoveKind::Attack(x) => x,
             _ => 1.0,
         }
@@ -433,7 +455,13 @@ impl Data {
 
     /// How often this creature lands a critical hit, from 0 to 1. The Trainer never does.
     pub fn critical_chance(&self, number: u32) -> f64 {
-        self.creature(number).map_or(0.0, |c| c.speed as f64 / CRITICAL_ODDS as f64)
+        self.critical_points(number) as f64 / CRITICAL_ODDS as f64
+    }
+
+    /// The same out of CRITICAL_ODDS: its base Speed, twice that with the right ability.
+    fn critical_points(&self, number: u32) -> u32 {
+        let twice = self.ability(number).is_some_and(|a| a.kind == AbilityKind::Crit);
+        self.creature(number).map_or(0, |c| (c.speed * if twice { 2 } else { 1 }).min(CRITICAL_ODDS))
     }
 
     /// HP times the zone's gold bonus: what prices in this zone are based on.
@@ -458,7 +486,8 @@ impl Data {
 
     /// How well a hero hits creature `sp`: the better of its types. The Trainer has no type: always 1.
     pub fn hero_effectiveness(&self, number: u32, sp: usize) -> f64 {
-        self.creature(number).map_or(1.0, |c| c.types.iter().map(|&t| self.effectiveness(t, sp)).fold(0.0, f64::max))
+        let least = if self.ability(number).is_some_and(|a| a.kind == AbilityKind::Wide) { 1.0 } else { 0.0 };
+        self.creature(number).map_or(1.0, |c| c.types.iter().map(|&t| self.effectiveness(t, sp)).fold(least, f64::max))
     }
 
     pub fn dex_of(&self, zone: u32) -> usize {
@@ -564,7 +593,7 @@ impl Data {
 }
 
 /// What the next BP_AHEAD zones would add to the waiting points, and at least 1.
-fn bp_ahead(zone: u32) -> f64 {
+pub fn bp_ahead(zone: u32) -> f64 {
     let more = |z: u32| (z as f64 / BP_ZONE).powf(BP_POWER);
     (more(zone + BP_AHEAD) - more(zone)).round().max(1.0)
 }
@@ -575,7 +604,7 @@ fn bp_for(beaten: u32) -> f64 {
 }
 
 /// Fast and good enough: xorshift. `x` must not be 0.
-fn next_random(x: &mut u32) -> u32 {
+pub fn next_random(x: &mut u32) -> u32 {
     *x ^= *x << 13;
     *x ^= *x >> 17;
     *x ^= *x << 5;
@@ -638,6 +667,16 @@ pub struct Hero {
     pub shiny: u32,
     #[serde(skip)]
     pub in_party: bool,
+    /// Mega Evolved, or away on a job. `Game` has the originals of these too.
+    #[serde(skip)]
+    pub mega: bool,
+    #[serde(skip)]
+    pub away: bool,
+    /// Has had Pokérus.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub virus: bool,
+    #[serde(skip)]
+    pub ability: Option<AbilityKind>,
     // Worked out from the above by `refresh`, so damage is quick to add up.
     #[serde(skip)]
     pub first_cost: f64,
@@ -660,6 +699,10 @@ impl Hero {
             known: vec![],
             shiny: 0,
             in_party: false,
+            mega: false,
+            away: false,
+            virus: false,
+            ability: None,
             first_cost: 0.0,
             damage: 0.0,
             mult: 1.0,
@@ -677,6 +720,10 @@ impl Hero {
             Some(c) => (DAMAGE_SCALE * d.hero_value(self.joined_as).powf(DAMAGE_POWER) * c.attack / AVERAGE_ATTACK * if c.legendary { LEGENDARY_DAMAGE } else { 1.0 }).ceil(),
         };
         (self.mult, self.team_moves, self.gold_moves) = (1.0, 0, 0);
+        self.ability = d.ability(self.number).map(|a| a.kind);
+        if let Some(AbilityKind::Power(x)) = self.ability {
+            self.mult = x;
+        }
         let Some(c) = d.creature(self.number) else { return };
         self.known.retain(|&m| c.learns.iter().any(|l| l.1 == m)); // anything else is inherited
         for &m in c.inherited.iter().chain(&self.known) {
@@ -712,18 +759,16 @@ impl Hero {
 
     /// Damage per second with types, badges and skills, before what boosts the whole team.
     fn damage_with(&self, d: &Data, eff: &[f64; TYPES], b: &Boosts) -> f64 {
-        let Some(c) = d.creature(self.number) else { return self.raw() };
-        let (mut e, mut m) = (0.0f64, self.raw());
-        for &t in &c.types {
-            e = e.max(eff[t]);
-            m *= b.by_type[t];
-        }
-        e * m
+        self.raw() * self.type_factor(d, eff) * self.boost_factor(d, b)
     }
 
     /// The same at another level.
     pub fn raw_at(&self, level: u32) -> f64 {
-        self.damage * level as f64 * level_mult(level) * self.mult * (1.0 + SHINY_BOOST * self.shiny as f64) * if self.in_party { PARTY_BOOST } else { 1.0 }
+        self.damage * level as f64 * level_mult(level) * self.mult * (1.0 + SHINY_BOOST * self.shiny as f64) 
+            * if self.in_party { PARTY_BOOST } else { 1.0 }
+            * if self.mega { MEGA_BOOST } else { 1.0 }
+            * if self.virus { VIRUS_BOOST } else { 1.0 }
+            * if self.away { 0.0 } else { 1.0 }
     }
 }
 
@@ -807,6 +852,13 @@ pub enum Event {
     ShinyBeaten { number: u32, first: bool },
     /// The Big creature just beaten carried this many Battle Points. They wait for the next ascension.
     PointsFound(f64),
+    GiftArrived,
+    GiftOpened(Gift),
+    /// The monsters on this job are back.
+    JobDone(usize),
+    /// This creature caught Pokérus.
+    Virus(u32),
+    TowerWon { floor: u32, points: f64 },
     RoamerNear(u32),
     RoamerFight(u32),
     RoamerBeaten { number: u32, points: f64 },
@@ -907,6 +959,32 @@ pub struct Game {
     /// Fighting it now.
     #[serde(default)]
     pub roaming: bool,
+    /// The weather outside, and seconds until it changes.
+    #[serde(default)]
+    pub weather: usize,
+    #[serde(default)]
+    pub weather_left: f64,
+    /// Mystery gifts waiting, seconds until the next, and seconds of X Attack left.
+    #[serde(default)]
+    pub gifts: u32,
+    #[serde(default = "first_gift")]
+    pub gift_wait: f64,
+    #[serde(default)]
+    pub x_attack: f64,
+    #[serde(default)]
+    pub jobs: Vec<Job>,
+    /// The Mega Evolved hero, by its place in the list.
+    #[serde(default)]
+    pub mega: Option<usize>,
+    /// Highest zone ever reached, in all ascensions.
+    #[serde(default)]
+    pub best_ever: u32,
+    /// Seconds in which party members can still give each other Pokérus.
+    #[serde(default)]
+    pub virus_left: f64,
+    /// Floors of the Battle Tower beaten.
+    #[serde(default)]
+    pub tower: u32,
     /// The party: places in the list of heroes.
     #[serde(default)]
     pub party: Vec<usize>,
@@ -943,6 +1021,10 @@ fn first_random() -> u32 {
     0x9e37_79b9
 }
 
+fn first_gift() -> f64 {
+    GIFT_WAIT
+}
+
 fn first_roamer() -> f64 {
     ROAM_FIRST
 }
@@ -956,6 +1038,10 @@ impl Default for Game {
             known: vec![],
             shiny: 0,
             in_party: false,
+            mega: false,
+            away: false,
+            virus: false,
+            ability: None,
             first_cost: TRAINER_COST,
             damage: TRAINER_DAMAGE,
             mult: 1.0,
@@ -985,6 +1071,16 @@ impl Default for Game {
             roamer: None,
             roam_wait: ROAM_FIRST,
             roaming: false,
+            weather: 0,
+            weather_left: WEATHER_TIME,
+            gifts: 0,
+            gift_wait: GIFT_WAIT,
+            x_attack: 0.0,
+            jobs: vec![],
+            mega: None,
+            best_ever: 1,
+            virus_left: 0.0,
+            tower: 0,
             party: vec![],
             bp: 0.0,
             bp_earned: 0.0,
@@ -1012,11 +1108,16 @@ pub enum Qty {
 pub struct Boosts {
     pub all: f64,
     pub by_type: [f64; TYPES],
+    /// What abilities look at: the weather, whether the creature is Big or a trainer's, and which skills are on (one bit each).
+    pub weather: usize,
+    pub big: bool,
+    pub skills_on: u32,
 }
 
 impl Boosts {
-    pub fn of(&self, types: &[usize]) -> f64 {
-        types.iter().map(|&t| self.by_type[t]).product::<f64>() * self.all
+    /// The same against a Big creature or a trainer's.
+    pub fn against_big(self) -> Boosts {
+        Boosts { big: true, ..self }
     }
 }
 
@@ -1071,7 +1172,7 @@ impl Game {
 
     /// Creature `number` joins after its Big version is beaten for the first time. It takes the place of the
     /// creature it evolves from, keeping the level and price, and knows everything that one could have learned.
-    fn recruit(&mut self, data: &Data, number: u32, ev: &mut Vec<Event>) {
+    pub(crate) fn recruit(&mut self, data: &Data, number: u32, ev: &mut Vec<Event>) {
         if self.heroes.iter().any(|h| h.number == number) {
             return;
         }
@@ -1140,7 +1241,7 @@ impl Game {
     }
 
     /// Add this many points on average to the ones waiting. 1.4 means 1, and 2 every now and then.
-    fn find_points(&mut self, average: f64) -> f64 {
+    pub fn find_points(&mut self, average: f64) -> f64 {
         let n = (average + self.random() as f64 / (u32::MAX as f64 + 1.0)).floor();
         self.bp_found += n;
         n
@@ -1158,10 +1259,14 @@ impl Game {
 
     /// Start the journey again for Battle Points. Badges, shinies, held items and Battle Points stay.
     pub fn ascend(&mut self) -> bool {
-        let gain = self.bp_waiting();
-        if gain <= 0.0 || self.busy() {
+        if self.bp_waiting() <= 0.0 || self.busy() {
             return false;
         }
+        // Points that monsters have brought back from a job are not lost
+        for j in self.jobs.iter().filter(|j| j.points && !j.team.is_empty() && j.left <= 0.0) {
+            self.bp_found += (bp_ahead(self.highest) * JOB_POINTS[j.length] * j.worth).round().max(1.0);
+        }
+        let gain = self.bp_waiting();
         let old = std::mem::take(self);
         *self = Game {
             bp: old.bp + gain,
@@ -1173,6 +1278,13 @@ impl Game {
             shinies: old.shinies,
             random: old.random,
             stats: old.stats,
+            best_ever: old.best_ever.max(old.highest),
+            tower: old.tower,
+            weather: old.weather,
+            weather_left: old.weather_left,
+            gifts: old.gifts,
+            gift_wait: old.gift_wait,
+            x_attack: old.x_attack,
             ..Game::default()
         };
         true
@@ -1313,7 +1425,7 @@ impl Game {
 
     // ----- shinies -----
 
-    fn random(&mut self) -> u32 {
+    pub fn random(&mut self) -> u32 {
         next_random(&mut self.random)
     }
 
@@ -1335,7 +1447,7 @@ impl Game {
     }
 
     /// Gold for this many seconds in the best zone.
-    fn treasure(&self, data: &Data, seconds: f64) -> f64 {
+    pub fn treasure(&self, data: &Data, seconds: f64) -> f64 {
         let best = if is_boss(self.highest) { self.highest - 1 } else { self.highest };
         let (gold, time) = self.farm(data, best);
         (gold / time * seconds).floor()
@@ -1391,12 +1503,12 @@ impl Game {
     }
 
     /// Whether the clock for the next one is running. It waits for you, and there is only one at a time.
-    fn roam_clock_runs(&self) -> bool {
+    pub fn roam_clock_runs(&self) -> bool {
         self.highest > ROAM_ZONE && !self.roaming && self.roam_wait > 0.0
     }
 
     /// Returns true when one has just come near.
-    fn pass_roam_time(&mut self, data: &Data, dt: f64) -> bool {
+    pub fn pass_roam_time(&mut self, data: &Data, dt: f64) -> bool {
         if !self.roam_clock_runs() {
             return false;
         }
@@ -1420,6 +1532,7 @@ impl Game {
         let mut plain = self.clone();
         plain.skills = [Skill::default(); SKILLS];
         plain.party.clear();
+        (plain.x_attack, plain.weather, plain.weather_left) = (0.0, NO_WEATHER, 0.0);
         plain.show_party();
         plain.average(data, &[1.0; TYPES], &plain.boosts(data))
     }
@@ -1480,7 +1593,7 @@ impl Game {
 
     /// Put a hero in the party or take it out. Not the Trainer, not during a battle, and at most PARTY.
     pub fn toggle_party(&mut self, i: usize) -> bool {
-        if i == 0 || i >= self.heroes.len() || self.busy() {
+        if i == 0 || i >= self.heroes.len() || self.busy() || self.heroes[i].away {
             return false;
         }
         match self.party.iter().position(|&p| p == i) {
@@ -1497,6 +1610,8 @@ impl Game {
     pub fn show_party(&mut self) {
         for (i, h) in self.heroes.iter_mut().enumerate() {
             h.in_party = self.party.contains(&i);
+            h.mega = self.mega == Some(i);
+            h.away = self.jobs.iter().any(|j| j.left > 0.0 && j.team.contains(&i));
         }
     }
 
@@ -1514,7 +1629,7 @@ impl Game {
 
     /// What all badges together do: everyone's multiplier and each type's.
     pub fn badge_boosts(&self, data: &Data) -> Boosts {
-        let mut b = Boosts { all: 1.0, by_type: [1.0; TYPES] };
+        let mut b = Boosts { all: 1.0, by_type: [1.0; TYPES], weather: NO_WEATHER, big: false, skills_on: 0 };
         for (r, region) in data.regions.iter().enumerate().filter(|(r, _)| self.badges[*r] != 0) {
             for (w, t) in region.trainers.iter().enumerate().filter(|(w, _)| self.has_badge(r, *w)) {
                 if w == CHAMPION {
@@ -1555,7 +1670,7 @@ impl Game {
         true
     }
 
-    fn start_battle(&mut self, data: &Data, r: usize, who: usize, ev: &mut Vec<Event>) {
+    pub fn start_battle(&mut self, data: &Data, r: usize, who: usize, ev: &mut Vec<Event>) {
         self.battle = Some(Battle { region: r, who, mon: 0 });
         ev.push(Event::BattleStarted { region: r, who });
         self.spawn_opponent(data, self.battle_time(who), BATTLE_INTRO, ev);
@@ -1574,13 +1689,14 @@ impl Game {
 
     fn spawn_opponent(&mut self, data: &Data, timer: f64, intro: f64, ev: &mut Vec<Event>) {
         let b = self.battle.unwrap();
-        let hp = self.team_hp(data, b.region, b.who)[b.mon];
+        let (number, hp) = self.opponents(data, b.region, b.who)[b.mon];
+        let gold_zone = if b.region == TOWER { self.highest } else { data.region_ends[b.region] * PER };
         self.monster = Some(Monster {
             hp,
             max: hp,
-            gold: data.gold_for(data.region_ends[b.region] * PER, hp),
+            gold: if b.region == TOWER { data.gold_for(gold_zone, self.zone_hp(data, gold_zone)) } else { data.gold_for(gold_zone, hp) },
             boss: true,
-            sp: data.regions[b.region].trainers[b.who].team[b.mon].0 as usize - 1,
+            sp: number as usize - 1,
             timer,
             dead: 0.0,
             appear: APPEAR,
@@ -1593,10 +1709,15 @@ impl Game {
     /// One of the trainer's creatures is beaten: the next one, or the win.
     fn next_opponent(&mut self, data: &Data, ev: &mut Vec<Event>) {
         let Battle { region: r, who, mon } = self.battle.unwrap();
-        if mon + 1 < data.regions[r].trainers[who].team.len() {
+        if mon + 1 < self.opponents(data, r, who).len() {
             self.battle.as_mut().unwrap().mon += 1;
             let timer = self.monster.as_ref().map_or(0.0, |m| m.timer);
             return self.spawn_opponent(data, timer, 0.0, ev);
+        }
+        if r == TOWER {
+            self.win_tower(data, ev);
+            self.battle = None;
+            return self.spawn(data, ev);
         }
         let first = !self.has_badge(r, who);
         self.badges[r] |= 1 << who;
@@ -1627,8 +1748,16 @@ impl Game {
         b.by_type[self.plate] *= 1.0 + self.item(PLATE);
         b.all *= SHINY_TEAM.powi(self.shiny_families() as i32);
         b.all *= TEAM_MOVE.powi(self.on_team().map(|h| h.team_moves).sum());
+        b.all *= TEAM_ABILITY.powi(self.on_team().filter(|h| h.ability == Some(AbilityKind::Team)).count() as i32);
+        b.all *= self.dex_mult(data) * if self.x_attack > 0.0 { X_ATTACK } else { 1.0 };
+        b.weather = self.weather_now();
+        b.big = self.monster.as_ref().is_some_and(|m| m.boss);
+        if b.weather < WEATHERS {
+            WEATHER_TYPES[b.weather].iter().for_each(|&t| b.by_type[t] *= WEATHER_BOOST);
+        }
         for t in 0..TYPES {
             if self.skills[t].on > 0.0 {
+                b.skills_on |= 1 << t;
                 b.by_type[t] *= SKILL_BOOST;
             }
         }
@@ -1639,18 +1768,21 @@ impl Game {
     }
 
     pub fn gold_mult(&self) -> f64 {
-        GOLD_MOVE.powi(self.on_team().map(|h| h.gold_moves).sum()) * (1.0 + self.item(AMULET_COIN))
+        GOLD_MOVE.powi(self.on_team().map(|h| h.gold_moves).sum())
+            * GOLD_ABILITY.powi(self.on_team().filter(|h| h.ability == Some(AbilityKind::Gold)).count() as i32)
+            * (1.0 + self.item(AMULET_COIN))
     }
 
     /// Heroes with at least one level. Others do nothing yet, not even with moves they know from the start.
     fn on_team(&self) -> impl Iterator<Item = &Hero> {
-        self.heroes.iter().filter(|h| h.level > 0)
+        self.heroes.iter().filter(|h| h.level > 0 && !h.away)
     }
 
     /// Damage per second of hero `i` with every boost, before effectiveness.
     pub fn hero_dps(&self, data: &Data, i: usize) -> f64 {
         let h = &self.heroes[i];
-        h.raw() * self.boosts(data).of(data.creature(h.number).map_or(&[], |c| &c.types))
+        let b = self.boosts(data);
+        h.raw() * h.boost_factor(data, &b) * b.all
     }
 
     /// Damage hero `i` would gain from one more level, before effectiveness.
@@ -1658,7 +1790,8 @@ impl Game {
         let h = &self.heroes[i];
         let mut up = h.clone();
         up.level += 1;
-        (up.raw() - h.raw()) * self.boosts(data).of(data.creature(h.number).map_or(&[], |c| &c.types))
+        let b = self.boosts(data);
+        (up.raw() - h.raw()) * h.boost_factor(data, &b) * b.all
     }
 
     /// Total damage per second against the current monster: the flat base plus every hero.
@@ -1697,9 +1830,10 @@ impl Game {
     }
 
     /// Creatures the team is weak against pay more, and easy ones less, in proportion to the time they take.
-    /// That makes gold per hour the same whatever the types are.
+    /// That makes gold per hour the same whatever the types are. What only works against Big ones does not count as
+    /// normal, so they never pay better than the zone before them.
     pub fn matchup_gold(&self, data: &Data, sp: usize, b: &Boosts) -> f64 {
-        self.average(data, &[1.0; TYPES], b) / self.average_dps(data, sp, b)
+        self.average(data, &[1.0; TYPES], &Boosts { big: false, ..*b }) / self.average_dps(data, sp, b)
     }
 
     fn average(&self, data: &Data, eff: &[f64; TYPES], b: &Boosts) -> f64 {
@@ -1724,8 +1858,8 @@ impl Game {
     fn roll_criticals(&mut self, data: &Data, ev: &mut Vec<Event>) {
         self.critical.clear();
         let mut luck = self.random;
-        for (i, h) in self.heroes.iter().enumerate().filter(|(_, h)| h.level > 0 && h.number != TRAINER) {
-            if next_random(&mut luck) >> (32 - CRITICAL_ODDS.trailing_zeros()) < data.dex[h.number as usize - 1].speed {
+        for (i, h) in self.heroes.iter().enumerate().filter(|(_, h)| h.level > 0 && h.number != TRAINER && !h.away) {
+            if next_random(&mut luck) >> (32 - CRITICAL_ODDS.trailing_zeros()) < data.critical_points(h.number) {
                 self.critical.push(i);
             }
         }
@@ -1766,6 +1900,7 @@ impl Game {
     /// Put the zone's creature on screen.
     pub fn spawn(&mut self, data: &Data, ev: &mut Vec<Event>) {
         self.hp_note = Some((self.highest, data.gold_level(self.highest)));
+        self.turn_weather();
         let z = self.zone;
         let boss = is_boss(z);
         let hp = self.zone_hp(data, z);
@@ -1821,6 +1956,7 @@ impl Game {
                 self.next = Some(Next { zone: self.zone, shiny, carry: if shiny { 0.0 } else { (left - more * max).max(0.0) } });
             }
         }
+        self.look_for_virus(1.0, ev);
         let lucky = self.item(LUCK_INCENSE) > 0.0 && (self.random() as f64) < self.item(LUCK_INCENSE) * u32::MAX as f64;
         let mut gold = each * count * if lucky { LUCKY_GOLD } else { 1.0 };
         if shiny {
@@ -1861,6 +1997,7 @@ impl Game {
 
     fn open_next_zone(&mut self, data: &Data, ev: &mut Vec<Event>) {
         self.highest += 1;
+        self.best_ever = self.best_ever.max(self.highest);
         self.kills = 0;
         ev.push(Event::ZoneOpened(self.highest));
         let r = data.region_of(self.highest);
@@ -1895,10 +2032,7 @@ impl Game {
         }
         let damage = if dt > 0.0 { self.power(data) * dt } else { 0.0 };
         self.stats.seconds += dt;
-        self.pass_skill_time(dt);
-        if self.pass_roam_time(data, dt) {
-            ev.push(Event::RoamerNear(self.roamer.unwrap().number));
-        }
+        self.pass_time(data, dt, ev);
         self.critical_clock -= dt;
         if self.critical_clock <= 1e-9 {
             self.critical_clock = CRITICAL_TIME;
@@ -1959,13 +2093,7 @@ impl Game {
     /// Until then all damage is a straight line, so stepping by this much plays the game exactly and very fast.
     pub fn next_moment(&self, data: &Data) -> f64 {
         let Some(m) = &self.monster else { return 0.0 };
-        let mut t = self.critical_clock;
-        if self.roam_clock_runs() {
-            t = t.min(self.roam_wait);
-        }
-        for s in self.skills.iter().filter(|s| s.on > 0.0) {
-            t = t.min(s.on);
-        }
+        let mut t = self.critical_clock.min(self.next_clock());
         if m.intro > 0.0 {
             t = t.min(m.intro);
         } else if m.dead > 0.0 {
@@ -1994,6 +2122,7 @@ impl Game {
     }
 
     pub fn farm_with(&self, data: &Data, zone: u32, b: &Boosts) -> (f64, f64) {
+        let b = &Boosts { big: is_boss(zone), ..*b };
         let hp = self.zone_hp(data, zone);
         let sp = data.dex_of(zone);
         let gold = (data.gold_for(zone, hp) * self.gold_mult() * self.matchup_gold(data, sp, b)).round().max(1.0);
@@ -2031,15 +2160,28 @@ impl Game {
 
     /// Farm the zone the game is in for a long time, in one go.
     fn farm_for(&mut self, data: &Data, seconds: f64, away: &mut Away) {
-        if seconds <= 0.0 {
-            return;
+        let mut left = seconds;
+        while left > 0.0 {
+            // As long as the weather and everything else stay the same
+            let part = left.min(if self.has_weather() { self.weather_left.max(1.0) } else { left }).min(self.next_clock().max(1.0));
+            self.farm_part(data, part, away);
+            left -= part;
         }
+        self.gold = self.gold.round();
+        self.stats.kills = self.stats.kills.round();
+    }
+
+    fn farm_part(&mut self, data: &Data, seconds: f64, away: &mut Away) {
+        let boss = is_boss(self.zone);
         let (gold, time) = self.farm(data, self.zone);
-        let beatable = !is_boss(self.zone) || time <= self.boss_time(); // critical hits usually help out
-        let kills = if beatable { (seconds / time).floor() } else { 0.0 };
+        let beatable = !boss || time <= self.boss_time(); // critical hits usually help out
+        let kills = if beatable { seconds / time } else { 0.0 };
         let met = if beatable { kills } else { seconds / self.boss_time() };
         self.earn(data, kills * gold, seconds);
         self.stats.kills += kills;
+        let mut ev = vec![];
+        self.look_for_virus(kills.min(seconds / (APPEAR + DEATH_TIME)), &mut ev);
+        away.note(&ev);
         let number = data.dex_of(self.zone) as u32 + 1;
         if self.shiny_possible(data, self.zone) && self.roll_shiny(met) {
             let treasure = self.shiny_treasure(data);
@@ -2066,8 +2208,8 @@ impl Game {
         self.gold += gold;
         self.stats.gold_earned += gold;
         self.stats.seconds += seconds;
-        self.pass_skill_time(seconds);
-        self.pass_roam_time(data, seconds);
+        self.pass_time(data, seconds, &mut vec![]);
+        self.turn_weather();
     }
 
     // ----- saving -----
@@ -2098,6 +2240,14 @@ impl Game {
         let n = g.heroes.len();
         g.party.retain(|&i| i > 0 && i < n);
         g.party.truncate(PARTY);
+        g.jobs.retain(|j| j.wants < TYPES && j.length < JOB_HOURS.len() && j.team.iter().all(|&i| i > 0 && i < n));
+        g.jobs.truncate(JOBS);
+        g.mega = g.mega.filter(|&i| i < n);
+        g.weather = g.weather.min(WEATHERS - 1);
+        g.gifts = g.gifts.min(GIFTS);
+        // Saves from before the Pokédex: as far as the badges and shinies prove you have been
+        let champions = (0..REGIONS).filter(|&r| g.badges[r] >> CHAMPION & 1 == 1).map(|r| data.region_ends[r] * PER + 1).max().unwrap_or(1);
+        g.best_ever = g.best_ever.max(g.highest).max(champions);
         g.show_party();
         g.plate = g.plate.min(TYPES - 1);
         for h in &mut g.heroes {
@@ -2120,7 +2270,7 @@ impl Game {
             }
         }
         g.hp_note = Some((g.highest, data.gold_level(g.highest)));
-        let fits = |b: &Battle| b.region < REGIONS && b.who < TRAINERS && b.mon < data.regions[b.region].trainers[b.who].team.len();
+        let fits = |b: &Battle| (b.region == TOWER && b.who == 0 && b.mon < 3) || (b.region < REGIONS && b.who < TRAINERS && b.mon < data.regions[b.region].trainers[b.who].team.len());
         if g.battle.as_ref().is_some_and(|b| !fits(b)) || g.monster.as_ref().is_some_and(|m| m.sp >= data.dex.len()) {
             g.battle = None;
             g.monster = None;
@@ -2149,6 +2299,7 @@ impl Game {
             (g.highest, g.kills, beaten) = (gate, 1, data.region_ends[0]);
         }
         g.zone = (v.get("zone").and_then(|z| z.as_u64()).unwrap_or(1) as u32).clamp(1, g.highest);
+        g.best_ever = g.highest;
         for number in 1..=beaten {
             g.recruit(data, number, &mut vec![]);
         }
@@ -2289,9 +2440,9 @@ mod tests {
         // They only start to count with the first level: Jolteon joins on its own, as Vaporeon took Eevee's place
         let mut g = after(&d, 135);
         let i = g.heroes.iter().position(|h| h.number == 135).unwrap();
-        assert!(g.heroes[i].team_moves > 0 && g.boosts(&d).all == 1.0 && g.hero_dps(&d, i) == 0.0);
+        assert!(g.heroes[i].team_moves > 0 && g.boosts(&d).all == g.dex_mult(&d) && g.hero_dps(&d, i) == 0.0);
         g.heroes[i].level = 1;
-        assert!(g.boosts(&d).all > 1.0);
+        assert!(g.boosts(&d).all > g.dex_mult(&d));
         // Loading a save from before this rule keeps what was learned
         g.heroes[1].known = vec![d.dex[2].learns[0].1];
         g.heroes[1].refresh(&d);
@@ -2385,7 +2536,7 @@ mod tests {
         assert!(!g.learn(&d, 2, ember), "only once");
         // Power 40, and the same type as Charmander: +60% for Charmander only
         assert!((g.hero_dps(&d, 2) / own - 1.6).abs() < 1e-9 && g.hero_dps(&d, 1) == other);
-        // Leer is not an attack: +2% for the whole team
+        // Leer is not an attack: +1% for the whole team
         assert!(g.learn(&d, 2, leer));
         assert!((g.hero_dps(&d, 1) / other - TEAM_MOVE).abs() < 1e-9);
         g.gold = 0.0;
@@ -2400,8 +2551,9 @@ mod tests {
         let mut g = Game { zone, highest, auto_advance: false, ..Game::default() };
         g.heroes[0].damage = dps - BASE_DPS;
         g.heroes[0].level = 1;
-        g.heroes[0].damage = (dps - BASE_DPS) / g.trainer_mult();
-        assert_eq!(g.dps_against(d, d.dex_of(zone)), dps);
+        g.heroes[0].damage = (dps - BASE_DPS) / g.trainer_mult() / g.dex_mult(d);
+        g.weather_left = 1e12;
+        assert!((g.dps_against(d, d.dex_of(zone)) / dps - 1.0).abs() < 1e-12);
         g
     }
 
@@ -2478,6 +2630,8 @@ mod tests {
         g.spawn(&d, &mut vec![]);
         let m = g.monster.as_mut().unwrap();
         (m.hp, m.max) = (1e90, 1e90);
+        g.gifts = GIFTS; // so nothing but the critical clock runs
+        (g.jobs, g.roamer, g.roam_wait) = (vec![], Some(Roamer { number: 150, left: 1.0, max: 0.0 }), 0.0);
         let fast = g.heroes.iter().find(|h| h.level == 50).unwrap().number;
         let eff = std::array::from_fn(|t| d.effectiveness(t, d.dex_of(599)));
         let one = g.heroes.iter().find(|h| h.number == fast).unwrap().damage_with(&d, &eff, &g.boosts(&d)) * g.boosts(&d).all;
@@ -2528,6 +2682,7 @@ mod tests {
         let mut g = after(&d, 40);
         g.auto_advance = false;
         g.zone = 385;
+        g.weather_left = 1e12;
         while g.farm(&d, 385).1 > 3.0 {
             g.heroes.iter_mut().for_each(|h| h.level += 10);
         }
@@ -3241,7 +3396,7 @@ mod tests {
         // Just enough damage to beat Geodude but not Onix as well
         let hp = d.team_hp(0, 0);
         g.heroes[0].level = 1;
-        g.heroes[0].damage = (hp[0] / 40.0).ceil();
+        g.heroes[0].damage = (hp[0] / 40.0 / g.dex_mult(&d)).ceil();
         g.challenge(&d, 0, 0, &mut vec![]);
         let mut fought = vec![];
         let ev = {
@@ -3294,7 +3449,7 @@ mod tests {
         g.auto_advance = false;
         g.heroes[0].level = 1;
         // Enough for Lorelei, not for Bruno, who has twice the HP
-        g.heroes[0].damage = d.team_hp(0, GYMS).iter().sum::<f64>() / 75.0 / g.badge_boosts(&d).all;
+        g.heroes[0].damage = d.team_hp(0, GYMS).iter().sum::<f64>() / 75.0 / g.badge_boosts(&d).all / g.dex_mult(&d);
         g.challenge(&d, 0, GYMS, &mut vec![]);
         let ev = run(&mut g, &d, |g| g.battle.is_none());
         assert!(ev.contains(&Event::BattleLost { region: 0, who: GYMS + 1 }));
@@ -3393,7 +3548,7 @@ mod tests {
         assert!(!g.use_skill(1), "no Fire hero yet");
         let (trainer, bulba) = (g.hero_dps(&d, 0), g.hero_dps(&d, 1));
         assert!(g.use_skill(4)); // Grass
-        assert_eq!((g.hero_dps(&d, 0), g.hero_dps(&d, 1)), (trainer, bulba * 2.0));
+        assert_eq!((g.hero_dps(&d, 0), g.hero_dps(&d, 1)), (trainer, bulba * 2.0 * 2.0), "and Overgrow doubles it again");
         assert!(!g.use_skill(4), "recharging");
         g.pass_skill_time(SKILL_TIME);
         assert_eq!(g.hero_dps(&d, 1), bulba);

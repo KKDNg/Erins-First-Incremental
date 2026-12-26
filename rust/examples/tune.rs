@@ -8,8 +8,10 @@ use erins_first_incremental::{bot::*, rules::*};
 
 const YEAR: f64 = 365.25 * 86400.0;
 const LEAGUE_SHARE: f64 = 0.1;
-/// Kanto starts steep and flattens out, so it has more stretches than the other regions.
-const KANTO: [u32; 3] = [17, 67, 151];
+/// Kanto starts steep and flattens out. The other regions are cut into stretches of about STRETCH Pokémon: short ones
+/// keep a wall (a legendary, or types the team is bad against) from taking weeks, because the rest makes up for it.
+const KANTO: [u32; 5] = [17, 42, 67, 109, 151];
+const STRETCH: u32 = 36;
 
 /// When the first `n` Pokémon should be beaten. Nearly the third power, so Pokémon number n takes about 0.09 n^2
 /// seconds; the small straight part keeps the very first ones from flying by.
@@ -46,11 +48,13 @@ fn main() {
         let end = d.region_ends[r];
         let (from, to) = (target(d.region_start(r) as f64 - 1.0), target(end as f64));
         let league_time = LEAGUE_SHARE * (to - from);
-        let stretches: Vec<u32> = if r == 0 { KANTO.to_vec() } else { vec![end] };
+        let (first, count) = (d.region_start(r) - 1, end + 1 - d.region_start(r));
+        let parts = count.div_ceil(STRETCH);
+        let stretches: Vec<u32> = if r == 0 { KANTO.to_vec() } else { (1..=parts).map(|k| first + count * k / parts).collect() };
         for &s in &stretches {
             let limit = target(s as f64) - league_time * (target(s as f64) - from) / (to - from);
             d.balance.growth.push((s, 1.0));
-            let (g, run) = largest(1.0, 1.8, 4, |g| {
+            let (g, run) = largest(1.0, if s <= 17 { 1.8 } else { 1.2 }, 4, |g| {
                 d.balance.growth.last_mut().unwrap().1 = g;
                 d.apply_balance();
                 let mut run = at.clone();

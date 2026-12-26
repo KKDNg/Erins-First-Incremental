@@ -32,6 +32,121 @@ func _until(what: String, done: Callable, seconds := 12.0) -> void:
 		await process_frame
 
 
+## Gifts, weather, abilities, Mega Evolution, jobs, the Pokédex, the tower and the options window.
+func _new_mechanics() -> void:
+	main._show_page("heroes")
+	main.hero_scroll.scroll_vertical = 0
+	_edit(func(d: Dictionary) -> void:
+		for h in d["heroes"]:
+			h["level"] = maxi(int(h["level"]), 5)
+		d["roam_wait"] = 5000.0
+		d["roamer"] = null
+		d["gifts"] = 2
+		d["badges"][0] = 0x1fff
+		d["weather"] = 2
+		d["weather_left"] = 500.0
+		d["jobs"] = []
+		d["party"] = [])
+	main._redraw_everything()
+	main.toast_panel.visible = false
+	await _frames(30)
+	_check("two gifts wait", main.gift_button.visible and main.gift_label.text == "2 Gifts")
+	_check("it rains", g.weather() == 2 and main.weather_box.visible and main.weather_fx.visible)
+	await _shot("20_rain_and_gifts")
+	await _click(main.gift_button)
+	await _frames(5)
+	_check("a gift: " + main.toast_label.text, g.gifts() == 1)
+	await _shot("20b_gift_open")
+	main.toast_panel.visible = false
+	# Mega Evolution: one at a time
+	main.hero_scroll.scroll_vertical = 0
+	await _frames(20)
+	var venusaur: Dictionary = main.rows[1]
+	var alone: float = g.hero_dps(1)
+	_check("the Mega button shows for Venusaur", venusaur["mega"].visible and main.game.has_mega(3))
+	await _click(venusaur["mega"])
+	await _frames(20)
+	_check("Mega Venusaur does three times the damage: " + main.toast_label.text, g.mega() == 1 and absf(g.hero_dps(1) / alone - 3.0) < 0.01 and venusaur["name"].text == "Mega Venusaur")
+	main.toast_panel.visible = false
+	await _shot("21_mega")
+	for w in [1, 3, 4, 5, 6, 0]:
+		_edit(func(d: Dictionary) -> void:
+			d["weather"] = w
+			d["weather_left"] = 500.0)
+		await _frames(75)
+		_check("weather %d shows" % w, g.weather() == w and main.weather_fx.kind == w)
+		await _shot("22_weather_%d" % w)
+	# Jobs
+	_check("the Jobs tab is there", main.tab_jobs.visible)
+	await _click(main.tab_jobs)
+	await _frames(20)
+	await _shot("23_jobs")
+	var before: float = g.gold()
+	await _click(main.jobs_page.cards[0]["button"])
+	await _frames(20)
+	_check("three are at work", int(g.job(0)["state"]) == 1 and g.job(0)["team"].size() == 3)
+	await _shot("23b_jobs_sent")
+	_edit(func(d: Dictionary) -> void: d["jobs"][0]["left"] = 0.5)
+	for k in 2:
+		g.tick(1.0)
+	await _frames(20)
+	_check("they are back: " + main.tab_jobs.text, main.tab_jobs.text == "Jobs (1)")
+	await _shot("23c_jobs_done")
+	await _click(main.jobs_page.cards[0]["button"])
+	await _frames(5)
+	_check("collected: " + main.toast_label.text, "brought back" in main.toast_label.text and int(g.job(0)["state"]) == 0 and g.gold() >= before)
+	main.toast_panel.visible = false
+	# Pokédex
+	await _click(main.tab_dex)
+	await _frames(40)
+	_check("registered: " + main.dex_page.bonus.text, g.registered() > 20 and main.dex_page.cells.size() == 151)
+	await _shot("24_dex")
+	await _click(main.dex_page.cells[5]["cell"])
+	await _frames(20)
+	_check("Charizard's page opens", main.popup != null)
+	await _shot("24b_dex_entry")
+	main._close_popup()
+	await _frames(5)
+	# Tower
+	await _click(main.tab_gyms)
+	await _frames(20)
+	_check("the tower is open: " + main.tower_parts["title"].text, main.tower_card.visible)
+	await _shot("25_tower")
+	await _click(main.tower_parts["button"])
+	await _frames(20)
+	_check("a floor begins: " + main.toast_label.text, g.in_tower() and main.place_label.text == "Battle Tower, Floor 1")
+	for k in 5:
+		g.tick(1.0)
+	await _frames(10)
+	await _shot("25b_tower_fight")
+	g.leave_battle()
+	await _frames(10)
+	_check("left the tower: " + main.toast_label.text, not g.in_battle() and "The tower won" in main.toast_label.text)
+	main.toast_panel.visible = false
+	# Options: a save code brings everything back
+	main.options.open()
+	await _frames(20)
+	await _shot("26_options")
+	var code: String = main.options.code()
+	var zone: int = g.highest_zone()
+	print("save code: %d letters" % code.length())
+	g.reset()
+	_check("nonsense is refused", not main.options.load_code("hello") and not main.options.load_code("ERIN1-aGVsbG8gd29ybGQgdGhpcyBpcyBub3QgYSBzYXZl"))
+	_check("the code brings the game back", main.options.load_code("  " + code + "\n") and g.highest_zone() == zone and main.rows.size() == g.hero_count())
+	main.options._start_over()
+	_check("one press does not start over", g.highest_zone() == zone)
+	main.options._over = Button.new()
+	main.options._sure = true
+	main.options._start_over()
+	await _frames(5)
+	_check("start over", g.highest_zone() == 1 and main.rows.size() == 1)
+	main.options._undo()
+	await _frames(5)
+	_check("and undo", g.highest_zone() == zone and main.rows.size() == g.hero_count())
+	main.toast_panel.visible = false
+	_edit(func(d: Dictionary) -> void: d["mega"] = null)
+
+
 func _click(on: Control) -> void:
 	for down in [true, false]:
 		var e := InputEventMouseButton.new()
@@ -108,14 +223,14 @@ func _run() -> void:
 	await _until("the strip follows auto advance", func() -> bool: return g.zone() > 40 and g.zone() == main._strip_zone)
 
 	# Moves: Charmander learns Ember at level 90.
-	g.add_gold(1e13)
+	g.add_gold(1e15)
 	g.buy(2, 100)
 	g.buy(1, 100)
 	await _frames(20)
 	var ember: int = g.hero_moves(2)[0]
 	_check("Charmander's first move is Ember at level 90", g.move_name(ember) == "Ember" and g.move_level(2, ember) == 90)
 	var was: float = g.hero_dps(2)
-	main._on_upgrade(2, 0)
+	main._on_upgrade(2, 1)
 	_check("Ember adds 60%, as Charmander is Fire too", absf(g.hero_dps(2) / was - 1.6) < 0.001)
 	main._on_skill(4)
 	_check("Grass boost: " + main.toast_label.text, g.skill_time_left(4) > 0.0)
@@ -130,15 +245,16 @@ func _run() -> void:
 	# Upgrades are pictures; the name only shows on mouse-over.
 	var strip: Control = main.rows[1]["upgrades"]
 	print("Venusaur, first upgrade: ", strip._get_tooltip(Vector2(5, 5)).replace("\n", " / "))
-	_check("Venusaur knows what its earlier forms could learn", strip._get_tooltip(Vector2(5, 5)).begins_with("Evolution"))
+	_check("Venusaur's ability comes first", strip._get_tooltip(Vector2(5, 5)).begins_with("Overgrow (Ability)"))
+	_check("Venusaur knows what its earlier forms could learn", strip._get_tooltip(strip._corner(1) + Vector2(5, 5)).begins_with("Evolution"))
 	var ch: Control = main.rows[2]["upgrades"]
 	print("Charmander: ", range(ch.kinds.size()).map(func(k: int) -> String: return main._upgrade_text(2, k).replace("\n", " / ")))
-	_check("Ember's picture shows it is learned", ch.states[0] == 3 and ch.kinds[0] == 4 and ch.kinds[2] == 0)
+	_check("Ember's picture shows it is learned", ch.states[1] == 3 and ch.kinds[1] == 4 and ch.kinds[3] == 0 and ch.kinds[0] == 5)
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
-	click.position = ch._corner(1) + Vector2(10, 10)
+	click.position = ch._corner(2) + Vector2(10, 10)
 	ch._gui_input(click)
-	_check("clicking one you can't have says what it is: " + main.toast_label.text.replace("\n", " / "), "Needs Level" in main.toast_label.text or ch.states[1] == 3)
+	_check("clicking one you can't have says what it is: " + main.toast_label.text.replace("\n", " / "), "Needs Level" in main.toast_label.text or ch.states[2] == 3)
 	var move := InputEventMouseMotion.new()
 	move.position = ch.get_global_transform_with_canvas() * Vector2(15, 15)
 	move.global_position = move.position
@@ -267,6 +383,7 @@ func _run() -> void:
 	_check("zones were won while closed", g.highest_zone() > reached and "3 hours" in main.toast_label.text)
 	_check("the list caught up", main.rows.size() == g.hero_count())
 	await _shot("12_away")
+	await _new_mechanics()
 	# A roaming legendary waits behind a button, gets away hurt, and comes back.
 	main._show_page("heroes")
 	var pick := func(d: Dictionary, wait: float) -> void:
