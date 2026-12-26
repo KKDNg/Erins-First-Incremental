@@ -44,6 +44,7 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Party of 6 (2026-12-26)
 - [x] Four more held items: less boss HP, lower prices, x10 gold chance, fewer wins per zone (2026-12-26)
 - [x] Legendaries as walls and power spikes (2026-12-26)
+- [x] Big ones sometimes carry Battle Points, with two items for that (2026-12-26)
 - [x] Crowns on every Big Pokémon's head (2026-12-26)
 
 ## Later (owner asked to be reminded)
@@ -53,7 +54,7 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [ ] More mechanics to make the game more complex and interactive (ideas: weather, expeditions, roaming legendaries)
 
 ## At the end, when all features are in
-- [ ] One balance pass to a year of perfect play, with walls and power spikes (owner: not after every change)
+- [ ] One balance pass to a year of perfect play, with walls and power spikes (owner: not after every change). Now about 198 days
 
 ## Pictures to add (owner)
 - [ ] Elite Four, Champions and Alola's trainers in images/trainers (43 pictures, marked in images/NAMES.md)

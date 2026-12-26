@@ -27,7 +27,7 @@ const GREEN := Color("#4caf50")
 ## Place names for the scenery, by the creature's main type.
 ## Names of the Trainer's upgrades, one every 1,000 levels.
 const TRAINER_BOOSTS := ["Running Shoes", "Town Map", "Old Rod", "Bicycle", "Good Rod", "Exp. Share", "Super Rod", "Itemfinder", "Poke Radar", "Mega Ring", "Z-Ring", "Dynamax Band", "Tera Orb"]
-const ITEM_COLOURS := [Color("#b0427a"), Color("#c98a12"), Color("#7d8894"), Color("#4d9e57"), Color("#c2502e"), Color("#5a8f2e"), Color("#3f79c9"), Color("#8c3b2e"), Color("#5fa35a"), Color("#b58a2a"), Color("#8b8f98")]
+const ITEM_COLOURS := [Color("#b0427a"), Color("#c98a12"), Color("#7d8894"), Color("#4d9e57"), Color("#c2502e"), Color("#5a8f2e"), Color("#3f79c9"), Color("#8c3b2e"), Color("#5fa35a"), Color("#b58a2a"), Color("#8b8f98"), Color("#a8324a"), Color("#4f6fb0")]
 const Upgrades := preload("res://scripts/upgrades.gd")
 const PLACES := ["Meadow Road", "Cinder Flats", "Brine Shore", "Thunder Ridge", "Greenmeadow", "Frost Hollow",
 	"Dojo Steps", "Murk Bog", "Dune Sea", "Sky Ledge", "Dream Garden", "Hive Woods", "Grumble Caves",
@@ -84,6 +84,7 @@ var tab_items: Button
 # Ascension page
 var points_label: Label
 var points_note: Label
+var points_hint: Label
 var waiting_label: Label
 var ascend_button: Button
 var item_rows: Array[Dictionary] = []
@@ -896,7 +897,8 @@ func _build_items_page() -> Control:
 	ascend_button.custom_minimum_size = Vector2(0, 44)
 	ascend_button.pressed.connect(_ask_ascend)
 	v.add_child(ascend_button)
-	v.add_child(_wrapped("Held items are yours for good. A Life Orb level beats an unspent point.", 15))
+	points_hint = _wrapped("", 15)
+	v.add_child(points_hint)
 	var list: VBoxContainer = _scroll_list(v)[1]
 	for i in game.item_count():
 		list.add_child(_build_item(i))
@@ -976,6 +978,7 @@ func _refresh_items() -> void:
 	var own := game.points()
 	var waiting := game.points_waiting()
 	points_label.text = game.format_number(own)
+	points_hint.text = "From zone 100 on, Big ones have a %d%% chance to carry more points. Held items are yours for good." % roundi(game.points_chance())
 	points_note.text = "Unspent: +%s%% Damage" % game.format_number(own * game.point_percent()) if own > 0.0 else "Unspent: +%d%% Damage Each" % int(game.point_percent())
 	waiting_label.text = game.format_number(waiting)
 	(waiting_label.get_meta("note") as Label).text = "Next One After Zone %d" % game.points_next_zone()
@@ -1551,6 +1554,10 @@ func _handle_events() -> void:
 			"shiny_beaten":
 				var name_ := game.name_of(int(e["number"]))
 				_show_new_shiny(name_, int(e["number"]))
+			"points_found":
+				var n := float(e["points"])
+				_float_text("+%s BP" % game.format_number(n), creature.position + creature.size * Vector2(0.5, 0.15), Color("#d9a6ff"), 34)
+				news = "It carried %s Battle Point%s!" % [game.format_number(n), "" if n == 1.0 else "s"]
 			"zone_opened":
 				_refresh_strip()
 				if page == "gyms":
@@ -1591,9 +1598,9 @@ func _handle_events() -> void:
 					region_shown = game.region()
 					_rebuild_gyms()
 			"hero_joined":
-				news = "%s joined you!" % game.name_of(int(e["number"]))
+				news = ("" if news == "" else news + "\n") + "%s joined you!" % game.name_of(int(e["number"]))
 			"hero_evolved":
-				news = "%s evolved into %s!" % [game.name_of(int(e["from"])), game.name_of(int(e["number"]))]
+				news = ("" if news == "" else news + "\n") + "%s evolved into %s!" % [game.name_of(int(e["from"])), game.name_of(int(e["number"]))]
 				_evolved = true
 			"skill_unlocked":
 				new_skills.append(game.type_name(int(e["type"])))
@@ -1952,6 +1959,8 @@ func _time_away(seconds: float) -> void:
 		news += "\nGold: +%s" % game.format_number(got["gold"])
 	if int(got["zones"]) > 0:
 		news += "\nNew Zones: %d" % int(got["zones"])
+	if float(got["points"]) > 0.0:
+		news += "\nBattle Points Found: %s" % game.format_number(got["points"])
 	if joined.size() > 0:
 		news += "\nJoined: %s" % _names(joined)
 	if shinies.size() > 0:

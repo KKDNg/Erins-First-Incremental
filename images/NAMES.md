@@ -170,4 +170,4 @@ Trainers go in `images/trainers`, badges, ribbons and trophies in `images/badges
 
 These go in `images/items`. Without one the game shows a letter.
 
-`Life Orb.png`, `Amulet Coin.png`, `Scope Lens.png`, `Silk Scarf.png` (used for every Plate), `Focus Band.png`, `Power Herb.png`, `Shiny Charm.png`, `Expert Belt.png`, `Lucky Egg.png`, `Luck Incense.png`, `Quick Claw.png`
+`Life Orb.png`, `Amulet Coin.png`, `Scope Lens.png`, `Silk Scarf.png` (used for every Plate), `Focus Band.png`, `Power Herb.png`, `Shiny Charm.png`, `Expert Belt.png`, `Lucky Egg.png`, `Luck Incense.png`, `Quick Claw.png`, `Destiny Knot.png`, `Macho Brace.png`

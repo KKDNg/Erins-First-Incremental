@@ -37,7 +37,8 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] Damage as a straight line, no damage numbers
 - [x] Upgrades as pictures on the monster rows, names on mouse-over
 - [x] Evolutions know everything their earlier forms could learn
-- [x] Ascension for Battle Points, and 11 held items to spend them on
+- [x] Ascension for Battle Points, and 13 held items to spend them on
+- [x] Big creatures sometimes carry Battle Points
 - [x] A party of 6 that does x3 damage
 - [x] Legendaries as walls and power spikes
 - [x] Every overkilled one can be shiny; each family once per ascension, stronger every time

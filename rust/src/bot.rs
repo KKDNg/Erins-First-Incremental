@@ -808,7 +808,7 @@ impl Run {
     /// Spend all Battle Points: a little on the items with a last level, the rest on what raises damage and gold.
     fn spend_points(&mut self, d: &Data) {
         let g = &mut self.game;
-        for i in [QUICK_CLAW, EXPERT_BELT, LUCKY_EGG, LUCK_INCENSE, FOCUS_BAND, POWER_HERB, SHINY_CHARM] {
+        for i in [DESTINY_KNOT, MACHO_BRACE, QUICK_CLAW, EXPERT_BELT, LUCKY_EGG, LUCK_INCENSE, FOCUS_BAND, POWER_HERB, SHINY_CHARM] {
             while g.item_bulk(i, Qty::N(1)).0 >= 1.0 && g.item_bulk(i, Qty::N(1)).1 <= 0.1 * g.bp && g.buy_item(i, Qty::N(1)) {}
         }
         g.plate = 2; // Water: the most common type
