@@ -65,7 +65,7 @@ Last updated: 2026-12-27. Claude shows this list at the end of each finished tas
 - [x] Choose who goes on a Poké Job (2026-12-27)
 - [x] Pokédex texts, category, size and evolutions (2026-12-27)
 - [x] How It Works and Key Items windows (2026-12-27)
-- [x] Level 1000 gives every monster x10 damage (2026-12-27)
+- [x] Level 1000 gives every monster x10 damage, and a new balance for it: 302 to 430 days of perfect play depending on luck (2026-12-27)
 
 ## Later (owner asked to be reminded)
 - [ ] Tell Claude which of the new mechanics are fun and which are too much (mystery gifts and Who's That Pokémon: loved)
@@ -76,5 +76,6 @@ Last updated: 2026-12-27. Claude shows this list at the end of each finished tas
 
 ## Known issues to fix at some point
 - [ ] Test on a real phone
+- [ ] In the test browser the very first mouse click after loading the page does nothing; the second works. Giving the canvas the focus at the start did not help (2026-12-27)
 - [ ] Move off godot-rust 0.5.0 once a newer version builds for the web
 - [ ] The game data spreadsheet still describes the old rules (types as monsters)
