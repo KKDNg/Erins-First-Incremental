@@ -717,14 +717,14 @@ func _build_card(parent: Control, r: int, w: int) -> void:
 	var badge := Badge.new()
 	badge.custom_minimum_size = Vector2(54, 54)
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	badge.setup(game.trainer_prize(r, w), game.type_colour(kind) if kind >= 0 else GOLD, w, w == CHAMPION, _type_texture(kind) if kind >= 0 else null)
+	badge.setup(game.region_name(r), game.trainer_prize(r, w), game.type_colour(kind) if kind >= 0 else GOLD, w, w == CHAMPION, _type_texture(kind) if kind >= 0 else null)
 	h.add_child(badge)
 	var about := VBoxContainer.new()
 	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	about.add_theme_constant_override("separation", -3)
 	h.add_child(about)
 	for line in [[game.trainer_prize(r, w), 18, INK], ["%s, %s" % [game.trainer_name(r, w), game.trainer_place(r, w)], 14, SOFT_INK],
-			[game.prize_text(r, w), 14, Color("#1e7e3e")]]:
+			[game.prize_text(r, w).replace("Everyone", "Team"), 13, Color("#1e7e3e")]]:
 		var l := _label(line[0], line[1], line[2])
 		l.clip_text = true
 		about.add_child(l)

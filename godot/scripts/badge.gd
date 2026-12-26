@@ -19,16 +19,18 @@ static func file_key(prize: String) -> String:
 	return out
 
 
-func setup(prize: String, colour_: Color, shape_: int, gold_: bool, type_icon: Texture2D) -> void:
+## `region` first tells apart badges that several regions have ("Paldea Bug Badge.png").
+func setup(region: String, prize: String, colour_: Color, shape_: int, gold_: bool, type_icon: Texture2D) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	colour = colour_
 	shape = shape_
 	gold = gold_
 	icon = type_icon
-	var path := "res://badges/%s.png" % file_key(prize)
-	if ResourceLoader.exists(path):
-		picture = load(path)
+	for key in [file_key(region + prize), file_key(prize)]:
+		var path := "res://badges/%s.png" % key
+		if picture == null and ResourceLoader.exists(path):
+			picture = load(path)
 	resized.connect(queue_redraw)
 
 

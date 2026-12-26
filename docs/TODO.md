@@ -38,6 +38,7 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Trainer upgrades at level 0 and every 1,000 levels (2026-12-26)
 - [x] Quick start, slow end: a new pace over the year (2026-12-26)
 - [x] "Monsters" instead of "heroes" (2026-12-26)
+- [x] The owner's pictures of all gym leaders and badges, except Alola (2026-12-26)
 - [x] Crowns on every Big Pokémon's head (2026-12-26)
 
 ## Later (owner asked to be reminded)
@@ -50,8 +51,8 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [ ] One balance pass to a year of perfect play (owner: not after every change)
 
 ## Pictures to add (owner)
-- [ ] Gym leaders, Elite Four and Champions in images/trainers (owner wants these; the game is ready, names in images/NAMES.md)
-- [ ] Badges in images/badges (the game draws its own until then), images/other/trainer.png, and held items in images/items
+- [ ] Elite Four, Champions and Alola's trainers in images/trainers (43 pictures, marked in images/NAMES.md)
+- [ ] Optional: ribbons, trophies and Alola's Z-Crystals in images/badges, images/other/trainer.png, and held items in images/items
 
 ## Known issues to fix at some point
 - [ ] Some type matchups make a single late creature take days while others take minutes
