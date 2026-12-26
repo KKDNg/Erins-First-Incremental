@@ -107,26 +107,43 @@ func _build(known: int) -> void:
 		cells.append({"number": n, "cell": cell, "box": v, "gap": gap, "wait": met})
 
 
-## One creature: picture, types, what it is weak to, ability and base stats.
+## One creature: picture, what it is, its types, a few words about it, what it is weak to, ability and base stats.
 func show_entry(n: int) -> void:
-	var v: VBoxContainer = m._popup(480)
+	var a := game.about(n)
+	var v: VBoxContainer = m._popup(560)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 14)
 	v.add_child(top)
-	top.add_child(m._creature_picture(n, 170, game.is_shiny(n)))
+	top.add_child(m._creature_picture(n, 180, game.is_shiny(n)))
 	var about := VBoxContainer.new()
 	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	about.alignment = BoxContainer.ALIGNMENT_CENTER
-	about.add_theme_constant_override("separation", 3)
+	about.add_theme_constant_override("separation", 2)
 	top.add_child(about)
 	about.add_child(m._label("No. %04d" % n, 16, m.SOFT_INK))
 	about.add_child(m._label(game.name_of(n), 30, PURPLE))
+	about.add_child(m._label(a["category"], 18, m.SOFT_INK))
 	about.add_child(_types("", game.types_of(n), 30))
+	about.add_child(m._label("%s m  ·  %s kg" % [_size(a["height"]), _size(a["weight"])], 18))
 	var stats := game.base_stats(n)
 	about.add_child(m._label("Attack %d  ·  Speed %d" % [stats.x, stats.y], 18))
 	about.add_child(m._label("%d%% Critical" % roundi(game.critical_chance(n) * 100.0), 18))
+	var page := PanelContainer.new()
+	page.mouse_filter = Control.MOUSE_FILTER_PASS
+	page.add_theme_stylebox_override("panel", m._box(Color("#fff8e4"), 9, m.ROW_EDGE, 2, 12))
+	v.add_child(page)
+	var text: Label = m._wrapped(a["text"], 18)
+	text.add_theme_color_override("font_color", m.INK)
+	page.add_child(text)
+	var family := PackedStringArray()
+	if int(a["from"]) > 0:
+		family.append("Evolves From %s" % game.name_of(a["from"]))
+	if a["into"].size() > 0:
+		family.append("Evolves Into %s" % m._names(PackedStringArray(Array(a["into"]).map(func(k: int) -> String: return game.name_of(k)))))
+	if family.size() > 0:
+		v.add_child(m._wrapped("  ·  ".join(family), 17))
 	v.add_child(_types("Weak To", game.weak_to(n), 26))
-	var ability: Label = m._wrapped("%s: %s" % [game.ability_name(n), game.ability_text(n)], 19)
+	var ability: Label = m._wrapped("%s: %s" % [game.ability_name(n), game.ability_text(n)], 18)
 	ability.add_theme_color_override("font_color", GREEN)
 	v.add_child(ability)
 	var more := PackedStringArray()
@@ -142,6 +159,11 @@ func show_entry(n: int) -> void:
 		v.add_child(m._label("  ·  ".join(more), 18, Color("#b8860b"), HORIZONTAL_ALIGNMENT_CENTER))
 	m._popup_button(v, "Close", Color("#6b4a2b"), m._close_popup)
 	m._close_on_press(v)
+
+
+## 0.7 stays 0.7, 90.0 becomes 90.
+func _size(x: float) -> String:
+	return str(int(x)) if x == floorf(x) else "%.1f" % x
 
 
 func _types(text: String, types: PackedInt32Array, px: int) -> Control:

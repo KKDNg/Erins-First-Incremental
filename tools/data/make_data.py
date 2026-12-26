@@ -1,4 +1,4 @@
-"""Makes data/dex.json (types), chart.json, moves.json, move_types.json, attack.json, speed.json, abilities.json, mega.json and leagues.json.
+"""Makes data/dex.json (types), chart.json, moves.json, move_types.json, attack.json, speed.json, abilities.json, mega.json, about.json and leagues.json.
 
     python3 tools/data/make_data.py <folder with the PokeAPI CSV files>
 
@@ -73,6 +73,11 @@ for r in R("pokemon_stats"):
     if int(r["pokemon_id"]) <= 1025: S.setdefault(int(r["pokemon_id"]), {})[r["stat_id"]] = int(r["base_stat"])
 json.dump([max(S[i]["2"], S[i]["4"]) for i in range(1, 1026)], open(OUT / "attack.json", "w"), separators=(",", ":"))
 json.dump([S[i]["6"] for i in range(1, 1026)], open(OUT / "speed.json", "w"), separators=(",", ":"))
+
+# For the Pokedex pages: category, height in metres and weight in kilograms. The texts are in data/descriptions.txt.
+genus = {int(r["pokemon_species_id"]): r["genus"].replace("\u2019", "'") for r in R("pokemon_species_names") if r["local_language_id"] == "9"}
+size = {int(r["id"]): (int(r["height"]) / 10, int(r["weight"]) / 10) for r in R("pokemon") if int(r["id"]) <= 1025}
+json.dump([[genus[i], *size[i]] for i in range(1, 1026)], open(OUT / "about.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 
 # Abilities: one per creature. Weather makers first, then a few famous ones, then its first ability.
 aname = {r["ability_id"]: r["name"].replace("\u2019", "'") for r in R("ability_names") if r["local_language_id"] == "9"}

@@ -47,6 +47,15 @@ try {
   need(first.sounds >= 11, 'the sounds are there');
   if (process.argv[3]) await page.screenshot({ path: process.argv[3] });
 
+  // With a real mouse: something lying on top of a button only shows this way
+  for (const [name, at] of [['Options', first.gear], ['Trainer Card', first.card]]) {
+    await ask('close');
+    await page.mouse.click(...at);
+    await sleep(1.5);
+    need((await state()).window, `a click opens the ${name}`);
+  }
+  await ask('close');
+
   await ask('show_code');
   const code = await page.$eval('#erin-code', (x) => x.value);
   need(code.startsWith('ERIN1-') && code.length > 300, `a save code of ${code.length} letters`);
@@ -81,6 +90,10 @@ try {
   await sleep(8);
   await phone.touchscreen.tap(195, 600);
   await sleep(2);
+  const there = JSON.parse(await phone.evaluate(() => { window.erinDo('close'); window.erinDo('state'); return window.erinSays; }));
+  await phone.touchscreen.tap(...there.gear);
+  await sleep(2);
+  need(JSON.parse(await phone.evaluate(() => { window.erinDo('state'); return window.erinSays; })).window, 'a tap opens the Options');
   const third = JSON.parse(await phone.evaluate(() => { window.erinDo('state'); return window.erinSays; }));
   need(third.seconds >= second.seconds, `it runs on a phone-sized screen: ${JSON.stringify(third)}`);
   say('notice', `starts in ${loading}s, ${first.fps} frames a second without a graphics card, save code ${code.length} letters, ${lines.length} console lines`);

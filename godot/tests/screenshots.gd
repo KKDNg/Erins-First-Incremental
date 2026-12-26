@@ -86,7 +86,20 @@ func _new_mechanics() -> void:
 	var before: float = g.gold()
 	await _click(main.jobs_page.cards[0]["button"])
 	await _frames(20)
-	_check("three are at work", int(g.job(0)["state"]) == 1 and g.job(0)["team"].size() == 3)
+	_check("a window to choose who goes", main.popup != null and main.pick_page.cells.size() == g.job_candidates(0).size())
+	await _shot("23e_job_choose")
+	await _click(_button("Pick For Me"))
+	var suggested: PackedInt32Array = main.pick_page.chosen.duplicate()
+	_check("three picked: " + main.pick_page.pay.text, suggested.size() == 3 and "Brings" in main.pick_page.pay.text)
+	await _click(main.pick_page.cells[3]["cell"])  # a fourth takes the place of the first
+	await _click(main.pick_page.cells[1]["cell"])  # and this one stays home after all
+	var mine := PackedInt32Array([suggested[2], main.pick_page.free[3]])
+	_check("your own choice: " + main.pick_page.send.text, main.pick_page.chosen == mine)
+	await _frames(5)
+	await _shot("23f_job_chosen")
+	await _click(main.pick_page.send)
+	await _frames(20)
+	_check("the two you picked are at work", main.popup == null and int(g.job(0)["state"]) == 1 and g.job(0)["team"] == PackedInt32Array(Array(mine).map(func(i: int) -> int: return g.hero_number(i))))
 	await _shot("23b_jobs_sent")
 	_edit(func(d: Dictionary) -> void: d["jobs"][0]["left"] = 0.5)
 	for k in 2:
@@ -155,18 +168,20 @@ func _new_mechanics() -> void:
 		d["partner"] = 4
 		d["hall"] = [{"region": 0, "seconds": 200000.0, "journey": 2, "party": [3, 6, 9, 12, 15, 18]}])
 	await _frames(20)
-	main.card_page.open()
+	await _click(main.card_button)
 	await _frames(20)
+	_check("the Trainer Card opens with a click", main.popup != null)
 	await _shot("27_card")
 	await main.card_page.save_picture()
 	_check("the card is saved: " + main.toast_label.text, FileAccess.file_exists("user://trainer-card.png"))
 	var picture := Image.load_from_file("user://trainer-card.png")
 	picture.save_png(out_dir.path_join("27b_saved_card.png"))
 	main.toast_panel.visible = false
-	main.card_page.show_medals()
+	await _click(main.popup.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text.begins_with("Medals"))[0])
 	await _frames(10)
 	await _shot("28_medals")
-	main.card_page.show_hall()
+	await _click(_button("Back"))
+	await _click(_button("Hall Of Fame"))
 	await _frames(10)
 	await _shot("28b_hall")
 	main._close_popup()
@@ -183,7 +198,8 @@ func _new_mechanics() -> void:
 	await _shot("29b_choose_partner")
 	await _click(main.popup.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.custom_minimum_size.y == 230.0)[2])
 	await _frames(10)
-	_check("a partner: " + main.toast_label.text, g.partner() in [7, 8, 9] and main.popup == null)
+	_check("a partner: " + main.toast_label.text, g.partner() in [158, 159, 160] and main.popup == null)
+	_check("the starters of the furthest region, and Pikachu", g.starters() == PackedInt32Array([152, 155, 158, 25]))
 	main.toast_panel.visible = false
 	for hour in [12.0, 18.0, 0.0]:
 		main.scenery.time_of_day = hour
@@ -243,7 +259,18 @@ func _new_mechanics() -> void:
 	_check("left the tower: " + main.toast_label.text, not g.in_battle() and g.tower_floors() == 0)
 	main.toast_panel.visible = false
 	# Options: a save code brings everything back
-	main.options.open()
+	await _click(main.gear_button)
+	await _frames(5)
+	_check("the options open with a click", main.popup != null)
+	await _click(_button("How It Works"))
+	await _frames(10)
+	await _shot("26b_how_it_works")
+	await _click(_button("Back"))
+	await _click(_button("Key Items"))
+	await _frames(10)
+	await _shot("26c_key_items")
+	await _click(_button("Close"))
+	await _click(main.gear_button)
 	await _frames(20)
 	await _shot("26_options")
 	var code: String = main.options.code()
@@ -294,7 +321,37 @@ func _check(what: String, ok: bool) -> void:
 
 func _shot(name: String) -> void:
 	await _frames(4)
+	_all_buttons_can_be_pressed(name)
 	root.get_texture().get_image().save_png(out_dir.path_join(name + ".png"))
+
+
+## Every button in view must get the mouse when it points at it: nothing may lie on top. (Calling what a button does, as
+## some tests here do, would never notice.)
+func _all_buttons_can_be_pressed(where: String) -> void:
+	var from: Node = main.popup if main.popup else main.ask_box if main.ask_box else main
+	var blocked := PackedStringArray()
+	for b: Button in from.find_children("*", "Button", true, false):
+		var at: Vector2 = b.get_global_rect().get_center()
+		var seen := b.is_visible_in_tree() and not b.disabled and root.get_visible_rect().has_point(at)
+		var up := b.get_parent()
+		while seen and up:
+			if up is ScrollContainer and not up.get_global_rect().has_point(at):
+				seen = false
+			up = up.get_parent()
+		if not seen:
+			continue
+		var e := InputEventMouseMotion.new()
+		e.position = b.get_global_transform_with_canvas() * (b.size / 2.0)
+		e.global_position = e.position
+		root.push_input(e)
+		var got := root.gui_get_hovered_control()
+		var first := got
+		while got and got != b and got.mouse_filter == Control.MOUSE_FILTER_PASS:
+			got = got.get_parent() as Control
+		if first and got != b and first != main.toast_panel:  # nothing at all: a tooltip is there
+			blocked.append("%s at %s (under %s)" % [(b.text if b.text != "" else b.tooltip_text).replace("\n", " "), at, first])
+	if blocked.size() > 0:
+		_check("%s: these buttons can't be pressed: %s" % [where, ", ".join(blocked)], false)
 
 
 ## Change the running game through its save.

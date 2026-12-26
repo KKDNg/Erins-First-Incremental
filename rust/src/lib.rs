@@ -217,6 +217,10 @@ impl IncrementalGame {
                     d.set("kind", "boss_failed");
                     d.set("auto_was_on", auto_was_on);
                 }
+                Event::Mastered(number) => {
+                    d.set("kind", "mastered");
+                    d.set("number", number as i64);
+                }
                 Event::Doubled(number) => {
                     d.set("kind", "doubled");
                     d.set("number", number as i64);
@@ -788,7 +792,7 @@ impl IncrementalGame {
         let text = self.ok_number(number).and_then(|n| self.data.ability(n)).map_or(String::new(), |a| match a.kind {
             AbilityKind::Power(x) if x >= 2.0 => format!("x{x:.0} Damage"),
             AbilityKind::Power(x) => format!("+{}% Damage", percent(x)),
-            AbilityKind::Adapt => format!("Same-Type Moves Have x{} Power", mechanics::ADAPT_POWER),
+            AbilityKind::Adapt => format!("Moves Of Its Own Type Count x{} Instead Of x1.5", mechanics::ADAPT_POWER),
             AbilityKind::Crit => "x2 Critical Chance".into(),
             AbilityKind::Wide => "No Type Resists It".into(),
             AbilityKind::In(w) => format!("x2 Damage In {}", mechanics::WEATHER_NAMES[w]),
@@ -796,7 +800,10 @@ impl IncrementalGame {
             AbilityKind::Team => format!("Whole Team +{}% Damage", percent(mechanics::TEAM_ABILITY)),
             AbilityKind::Gold => format!("+{}% Gold", percent(mechanics::GOLD_ABILITY)),
             AbilityKind::Big => format!("+{}% Damage Against Big Ones And Trainers", percent(mechanics::BIG_ABILITY)),
-            AbilityKind::Pinch => "x2 Damage While Its Type's Skill Is On".into(),
+            AbilityKind::Pinch => {
+                let types = &self.data.dex[number as usize - 1].types;
+                format!("x2 Damage While The {} Skill Is On", types.iter().map(|&t| rules::TYPE_NAMES[t]).collect::<Vec<_>>().join(" Or "))
+            }
         });
         GString::from(text.as_str())
     }
@@ -886,16 +893,15 @@ impl IncrementalGame {
         self.game.jobs.len() as i64
     }
     /// Everything about a job: "type", "hours", "points" (pays Battle Points), "name" (a number to pick words with),
-    /// "state" (0 on offer, 1 away, 2 back), "left" (seconds), "team" (Pokédex numbers of who is there or would go),
-    /// "right" (how many of them have the type), "pay" and "best" (what they bring, and the most it can be).
+    /// "state" (0 on offer, 1 away, 2 back), "left" (seconds), "team" (Pokédex numbers of who is there), "right" (how
+    /// many of them have the type), "pay" and "best" (what they bring, and the most it can be).
     #[func]
     fn job(&self, k: i64) -> VarDictionary {
         let mut d = VarDictionary::new();
         let Some(j) = usize::try_from(k).ok().and_then(|k| self.game.jobs.get(k)) else { return d };
         let k = k as usize;
         let open = j.team.is_empty();
-        let team = if open { self.game.job_team(&self.data, k) } else { j.team.clone() };
-        let worth = if open { self.game.job_worth(&self.data, k, &team) } else { j.worth };
+        let team = &j.team;
         let numbers: PackedInt32Array = team.iter().map(|&i| self.game.heroes[i].number as i32).collect();
         let right = team.iter().filter(|&&i| self.data.creature(self.game.heroes[i].number).is_some_and(|c| c.types.contains(&j.wants))).count();
         d.set("type", j.wants as i64);
@@ -907,13 +913,33 @@ impl IncrementalGame {
         d.set("left", j.left);
         d.set("team", &numbers);
         d.set("right", right as i64);
-        d.set("pay", self.game.job_pay(&self.data, k, worth));
+        d.set("pay", self.game.job_pay(&self.data, k, j.worth));
         d.set("best", self.game.job_pay(&self.data, k, 1.0));
         d
     }
+    /// Who could go, by their place in the list: the right type first, then the ones you miss least.
     #[func]
-    fn send_job(&mut self, k: i64) -> bool {
-        usize::try_from(k).is_ok_and(|k| self.game.send_job(&self.data, k))
+    fn job_candidates(&self, k: i64) -> PackedInt32Array {
+        usize::try_from(k).map_or_else(|_| PackedInt32Array::new(), |k| self.game.job_candidates(&self.data, k).iter().map(|&i| i as i32).collect())
+    }
+    /// How many can go on one job.
+    #[func]
+    fn job_size(&self) -> i64 {
+        mechanics::JOB_TEAM as i64
+    }
+    /// What these would bring.
+    #[func]
+    fn job_pay(&self, k: i64, team: PackedInt32Array) -> f64 {
+        let team = self.places(&team);
+        match usize::try_from(k) {
+            Ok(k) if k < self.game.jobs.len() => self.game.job_pay(&self.data, k, self.game.job_worth(&self.data, k, &team)),
+            _ => 0.0,
+        }
+    }
+    #[func]
+    fn send_job(&mut self, k: i64, team: PackedInt32Array) -> bool {
+        let team = self.places(&team);
+        usize::try_from(k).is_ok_and(|k| self.game.send_job(&self.data, k, &team))
     }
     /// Take what they brought: "gold", "points" and "hatched" (a Pokédex number, or 0). Empty if they are not back.
     #[func]
@@ -983,6 +1009,31 @@ impl IncrementalGame {
     fn weak_to(&self, number: i64) -> PackedInt32Array {
         let Some(n) = self.ok_number(number) else { return PackedInt32Array::new() };
         (0..rules::TYPES).filter(|&t| self.data.effectiveness(t, n as usize - 1) >= 2.0).map(|t| t as i32).collect()
+    }
+    /// The level at which every monster gets a boost, and how much its damage is multiplied.
+    #[func]
+    fn master_level(&self) -> i64 {
+        rules::MASTER_LEVEL as i64
+    }
+    #[func]
+    fn master_boost(&self) -> i64 {
+        rules::MASTER_BOOST as i64
+    }
+    /// For its Pokédex page: "category", "height" (m), "weight" (kg), "text", "from" (who it evolves from, or 0) and
+    /// "into" (Pokédex numbers).
+    #[func]
+    fn about(&self, number: i64) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        let Some(n) = self.ok_number(number) else { return d };
+        let (category, height, weight) = &self.data.about[n as usize - 1];
+        d.set("category", category.as_str());
+        d.set("height", *height);
+        d.set("weight", *weight);
+        d.set("text", self.data.descriptions.get(n as usize - 1).copied().unwrap_or(""));
+        d.set("from", self.data.dex[n as usize - 1].evolves_from as i64);
+        let into: PackedInt32Array = (1..=self.data.dex.len()).filter(|&k| self.data.dex[k - 1].evolves_from == n).map(|k| k as i32).collect();
+        d.set("into", &into);
+        d
     }
     /// Base Attack (the better of the two) and Speed.
     #[func]
@@ -1070,14 +1121,10 @@ impl IncrementalGame {
     fn partner_percent(&self) -> i64 {
         ((mechanics::PARTNER_BOOST - 1.0) * 100.0).round() as i64
     }
+    /// Who you can choose from.
     #[func]
-    fn starters(&self, r: i64) -> PackedInt32Array {
-        mechanics::STARTERS.get(r as usize).map_or_else(PackedInt32Array::new, |s| s.iter().map(|&n| n as i32).collect())
-    }
-    /// The furthest region you have ever been to.
-    #[func]
-    fn region_ever(&self) -> i64 {
-        self.data.region_of(self.game.best_ever.max(self.game.highest)) as i64
+    fn starters(&self) -> PackedInt32Array {
+        self.game.starters(&self.data).iter().map(|&n| n as i32).collect()
     }
     #[func]
     fn choose_partner(&mut self, number: i64) -> bool {
@@ -1389,6 +1436,11 @@ impl IncrementalGame {
 impl IncrementalGame {
     fn ok_hero(&self, i: i64) -> Option<usize> {
         usize::try_from(i).ok().filter(|&i| i < self.game.heroes.len())
+    }
+
+    /// Places in the list of monsters. Anything that is not one becomes the Trainer, who can go nowhere.
+    fn places(&self, team: &PackedInt32Array) -> Vec<usize> {
+        team.as_slice().iter().map(|&i| self.ok_hero(i as i64).unwrap_or(0)).collect()
     }
 
     fn ok_number(&self, n: i64) -> Option<u32> {

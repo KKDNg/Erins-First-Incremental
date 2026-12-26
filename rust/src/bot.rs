@@ -134,6 +134,9 @@ fn offers(g: &Game, d: &Data) -> Vec<Offer> {
         };
         add(1, None);
         add(DOUBLE - h.level % DOUBLE, None);
+        if h.number != TRAINER && h.level < MASTER_LEVEL {
+            add(MASTER_LEVEL - h.level, None);
+        }
         for &(at, m) in h.learns(d).iter().filter(|l| !h.knows(l.1)).take(2) {
             add(at.saturating_sub(h.level), Some((at, m)));
         }
@@ -769,7 +772,8 @@ impl Run {
     /// Open the gifts, collect from finished jobs and send monsters on new ones.
     fn collect(&mut self, d: &Data) {
         if self.game.partner.is_none() {
-            self.game.choose_partner(d, 7); // Water: the most common type
+            let water = self.game.starters(d)[2]; // the most common type
+            self.game.choose_partner(d, water);
         }
         while let Some(gift) = self.game.open_gift(d, &mut vec![]) {
             self.diary.gifts += 1;
@@ -786,7 +790,8 @@ impl Run {
                 self.diary.job_points += points;
             }
             if self.game.heroes.len() > 2 * PARTY + JOBS * JOB_TEAM {
-                self.game.send_job(d, k); // only ones nobody will miss
+                let team = self.game.job_team(d, k); // only ones nobody will miss
+                self.game.send_job(d, k, &team);
             }
         }
     }

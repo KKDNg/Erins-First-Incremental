@@ -42,12 +42,15 @@ const PartnerPage := preload("res://scripts/pages/partner.gd")
 const CardPage := preload("res://scripts/pages/card.gd")
 const QuizPage := preload("res://scripts/pages/quiz.gd")
 const ReadyPage := preload("res://scripts/pages/ready.gd")
+const HelpPage := preload("res://scripts/pages/help.gd")
+const PickPage := preload("res://scripts/pages/pick.gd")
 const TOWER := 9  # the Battle Tower, as a region
 const UPRIGHT := Vector2i(600, 1066)
 const GYMS := 8
 const LEAGUE := 13  # trainers in a region: 8 gyms, 4 Elite Four, 1 Champion
 const CHAMPION := 12
 const ABILITY := -2  # stands for the ability in a row of upgrades
+const MASTER := -3  # and this for the boost at level 1000
 const PLATE := 3  # the held item that is for one type
 const STELLAR := 18  # the skill that boosts everyone
 
@@ -83,6 +86,8 @@ var roamer_button: Button  # a roaming legendary is waiting
 var roamer_picture: TextureRect
 var roamer_label: Label
 var _roamer_shown := 0
+var gear_button: Button
+var card_button: Button
 var gift_button: Button  # mystery gifts are waiting
 var gift_label: Label
 var weather_box: PanelContainer
@@ -91,6 +96,8 @@ var _weather_shown := -2
 var sounds: Node
 var options: RefCounted
 var partner_page: RefCounted
+var help_page: RefCounted
+var pick_page: RefCounted
 var card_page: RefCounted
 var quiz_page: RefCounted
 var ready_page: RefCounted
@@ -170,6 +177,8 @@ func _ready() -> void:
 	card_page = CardPage.new(self)
 	quiz_page = QuizPage.new(self)
 	ready_page = ReadyPage.new(self)
+	help_page = HelpPage.new(self)
+	pick_page = PickPage.new(self)
 	_build()
 	Pics.setup(self, _on_picture_ready)
 	_load()
@@ -194,7 +203,8 @@ func _web_hooks() -> void:
 		match String(args[0]) if args.size() > 0 else "":
 			"state":
 				out = JSON.stringify({"zone": game.highest_zone(), "seconds": game.statistics()["seconds"], "fps": Engine.get_frames_per_second(), "gold": game.gold(), "monsters": game.hero_count(),
-					"picture": creature.picture != null, "sounds": sounds.count()})
+					"picture": creature.picture != null, "sounds": sounds.count(), "window": popup != null, "gear": _on_page(gear_button), "card": _on_page(card_button)})
+			"close": _close_popup()
 			"save":
 				_save()
 				out = "ok"
@@ -204,6 +214,12 @@ func _web_hooks() -> void:
 				_show_page(String(args[1]))
 		JavaScriptBridge.get_interface("window").erinSays = out)
 	JavaScriptBridge.get_interface("window").erinDo = _web_hook
+
+
+## Where the middle of something is on the web page.
+func _on_page(what: Control) -> Array:
+	var at := get_viewport().get_final_transform() * what.get_global_rect().get_center() / float(JavaScriptBridge.eval("window.devicePixelRatio", true))
+	return [at.x, at.y]
 
 
 # ---------------------------------------------------------------- styles
@@ -352,7 +368,8 @@ func _build_left() -> void:
 	gear.custom_minimum_size = Vector2(44, 44)
 	gear.size_flags_horizontal = Control.SIZE_SHRINK_END
 	gear.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	gear.tooltip_text = "Options, Save Codes And Statistics"
+	gear.tooltip_text = "Options, How It Works And Statistics"
+	gear_button = gear
 	for look in ["normal", "hover", "pressed"]:
 		gear.add_theme_stylebox_override(look, _box(Color("#3a2410") if look != "hover" else Color("#5c3612"), 10, Color("#6b4a2b"), 2, 0))
 	var wheel := Icons.make("gear", 28, Color("#e8c98a"))
@@ -366,6 +383,7 @@ func _build_left() -> void:
 		c.free()
 	id_card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	id_card.tooltip_text = "Trainer Card, Medals And Hall Of Fame"
+	card_button = id_card
 	var small_card := Icons.make("card", 28, Color("#e8c98a"))
 	small_card.position = Vector2(8, 8)
 	id_card.add_child(small_card)
@@ -374,11 +392,13 @@ func _build_left() -> void:
 	var gh := HBoxContainer.new()
 	gh.alignment = BoxContainer.ALIGNMENT_CENTER
 	gh.add_theme_constant_override("separation", 12)
+	gh.mouse_filter = Control.MOUSE_FILTER_IGNORE  # it lies over the two buttons
 	gold_box.add_child(gh)
 	var coin := Panel.new()
 	coin.custom_minimum_size = Vector2(40, 40)
 	coin.add_theme_stylebox_override("panel", _box(GOLD, 20, Color("#b8860b"), 4))
 	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gh.add_child(coin)
 	gold_label = _label("0", 44, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 6)
 	gh.add_child(gold_label)
@@ -734,6 +754,7 @@ func _upgrade_ids(i: int) -> PackedInt32Array:
 	if game.inherited_moves(i) > 0:
 		ids.insert(0, -1)
 	ids.insert(0, ABILITY)
+	ids.append(MASTER)
 	return ids
 
 
@@ -751,6 +772,9 @@ func _upgrade_text(i: int, k: int) -> String:
 	if m == ABILITY:
 		var number := game.hero_number(i)
 		return "%s (Ability)\n%s\n%s" % [game.ability_name(number), game.ability_text(number), "Working Now" if game.ability_works(i) else "Not Working Right Now"]
+	if m == MASTER:
+		var there := game.hero_level(i) >= game.master_level()
+		return "Level %d\nx%d Damage\n%s" % [game.master_level(), game.master_boost(), "Reached" if there else "Comes By Itself At That Level"]
 	if m < 0:
 		var n := game.inherited_moves(i)
 		return "Evolution\nKnows %s Its Earlier Forms Could Learn" % ("The 1 Move" if n == 1 else "All %d Moves" % n)
@@ -780,6 +804,10 @@ func _refresh_upgrades(row: Dictionary) -> void:
 		if m == ABILITY:
 			kinds.append(Upgrades.Kind.ABILITY)
 			states.append(Upgrades.State.LEARNED if game.ability_works(i) else Upgrades.State.SAVING)
+			continue
+		if m == MASTER:
+			kinds.append(Upgrades.Kind.MASTER)
+			states.append(Upgrades.State.LEARNED if game.hero_level(i) >= game.master_level() else Upgrades.State.LOCKED)
 			continue
 		kinds.append(Upgrades.Kind.EVOLVED if m < 0 else (Upgrades.Kind.SAME_TYPE if game.move_same_type(i, m) else game.move_kind(m)))
 		if m < 0 or game.knows_move(i, m):
@@ -966,12 +994,18 @@ func _rebuild_gyms() -> void:
 	var gift := PanelContainer.new()
 	var have := game.has_badge(r, CHAMPION)
 	gift.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gift.tooltip_text = "Press To See All Key Items"
+	gift.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	gift.mouse_filter = Control.MOUSE_FILTER_PASS  # so dragging still scrolls on a phone
+	gift.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and not e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			help_page.open_key_items())
 	gift.add_theme_stylebox_override("panel", _box(Color("#ffe9a8") if have else ROW, 10, GOLD.darkened(0.2) if have else ROW_EDGE, 3 if have else 2, 8))
 	grid.add_child(gift)
 	var gv := VBoxContainer.new()
 	gv.add_theme_constant_override("separation", 0)
 	gift.add_child(gv)
-	gv.add_child(_label("Key Item" if have else "Champion's Gift", 14, SOFT_INK))
+	gv.add_child(_label("Your Key Item" if have else "Key Item From The Champion", 14, SOFT_INK))
 	gv.add_child(_label(game.key_item_name(r), 18, Color("#6a2c91")))
 	var what := _wrapped(game.key_item_text(r), 13)
 	what.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -2165,7 +2199,7 @@ func _handle_events() -> void:
 				sounds.play("points")
 				_count_jobs()
 			"virus":
-				news = "%s caught Pokérus! That's a good thing: +50%% damage until you ascend." % game.name_of(int(e["number"]))
+				news = "%s caught Pokérus! That's a good thing: +50%% damage until you ascend, and it can spread in your party." % game.name_of(int(e["number"]))
 				hold = 5.0
 				sounds.play("shiny")
 			"medal":
@@ -2228,6 +2262,9 @@ func _handle_events() -> void:
 					_toast("Out of time! The Big one is back at full health.")
 				_refresh_auto()
 				_refresh_strip()
+			"mastered":
+				_toast("%s reached Level %d: x%d damage!" % [game.name_of(int(e["number"])), game.master_level(), game.master_boost()], 4.0)
+				sounds.play("evolve")
 			"doubled":
 				_toast("%s now does twice the damage!" % game.name_of(int(e["number"])))
 	if news == "" and medal_news != "" and not toast_panel.visible:
