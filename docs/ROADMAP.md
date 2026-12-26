@@ -59,7 +59,7 @@ Ideas from Claude, none decided:
 
 ## Still to come from the web version
 
-- [ ] Mystery gifts (and gilds, if shinies do not replace them)
+- [ ] Mystery gifts
 - [ ] Options screen: sound, delete save
 
 ## Then: feel like a phone game
@@ -79,4 +79,4 @@ Ideas from Claude, none decided:
 
 ## Left out on purpose
 
-Anything the owner has not asked for. Auto levelling (the owner said no, 2026-12-26). Clans, mercenaries, relics and the second prestige layer from Clicker Heroes are not in.
+Anything the owner has not asked for. Auto levelling (the owner said no, 2026-12-26). Gilds are out too: shinies replace them (owner, 2026-12-26). Clans, mercenaries, relics and the second prestige layer from Clicker Heroes are not in.

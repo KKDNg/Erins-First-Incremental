@@ -45,10 +45,10 @@ Last updated: 2026-12-26. Claude shows this list at the end of each finished tas
 - [x] Four more held items: less boss HP, lower prices, x10 gold chance, fewer wins per zone (2026-12-26)
 - [x] Legendaries as walls and power spikes (2026-12-26)
 - [x] Big ones sometimes carry Battle Points, with two items for that (2026-12-26)
+- [x] Gilds: settled, shinies replace them (owner, 2026-12-26)
 - [x] Crowns on every Big Pokémon's head (2026-12-26)
 
 ## Later (owner asked to be reminded)
-- [ ] Gilds (shinies may replace them)
 - [ ] Same-type bonus for moves (Claude asked, no answer yet)
 - [ ] Mystery gifts
 - [ ] More mechanics to make the game more complex and interactive (ideas: weather, expeditions, roaming legendaries)
