@@ -58,6 +58,7 @@ func _new_mechanics() -> void:
 	await _frames(5)
 	_check("a gift: " + main.toast_label.text, g.gifts() == 1)
 	await _shot("20b_gift_open")
+	_check("the message leaves the buttons free", not main.toast_panel.get_global_rect().intersects(main.gift_button.get_global_rect()))
 	main.toast_panel.visible = false
 	# Mega Evolution: one at a time
 	main.hero_scroll.scroll_vertical = 0
@@ -123,7 +124,8 @@ func _new_mechanics() -> void:
 	await _frames(40)
 	_check("named it", g.gold() > gold_was and g.quiz_streak() == 1 and g.quiz().is_empty())
 	await _shot("32b_quiz_right")
-	main._close_popup()
+	await _click(main.popup.find_children("*", "TextureRect", true, false)[0])
+	_check("a press on the answer closes it", main.popup == null)
 	await _frames(5)
 	_check("the button is gone", not main.quiz_button.visible)
 	# A Big one that got tired
@@ -144,7 +146,8 @@ func _new_mechanics() -> void:
 	await _frames(20)
 	_check("Charizard's page opens", main.popup != null)
 	await _shot("24b_dex_entry")
-	main._close_popup()
+	await _click(main.popup.find_children("*", "TextureRect", true, false)[0])
+	_check("a press on the page closes it", main.popup == null)
 	await _frames(5)
 	# Trainer Card, medals and the Hall of Fame
 	_edit(func(d: Dictionary) -> void:
@@ -205,6 +208,10 @@ func _new_mechanics() -> void:
 	main.hints_seen = []
 	await _frames(40)
 	_check("a hint: " + main.toast_label.text, main.toast_panel.visible and main.hints_seen.size() == 1)
+	await _click(main.toast_panel)
+	_check("a press closes the message and nothing behind it opens", not main.toast_panel.visible and main.popup == null)
+	await _frames(40)
+	_check("the next hint waits a moment", not main.toast_panel.visible and main.hints_seen.size() == 1)
 	main.hints_seen = main.HINTS.keys()
 	main.toast_panel.visible = false
 	# Best party
@@ -270,11 +277,12 @@ func _button(text: String) -> Button:
 
 
 func _click(on: Control) -> void:
+	var at := on.get_global_transform_with_canvas() * (on.size / 2.0)  # once: the press may close it
 	for down in [true, false]:
 		var e := InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT
 		e.pressed = down
-		e.position = on.get_global_transform_with_canvas() * (on.size / 2.0)
+		e.position = at
 		e.global_position = e.position
 		root.push_input(e)
 		await _frames(2)
@@ -546,6 +554,7 @@ func _run() -> void:
 	await _frames(20)
 	_check("it is back: " + main.roamer_label.text.replace("\n", " "), "HP Left" in main.roamer_label.text)
 	await _shot("17d_roamer_back")
+	_check("the message leaves its button free", main.toast_panel.visible and not main.toast_panel.get_global_rect().intersects(main.roamer_button.get_global_rect()))
 	await _click(main.roamer_button)
 	await _frames(10)
 	await _shot("17f_ready")

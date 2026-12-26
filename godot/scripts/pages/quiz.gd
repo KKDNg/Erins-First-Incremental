@@ -21,6 +21,7 @@ func open() -> void:
 	v.add_child(m._label("Who's That Pokémon?", 30, Color("#c2372b"), HORIZONTAL_ALIGNMENT_CENTER))
 	var stage := PanelContainer.new()
 	stage.add_theme_stylebox_override("panel", m._box(Color("#5aa7ee"), 14, NAVY, 4, 8))
+	stage.mouse_filter = Control.MOUSE_FILTER_PASS
 	v.add_child(stage)
 	var burst := Burst.new()
 	burst.custom_minimum_size = Vector2(0, 250)
@@ -58,6 +59,7 @@ func _answer(n: int, right: int, buttons: Dictionary, pic: TextureRect, note: La
 	note.add_theme_color_override("font_color", Color("#1e7e3e") if n == right else Color("#a33a2c"))
 	buttons.clear()
 	m._popup_button(v, "Close", Color("#6b4a2b"), m._close_popup)
+	m._close_on_press(v)
 
 
 ## Rays behind the shadow.

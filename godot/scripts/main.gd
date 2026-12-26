@@ -113,6 +113,7 @@ var fx_layer: Control
 var toast_panel: PanelContainer
 var toast_label: Label
 var _toast_tween: Tween
+var _quiet_until := 0  # no new hints before this time, after a message was pressed away
 # Left side
 var gold_label: Label
 var dps_label: Label
@@ -1706,7 +1707,10 @@ func _build_stage() -> void:
 	toast_panel.anchor_right = 0.92
 	toast_panel.offset_top = 190  # below the Auto button
 	toast_panel.offset_bottom = 190
-	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_on_press(toast_panel, func() -> void:
+		_hide_toast()
+		_quiet_until = Time.get_ticks_msec() + 10000)
 	toast_panel.visible = false
 	stage.add_child(toast_panel)
 	toast_label = _label("", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
@@ -1990,6 +1994,7 @@ func _process(delta: float) -> void:
 	_refresh_roamer()
 	_refresh_gifts()
 	_refresh_weather()
+	_fit_toast()
 	_row_timer += delta
 	if _row_timer > 0.25:
 		_row_timer = 0.0
@@ -2073,7 +2078,7 @@ var hints_seen: Array = []
 
 
 func _look_for_hints() -> void:
-	if toast_panel.visible or popup or game.in_battle():
+	if toast_panel.visible or popup or game.in_battle() or Time.get_ticks_msec() < _quiet_until:
 		return
 	var now := {"party": game.hero_count() > 4, "gift": game.gifts() > 0, "weather": game.weather() >= 0, "jobs": game.has_jobs(), "ascend": game.points_waiting() >= 1.0,
 		"roamer": game.roamer_near() > 0, "mega": game.has_key_stone(), "tower": game.has_tower(), "quiz": quiz_button.visible, "tired": game.tired_percent() >= 1}
@@ -2535,7 +2540,32 @@ func _toast(text: String, seconds := 2.4) -> void:
 	var tw := _toast_tween
 	tw.tween_interval(seconds)
 	tw.tween_property(toast_panel, "modulate:a", 0.0, 0.3)
-	tw.tween_callback(func() -> void: toast_panel.visible = false)
+	tw.tween_callback(_hide_toast)
+
+
+## Messages can be pressed, so they must not lie over the buttons at the sides of the stage.
+func _fit_toast() -> void:
+	var edge := stage.size.x * 0.08  # see its anchors
+	var left := maxf(0.0, 100.0 - edge) if gift_button.visible or quiz_button.visible else 0.0
+	var right := minf(0.0, edge - 140.0) if roamer_button.visible else 0.0
+	if toast_panel.offset_left != left or toast_panel.offset_right != right:
+		toast_panel.offset_left = left
+		toast_panel.offset_right = right
+		toast_panel.offset_bottom = toast_panel.offset_top
+
+
+func _hide_toast() -> void:
+	if _toast_tween:
+		_toast_tween.kill()
+	toast_panel.visible = false
+
+
+## Runs `what` when the player clicks or presses `on`. The mouse wheel does not count.
+func _on_press(on: Control, what: Callable) -> void:
+	on.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			on.accept_event()
+			what.call())
 
 
 # ---------------------------------------------------------------- saving
@@ -2629,6 +2659,11 @@ func _popup(width: float) -> VBoxContainer:
 	v.add_theme_constant_override("separation", 9)
 	panel.add_child(v)
 	return v
+
+
+## For windows with nothing to choose: a press anywhere on them closes them too. `v` is what _popup returned.
+func _close_on_press(v: Control) -> void:
+	_on_press(v.get_parent(), _close_popup)
 
 
 func _close_popup() -> void:

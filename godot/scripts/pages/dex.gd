@@ -141,6 +141,7 @@ func show_entry(n: int) -> void:
 	if more.size() > 0:
 		v.add_child(m._label("  ·  ".join(more), 18, Color("#b8860b"), HORIZONTAL_ALIGNMENT_CENTER))
 	m._popup_button(v, "Close", Color("#6b4a2b"), m._close_popup)
+	m._close_on_press(v)
 
 
 func _types(text: String, types: PackedInt32Array, px: int) -> Control:
