@@ -50,7 +50,8 @@ try {
   // With a real mouse: something lying on top of a button only shows this way
   for (const [name, at] of [['Options', first.gear], ['Trainer Card', first.card]]) {
     await ask('close');
-    await page.mouse.click(...at);
+    await sleep(0.5);
+    await page.mouse.click(...at, { delay: 200 });
     await sleep(1.5);
     need((await state()).window, `a click opens the ${name}`);
   }
@@ -91,6 +92,7 @@ try {
   await phone.touchscreen.tap(195, 600);
   await sleep(2);
   const there = JSON.parse(await phone.evaluate(() => { window.erinDo('close'); window.erinDo('state'); return window.erinSays; }));
+  await sleep(0.5);
   await phone.touchscreen.tap(...there.gear);
   await sleep(2);
   need(JSON.parse(await phone.evaluate(() => { window.erinDo('state'); return window.erinSays; })).window, 'a tap opens the Options');
