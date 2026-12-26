@@ -513,23 +513,36 @@ func _build_row(i: int) -> Dictionary:
 	upgrades.pressed.connect(func(k: int) -> void: _on_upgrade(i, k))
 	mid.add_child(upgrades)
 
-	var picture := _picture(72)
-	h.add_child(picture)
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 2)
+	side.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(side)
+	var picture := _picture(72 if number == 0 else 62)
+	picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	side.add_child(picture)
+	var party: Button = null
 	if number > 0:
-		# Press the picture to put the monster in the party or take it out
+		# This button puts the monster in the party or takes it out; so does pressing its picture
+		party = Button.new()
+		party.custom_minimum_size = Vector2(84, 30)
+		party.add_theme_font_size_override("font_size", 15)
+		party.mouse_filter = Control.MOUSE_FILTER_PASS
+		party.pressed.connect(func() -> void: _on_party(i))
+		side.add_child(party)
 		picture.mouse_filter = Control.MOUSE_FILTER_PASS
 		picture.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		picture.gui_input.connect(func(e: InputEvent) -> void:
 			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed \
 					and Rect2(Vector2.ZERO, picture.size).has_point(e.position):
 				_on_party(i))
-	var stand_in := _letter_badge(game.name_of(number).left(1), colour, 62)
+	var round_px := 62 if number == 0 else 52
+	var stand_in := _letter_badge(game.name_of(number).left(1), colour, round_px)
 	picture.add_child(stand_in)
 	stand_in.position = Vector2(5, 5)
-	stand_in.size = Vector2(62, 62)
+	stand_in.size = Vector2(round_px, round_px)
 
 	return {"i": i, "number": number, "card": card, "buy": buy, "level": level_l, "detail": detail, "upgrades": upgrades,
-		"picture": picture, "stand_in": stand_in, "colour": colour,
+		"picture": picture, "stand_in": stand_in, "colour": colour, "party": party, "party_look": -1,
 		"tag": shiny_tag, "box": cb}
 
 
@@ -1420,7 +1433,7 @@ func _on_upgrade(i: int, k: int) -> void:
 
 func _on_party(i: int) -> void:
 	if not game.toggle_party(i):
-		_toast("You can't change your party during a battle." if game.in_battle() else "Your party is full. Press one of the %d to take it out." % game.party_size())
+		_toast("You can't change your party during a battle." if game.in_battle() else "Your party is full. Press one of the %d at the top to take it out." % game.party_size())
 	_refresh_rows()
 
 
@@ -1429,12 +1442,26 @@ func _on_party_slot(k: int) -> void:
 	if k < party.size():
 		_on_party(party[k])
 	else:
-		_toast("Press a monster's picture in the list to put it in your party.")
+		_toast("Press + Party on a monster in the list to add it.")
+
+
+## Purple: press to add it. Gold: it is in. Grey: the party is full, or a battle is on.
+func _refresh_party_button(r: Dictionary, chosen: bool, closed: bool) -> void:
+	var b: Button = r["party"]
+	var look := 1 if chosen else 2 if closed else 0
+	if b == null or r["party_look"] == look:
+		return
+	r["party_look"] = look
+	b.text = "In Party" if chosen else "+ Party"
+	b.tooltip_text = "Press To Take Out Of Your Party" if chosen else "Press To Add To Your Party: x%d Damage" % game.party_boost()
+	var col: Color = [Color("#6a2c91"), Color("#c98a00"), Color("#a2927a")][look]
+	for s in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(s, _box(col.lightened(0.12) if s == "hover" else col, 8, col.darkened(0.35), 2, 4))
 
 
 func _refresh_party() -> void:
 	var party := game.party()
-	party_label.text = "Party x%d Damage" % game.party_boost() if party.size() > 0 else "Press A Monster's Picture: Party x%d Damage" % game.party_boost()
+	party_label.text = "Party %d/%d: x%d Damage" % [party.size(), game.party_size(), game.party_boost()] if party.size() > 0 else "Pick %d Monsters For x%d Damage" % [game.party_size(), game.party_boost()]
 	for k in party_slots.size():
 		var b: Button = party_slots[k]["button"]
 		var pic: TextureRect = party_slots[k]["picture"]
@@ -1823,6 +1850,7 @@ func _refresh_rows() -> void:
 		r["box"].border_color = Color("#d99a00") if chosen else ROW_EDGE
 		r["box"].bg_color = Color("#ffe9a8") if chosen else ROW
 		r["box"].set_border_width_all(4 if chosen else 2)
+		_refresh_party_button(r, chosen, in_party.size() >= game.party_size() or game.in_battle())
 		var i: int = r["i"]
 		var lvl := game.hero_level(i)
 		var buy: Button = r["buy"]
