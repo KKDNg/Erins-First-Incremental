@@ -9,7 +9,8 @@
 //! - A hero's price grows 7% with each of its own levels, and its damage doubles every 14 of its own levels.
 //!   Later heroes cost more and hit harder. Damage also scales with the creature's better attack stat.
 //! - Moves are learned (bought) at 10 times the level they have in the real games. Attacks raise that hero's
-//!   damage by their power in percent; other moves give the whole team 2%.
+//!   damage by their power in percent, and half as much again if they have the same type as the hero; other moves
+//!   give the whole team 2%.
 //! - A hero hits with the better of its types against the creature in front of it.
 //! - Type skills: having a hero of a type unlocks that type's skill, which doubles the damage of all
 //!   heroes of the type for a while and then recharges. Dark and Steel come with Gen 2, Fairy with Gen 6, and
@@ -22,6 +23,8 @@
 //! - Shinies: only the Big version of a family's final evolution can be shiny, 1 time in 4,096, and every overkilled
 //!   one has its own chance. Each family can be found once per ascension. It has no time limit, drops a treasure, and
 //!   turns its family shiny for good: +100% damage every time it is found, and +2% for the whole team once.
+//! - Roaming legendaries: from zone 100 on, one comes near every hour or two and waits for you. It has a minute on
+//!   the clock and HP based on your damage. If it gets away it stays hurt, and comes back.
 //! - Party: six heroes of your choice do 3 times the damage.
 //! - Legendaries are walls and power spikes: more HP when Big, and much more damage once they join.
 //! - Damage is a straight line: HP falls by your DPS every second, without steps. None is lost between creatures.
@@ -107,6 +110,8 @@ pub const MOVE_LEVELS: u32 = 10;
 pub const MOVE_PRICE: f64 = 10.0;
 /// An attack of power P adds P / this to the damage multiplier: power 90 is +90%.
 pub const POWER_DIV: f64 = 100.0;
+/// An attack of the same type as the hero has this many times the power, as in the real games.
+pub const SAME_TYPE: f64 = 1.5;
 /// Every other move multiplies the whole team's damage by this.
 pub const TEAM_MOVE: f64 = 1.02;
 /// Pay Day and friends raise gold instead.
@@ -157,6 +162,22 @@ pub const LUCKY_GOLD: f64 = 10.0;
 /// join they do this many times more damage.
 pub const LEGENDARY_HP: f64 = 2.5;
 pub const LEGENDARY_DAMAGE: f64 = 5.0;
+
+/// Roaming legendaries come from this zone on: the first one ROAM_FIRST seconds after you get there, and later ones
+/// ROAM_WAIT to twice as many seconds after the last one was beaten.
+pub const ROAM_ZONE: u32 = 100;
+pub const ROAM_FIRST: f64 = 600.0;
+pub const ROAM_WAIT: f64 = 3600.0;
+/// One that got away is back after this many seconds, still hurt.
+pub const ROAM_BACK: f64 = 900.0;
+/// Seconds to beat it, and its HP in seconds of your damage without a party, skills or good types. A party alone
+/// just misses, so the right types, skills or a second try have to do the rest.
+pub const ROAM_TIME: f64 = 60.0;
+pub const ROAM_HP: f64 = 240.0;
+/// What it is worth: seconds of gold in your best zone, and how many times the Battle Points a Big creature there
+/// would carry (the Macho Brace does not count, or these would be nearly all the points there are).
+pub const ROAM_TREASURE: f64 = 300.0;
+pub const ROAM_POINTS: f64 = 2.0;
 
 /// Monsters you can put in your party, and what that does to their damage.
 pub const PARTY: usize = 6;
@@ -232,6 +253,7 @@ pub enum MoveKind {
 pub struct Move {
     pub name: String,
     pub kind: MoveKind,
+    pub type_: usize,
 }
 
 /// A gym leader, a member of the Elite Four or a Champion.
@@ -319,10 +341,12 @@ impl Data {
                 }
             })
             .collect();
+        let move_types: Vec<usize> = serde_json::from_str(include_str!("../../data/move_types.json")).expect("data/move_types.json");
         let moves = moves
             .moves
             .into_iter()
-            .map(|(name, power)| {
+            .zip(move_types)
+            .map(|((name, power), type_)| {
                 let kind = if GOLD_MOVES.contains(&name.as_str()) {
                     MoveKind::Gold
                 } else if power > 0.0 {
@@ -330,7 +354,7 @@ impl Data {
                 } else {
                     MoveKind::Team
                 };
-                Move { name, kind }
+                Move { name, kind, type_ }
             })
             .collect();
         let rows: Vec<Vec<f64>> = serde_json::from_str(include_str!("../../data/chart.json")).expect("data/chart.json");
@@ -385,6 +409,21 @@ impl Data {
         let n = ((zone - 1) / PER).min(self.dex.len() as u32);
         let (hp, g) = self.curve[n as usize];
         hp * g.powi((zone - n * PER) as i32)
+    }
+
+    /// Whether an attack gets the bonus for having the same type as this creature.
+    pub fn same_type(&self, number: u32, m: u16) -> bool {
+        let m = &self.moves[m as usize];
+        matches!(m.kind, MoveKind::Attack(_)) && self.creature(number).is_some_and(|c| c.types.contains(&m.type_))
+    }
+
+    /// What knowing a move multiplies this creature's own damage by.
+    pub fn move_mult(&self, number: u32, m: u16) -> f64 {
+        match self.moves[m as usize].kind {
+            MoveKind::Attack(x) if self.same_type(number, m) => 1.0 + (x - 1.0) * SAME_TYPE,
+            MoveKind::Attack(x) => x,
+            _ => 1.0,
+        }
     }
 
     /// How many times its zone's HP a Big creature has.
@@ -524,7 +563,13 @@ impl Data {
     }
 }
 
-/// Zones 1 to 10 have their own curve, so the very start is quick.
+/// What the next BP_AHEAD zones would add to the waiting points, and at least 1.
+fn bp_ahead(zone: u32) -> f64 {
+    let more = |z: u32| (z as f64 / BP_ZONE).powf(BP_POWER);
+    (more(zone + BP_AHEAD) - more(zone)).round().max(1.0)
+}
+
+/// Battle Points for beating this many zones.
 fn bp_for(beaten: u32) -> f64 {
     ((beaten as f64 / BP_ZONE).powf(BP_POWER) + 1e-9).floor()
 }
@@ -537,6 +582,7 @@ fn next_random(x: &mut u32) -> u32 {
     *x
 }
 
+/// Zones 1 to 10 have their own curve, so the very start is quick.
 fn first_zones_hp(zone: u32) -> f64 {
     let z = zone as f64;
     10.0 * (z - 1.0 + 1.4f64.powf(z - 1.0))
@@ -635,7 +681,7 @@ impl Hero {
         self.known.retain(|&m| c.learns.iter().any(|l| l.1 == m)); // anything else is inherited
         for &m in c.inherited.iter().chain(&self.known) {
             match d.moves[m as usize].kind {
-                MoveKind::Attack(x) => self.mult *= x,
+                MoveKind::Attack(_) => self.mult *= d.move_mult(self.number, m),
                 MoveKind::Team => self.team_moves += 1,
                 MoveKind::Gold => self.gold_moves += 1,
             }
@@ -719,6 +765,16 @@ pub struct Next {
     pub carry: f64,
 }
 
+/// A roaming legendary: on its way, waiting for you, or fighting you (see `Game::roaming`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Roamer {
+    pub number: u32,
+    /// Share of its HP it has left, from 0 to 1.
+    pub left: f64,
+    /// Full HP. Decided when you first fight it; 0 before that.
+    pub max: f64,
+}
+
 /// A fight against a trainer's team that is going on.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Battle {
@@ -751,6 +807,11 @@ pub enum Event {
     ShinyBeaten { number: u32, first: bool },
     /// The Big creature just beaten carried this many Battle Points. They wait for the next ascension.
     PointsFound(f64),
+    RoamerNear(u32),
+    RoamerFight(u32),
+    RoamerBeaten { number: u32, points: f64 },
+    /// `left` is the share of its HP that is left.
+    RoamerFled { number: u32, left: f64 },
     /// The player passed a zone for the first time; holds the new highest zone.
     ZoneOpened(u32),
     HeroJoined(u32),
@@ -835,6 +896,17 @@ pub struct Game {
     /// Families found shiny since the last ascension.
     #[serde(default)]
     pub found: Vec<u32>,
+    /// False in saves whose `found` may hold families from before the last ascension (see `from_json`).
+    #[serde(default)]
+    pub found_right: bool,
+    /// The roaming legendary, if one is known, and seconds until it (or the next one) is near.
+    #[serde(default)]
+    pub roamer: Option<Roamer>,
+    #[serde(default = "first_roamer")]
+    pub roam_wait: f64,
+    /// Fighting it now.
+    #[serde(default)]
+    pub roaming: bool,
     /// The party: places in the list of heroes.
     #[serde(default)]
     pub party: Vec<usize>,
@@ -871,6 +943,10 @@ fn first_random() -> u32 {
     0x9e37_79b9
 }
 
+fn first_roamer() -> f64 {
+    ROAM_FIRST
+}
+
 impl Default for Game {
     fn default() -> Self {
         let trainer = Hero {
@@ -905,6 +981,10 @@ impl Default for Game {
             stats: Stats::default(),
             trainer_boosts: 0,
             found: vec![],
+            found_right: true,
+            roamer: None,
+            roam_wait: ROAM_FIRST,
+            roaming: false,
             party: vec![],
             bp: 0.0,
             bp_earned: 0.0,
@@ -1046,9 +1126,8 @@ impl Game {
         (BP_CHANCE * (1.0 + ITEM_ADDS[DESTINY_KNOT]).powf(self.items[DESTINY_KNOT])).min(1.0)
     }
 
-    pub fn bp_carried(&self) -> f64 {
-        let more = |z: u32| (z as f64 / BP_ZONE).powf(BP_POWER);
-        (more(self.zone + BP_AHEAD) - more(self.zone)).round().max(1.0) * (1.0 + ITEM_ADDS[MACHO_BRACE]).powf(self.items[MACHO_BRACE])
+    pub fn bp_carried(&self, zone: u32) -> f64 {
+        bp_ahead(zone) * (1.0 + ITEM_ADDS[MACHO_BRACE]).powf(self.items[MACHO_BRACE])
     }
 
     /// A Big creature is beaten for the first time: it may carry Battle Points.
@@ -1056,10 +1135,15 @@ impl Game {
         if self.zone < BP_ZONE as u32 || self.random() as f64 >= self.bp_chance() * (u32::MAX as f64 + 1.0) {
             return;
         }
-        // 1.4 on average: 1, and 2 every now and then
-        let n = (self.bp_carried() + self.random() as f64 / (u32::MAX as f64 + 1.0)).floor();
-        self.bp_found += n;
+        let n = self.find_points(self.bp_carried(self.zone));
         ev.push(Event::PointsFound(n));
+    }
+
+    /// Add this many points on average to the ones waiting. 1.4 means 1, and 2 every now and then.
+    fn find_points(&mut self, average: f64) -> f64 {
+        let n = (average + self.random() as f64 / (u32::MAX as f64 + 1.0)).floor();
+        self.bp_found += n;
+        n
     }
 
     /// The zone to beat for one more waiting point.
@@ -1075,7 +1159,7 @@ impl Game {
     /// Start the journey again for Battle Points. Badges, shinies, held items and Battle Points stay.
     pub fn ascend(&mut self) -> bool {
         let gain = self.bp_waiting();
-        if gain <= 0.0 || self.battle.is_some() {
+        if gain <= 0.0 || self.busy() {
             return false;
         }
         let old = std::mem::take(self);
@@ -1247,9 +1331,14 @@ impl Game {
 
     /// Gold for a shiny.
     pub fn shiny_treasure(&self, data: &Data) -> f64 {
+        self.treasure(data, SHINY_TREASURE)
+    }
+
+    /// Gold for this many seconds in the best zone.
+    fn treasure(&self, data: &Data, seconds: f64) -> f64 {
         let best = if is_boss(self.highest) { self.highest - 1 } else { self.highest };
         let (gold, time) = self.farm(data, best);
-        (gold / time * SHINY_TREASURE).floor()
+        (gold / time * seconds).floor()
     }
 
     pub fn is_shiny(&self, data: &Data, number: u32) -> bool {
@@ -1289,11 +1378,109 @@ impl Game {
         true
     }
 
+    // ----- roaming legendaries -----
+
+    /// In a fight that has to end before anything else can start: against a trainer or a roaming legendary.
+    pub fn busy(&self) -> bool {
+        self.battle.is_some() || self.roaming
+    }
+
+    /// The roaming legendary that is waiting for you, if any.
+    pub fn roamer_near(&self) -> Option<Roamer> {
+        self.roamer.filter(|_| !self.roaming && self.roam_wait <= 0.0)
+    }
+
+    /// Whether the clock for the next one is running. It waits for you, and there is only one at a time.
+    fn roam_clock_runs(&self) -> bool {
+        self.highest > ROAM_ZONE && !self.roaming && self.roam_wait > 0.0
+    }
+
+    /// Returns true when one has just come near.
+    fn pass_roam_time(&mut self, data: &Data, dt: f64) -> bool {
+        if !self.roam_clock_runs() {
+            return false;
+        }
+        self.roam_wait -= dt;
+        if self.roam_wait > 1e-9 {
+            return false;
+        }
+        self.roam_wait = 0.0;
+        if self.roamer.is_none() {
+            // Any legendary of the regions you have been to
+            let last = data.region_ends[data.region_of(self.highest)];
+            let all: Vec<u32> = (1..=last).filter(|&n| data.dex[n as usize - 1].legendary).collect();
+            let number = all[self.random() as usize % all.len()];
+            self.roamer = Some(Roamer { number, left: 1.0, max: 0.0 });
+        }
+        true
+    }
+
+    /// Your damage without a party, skills and good or bad types, critical hits included.
+    pub fn plain_dps(&self, data: &Data) -> f64 {
+        let mut plain = self.clone();
+        plain.skills = [Skill::default(); SKILLS];
+        plain.party.clear();
+        plain.show_party();
+        plain.average(data, &[1.0; TYPES], &plain.boosts(data))
+    }
+
+    pub fn roam_time(&self) -> f64 {
+        ROAM_TIME + self.item(FOCUS_BAND)
+    }
+
+    /// Fight the legendary that is near.
+    pub fn fight_roamer(&mut self, data: &Data, ev: &mut Vec<Event>) -> bool {
+        let Some(mut r) = self.roamer_near().filter(|_| !self.busy()) else { return false };
+        if r.max <= 0.0 {
+            r.max = (self.plain_dps(data) * ROAM_HP * self.big_mult()).ceil();
+        }
+        self.roamer = Some(r);
+        self.roaming = true;
+        self.monster = Some(Monster {
+            hp: (r.max * r.left).ceil(),
+            max: r.max,
+            gold: 0.0, // see `beat_roamer`
+            boss: true,
+            sp: r.number as usize - 1,
+            timer: self.roam_time(),
+            dead: 0.0,
+            appear: APPEAR,
+            intro: BATTLE_INTRO,
+            shiny: false,
+        });
+        ev.push(Event::RoamerFight(r.number));
+        ev.push(Event::Spawned);
+        true
+    }
+
+    fn beat_roamer(&mut self, data: &Data, ev: &mut Vec<Event>) {
+        let number = self.roamer.take().unwrap().number;
+        let gold = self.treasure(data, ROAM_TREASURE).max(1.0);
+        self.gold += gold;
+        self.stats.gold_earned += gold;
+        self.stats.kills += 1.0;
+        let points = self.find_points(bp_ahead(self.highest) * ROAM_POINTS);
+        self.roam_wait = ROAM_WAIT * (1.0 + self.random() as f64 / (u32::MAX as f64 + 1.0));
+        ev.push(Event::Killed { gold, boss: true, count: 1.0, lucky: false });
+        ev.push(Event::RoamerBeaten { number, points });
+    }
+
+    /// Out of time, or you left: it gets away with the HP it has left.
+    fn roamer_flees(&mut self, data: &Data, ev: &mut Vec<Event>) {
+        if let (Some(r), Some(m)) = (self.roamer.as_mut(), &self.monster) {
+            r.left = (m.hp / m.max).clamp(1e-9, 1.0);
+            ev.push(Event::RoamerFled { number: r.number, left: r.left });
+            self.roam_wait = ROAM_BACK;
+        }
+        self.roaming = false;
+        self.spawn(data, ev);
+    }
+
     // ----- the party -----
 
-    /// Put a hero in the party or take it out. Not the Trainer, not during a trainer battle, and at most PARTY.
+    /// Put a hero in the party or take it out. Not the Trainer, not during a battle, and at most PARTY.
     pub fn toggle_party(&mut self, i: usize) -> bool {
-        if i == 0 || i >= self.heroes.len() || self.battle.is_some() {
+        if i == 0 || i >= self.heroes.len() || self.busy() {
             return false;
         }
         match self.party.iter().position(|&p| p == i) {
@@ -1350,7 +1537,7 @@ impl Game {
 
     /// Whether this trainer can be challenged now. The league always starts with its first member.
     pub fn can_challenge(&self, data: &Data, r: usize, who: usize) -> bool {
-        if self.battle.is_some() || r >= REGIONS {
+        if self.busy() || r >= REGIONS {
             return false;
         }
         if who < GYMS {
@@ -1374,8 +1561,11 @@ impl Game {
         self.spawn_opponent(data, self.battle_time(who), BATTLE_INTRO, ev);
     }
 
-    /// Give up a trainer battle and go back to the zone.
+    /// Give up a battle and go back to the zone.
     pub fn leave_battle(&mut self, data: &Data, ev: &mut Vec<Event>) {
+        if self.roaming {
+            return self.roamer_flees(data, ev);
+        }
         if let Some(b) = self.battle.take() {
             ev.push(Event::BattleLost { region: b.region, who: b.who });
             self.spawn(data, ev);
@@ -1609,6 +1799,9 @@ impl Game {
         m.hp = 0.0;
         m.dead = DEATH_TIME;
         let (gold, boss, sp, shiny, max) = (m.gold, m.boss, m.sp, m.shiny, m.max);
+        if self.roaming {
+            return self.beat_roamer(data, ev);
+        }
         let number = sp as u32 + 1;
         let each = (gold * self.gold_mult() * self.matchup_gold(data, sp, &self.boosts(data))).round().max(1.0);
         let mut count = 1.0;
@@ -1703,6 +1896,9 @@ impl Game {
         let damage = if dt > 0.0 { self.power(data) * dt } else { 0.0 };
         self.stats.seconds += dt;
         self.pass_skill_time(dt);
+        if self.pass_roam_time(data, dt) {
+            ev.push(Event::RoamerNear(self.roamer.unwrap().number));
+        }
         self.critical_clock -= dt;
         if self.critical_clock <= 1e-9 {
             self.critical_clock = CRITICAL_TIME;
@@ -1724,6 +1920,10 @@ impl Game {
                 if self.battle.is_some() {
                     return self.next_opponent(data, ev);
                 }
+                if self.roaming {
+                    self.roaming = false;
+                    return self.spawn(data, ev);
+                }
                 if self.auto_advance && self.zone < self.highest {
                     self.zone += 1;
                 }
@@ -1741,7 +1941,7 @@ impl Game {
             return self.beat(data, ev);
         }
         if m.boss && m.timer <= 1e-9 {
-            if self.battle.is_some() {
+            if self.busy() {
                 return self.leave_battle(data, ev);
             }
             let auto_was_on = self.auto_advance;
@@ -1760,6 +1960,9 @@ impl Game {
     pub fn next_moment(&self, data: &Data) -> f64 {
         let Some(m) = &self.monster else { return 0.0 };
         let mut t = self.critical_clock;
+        if self.roam_clock_runs() {
+            t = t.min(self.roam_wait);
+        }
         for s in self.skills.iter().filter(|s| s.on > 0.0) {
             t = t.min(s.on);
         }
@@ -1778,7 +1981,7 @@ impl Game {
 
     pub fn go_zone(&mut self, data: &Data, z: u32, ev: &mut Vec<Event>) {
         let z = z.clamp(1, self.highest);
-        if z != self.zone && self.battle.is_none() {
+        if z != self.zone && !self.busy() {
             self.zone = z;
             self.spawn(data, ev);
         }
@@ -1823,7 +2026,7 @@ impl Game {
     /// Nothing will change any more until the player does something.
     fn is_settled(&self, data: &Data) -> bool {
         let moving_on = self.auto_advance && !(self.zone == self.highest && self.at_league(data).is_some());
-        self.battle.is_none() && !moving_on && self.skills.iter().all(|s| s.on <= 0.0)
+        !self.busy() && !moving_on && self.skills.iter().all(|s| s.on <= 0.0)
     }
 
     /// Farm the zone the game is in for a long time, in one go.
@@ -1835,12 +2038,12 @@ impl Game {
         let beatable = !is_boss(self.zone) || time <= self.boss_time(); // critical hits usually help out
         let kills = if beatable { (seconds / time).floor() } else { 0.0 };
         let met = if beatable { kills } else { seconds / self.boss_time() };
-        self.earn(kills * gold, seconds);
+        self.earn(data, kills * gold, seconds);
         self.stats.kills += kills;
         let number = data.dex_of(self.zone) as u32 + 1;
         if self.shiny_possible(data, self.zone) && self.roll_shiny(met) {
             let treasure = self.shiny_treasure(data);
-            self.earn(treasure, 0.0);
+            self.earn(data, treasure, 0.0);
             self.catch_shiny(data, number);
             away.shinies.push(number);
         }
@@ -1851,7 +2054,7 @@ impl Game {
         let (gold, kill_time) = self.farm_with(data, self.highest, b);
         let kills = self.kills_left();
         let time = (kills * kill_time).max(APPEAR + DEATH_TIME);
-        self.earn(gold * kills, time);
+        self.earn(data, gold * kills, time);
         self.open_next_zone(data, ev);
         self.zone = self.highest;
         self.monster = None;
@@ -1859,11 +2062,12 @@ impl Game {
     }
 
     /// Let time pass while farming, for the bot.
-    pub fn earn(&mut self, gold: f64, seconds: f64) {
+    pub fn earn(&mut self, data: &Data, gold: f64, seconds: f64) {
         self.gold += gold;
         self.stats.gold_earned += gold;
         self.stats.seconds += seconds;
         self.pass_skill_time(seconds);
+        self.pass_roam_time(data, seconds);
     }
 
     // ----- saving -----
@@ -1878,10 +2082,12 @@ impl Game {
         if v.get("version")?.as_u64()? < 4 {
             return Game::from_old_save(data, &v);
         }
-        let had_found = v.get("found").is_some();
         let mut g: Game = serde_json::from_value(v).ok()?;
-        if !had_found {
-            g.found = g.shinies.clone(); // from before a family could be found once per ascension
+        if !g.found_right {
+            // The first version of "once per ascension" counted every shiny ever found as found in this one, so
+            // nothing could be hunted again. Give everyone a fresh start, once.
+            g.found.clear();
+            g.found_right = true;
         }
         g.heroes.retain(|h| h.number as usize <= data.dex.len() && h.joined_as as usize <= data.dex.len());
         if !g.heroes.iter().any(|h| h.number == TRAINER) {
@@ -1907,6 +2113,10 @@ impl Game {
             g.gold = (g.gold * now / was).round();
             if g.battle.is_none() {
                 g.monster = None; // it still had the old HP
+                g.roaming = false;
+            }
+            if let Some(r) = &mut g.roamer {
+                r.max = 0.0; // decided again at the next fight
             }
         }
         g.hp_note = Some((g.highest, data.gold_level(g.highest)));
@@ -1914,6 +2124,11 @@ impl Game {
         if g.battle.as_ref().is_some_and(|b| !fits(b)) || g.monster.as_ref().is_some_and(|m| m.sp >= data.dex.len()) {
             g.battle = None;
             g.monster = None;
+        }
+        g.roamer = g.roamer.filter(|r| (1..=data.dex.len() as u32).contains(&r.number));
+        g.roaming &= g.battle.is_none() && g.monster.as_ref().is_some_and(|m| m.dead > 0.0 || g.roamer.is_some_and(|r| r.number as usize == m.sp + 1));
+        if g.roamer.is_none() && !g.roaming && g.roam_wait <= 0.0 {
+            g.roam_wait = ROAM_FIRST;
         }
         Some(g)
     }
@@ -2168,8 +2383,8 @@ mod tests {
         let (own, other) = (g.hero_dps(&d, 2), g.hero_dps(&d, 1));
         assert!(g.learn(&d, 2, ember));
         assert!(!g.learn(&d, 2, ember), "only once");
-        // Power 40: +40% for Charmander only
-        assert!((g.hero_dps(&d, 2) / own - 1.4).abs() < 1e-9 && g.hero_dps(&d, 1) == other);
+        // Power 40, and the same type as Charmander: +60% for Charmander only
+        assert!((g.hero_dps(&d, 2) / own - 1.6).abs() < 1e-9 && g.hero_dps(&d, 1) == other);
         // Leer is not an attack: +2% for the whole team
         assert!(g.learn(&d, 2, leer));
         assert!((g.hero_dps(&d, 1) / other - TEAM_MOVE).abs() < 1e-9);
@@ -2516,6 +2731,156 @@ mod tests {
     }
 
     #[test]
+    fn attacks_of_the_same_type_have_half_as_much_power_again() {
+        let d = data();
+        let find = |name: &str| d.moves.iter().position(|m| m.name == name).unwrap() as u16;
+        assert_eq!(d.moves.len(), 675);
+        for (move_, type_) in [("Ember", 1), ("Water Gun", 2), ("Vine Whip", 4), ("Bite", 15), ("Moonblast", 17), ("Tackle", 0)] {
+            assert_eq!(d.moves[find(move_) as usize].type_, type_, "{move_}");
+        }
+        let (scratch, ember, leer) = (find("Scratch"), find("Ember"), find("Leer"));
+        assert!((d.move_mult(4, ember) - 1.6).abs() < 1e-9 && d.same_type(4, ember), "Charmander is Fire");
+        assert!((d.move_mult(4, scratch) - 1.4).abs() < 1e-9 && !d.same_type(4, scratch));
+        assert!((d.move_mult(7, ember) - 1.4).abs() < 1e-9, "Squirtle is not");
+        assert!(d.move_mult(19, leer) == 1.0 && !d.same_type(19, leer), "only attacks");
+        // Moves from earlier forms count with the types it has now
+        let mut h = Hero::new(&d, 6);
+        h.refresh(&d);
+        let all: f64 = d.dex[5].inherited.iter().map(|&m| d.move_mult(6, m)).product();
+        assert!((h.mult / all - 1.0).abs() < 1e-9);
+    }
+
+    /// A game in zone `highest` with a legendary waiting.
+    fn with_roamer(d: &Data, number: u32) -> Game {
+        let mut g = after(d, number);
+        g.heroes.iter_mut().for_each(|h| h.level = 100);
+        g.auto_advance = false;
+        g.roam_wait = 5.0;
+        let ev = run(&mut g, d, |g| g.roamer_near().is_some());
+        assert_eq!(ev.iter().filter(|e| matches!(e, Event::RoamerNear(_))).count(), 1);
+        g
+    }
+
+    #[test]
+    fn roaming_legendaries_come_near_and_wait() {
+        let d = data();
+        // Not before zone 100
+        let mut g = after(&d, 5);
+        g.auto_advance = false;
+        let until = 3.0 * ROAM_FIRST;
+        run(&mut g, &d, |g| g.stats.seconds > until);
+        assert!(g.roamer.is_none() && g.roam_wait == ROAM_FIRST && !g.fight_roamer(&d, &mut vec![]));
+        let mut g = with_roamer(&d, 30);
+        let near = g.roamer_near().unwrap();
+        assert!([144, 145, 146, 150, 151].contains(&near.number), "one from Kanto: {near:?}");
+        // It waits as long as it takes, also while the game is closed, and there is only one
+        g.come_back(&d, 30.0 * 86400.0);
+        assert_eq!(g.roamer_near(), Some(near));
+        assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().roamer_near(), Some(near));
+        // The clock also runs while the game is closed
+        let mut g = after(&d, 30);
+        (g.auto_advance, g.roam_wait) = (false, 40_000.0);
+        g.come_back(&d, 39_000.0);
+        assert!(g.roamer.is_none() && (g.roam_wait - 1000.0).abs() < 1.0);
+        g.come_back(&d, 2000.0);
+        assert!(g.roamer_near().is_some());
+        // Later on they can be from any region so far
+        let mut seen: Vec<usize> = (0..200)
+            .map(|k| {
+                let mut g = Game { highest: 9000, random: 7919 * (k + 1), roam_wait: 1.0, ..Game::default() };
+                assert!(g.pass_roam_time(&d, 2.0));
+                d.region_of(g.roamer.unwrap().number * PER)
+            })
+            .collect();
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen, (0..8).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_roaming_legendary_that_gets_away_stays_hurt() {
+        let d = data();
+        let mut g = with_roamer(&d, 30);
+        let (zone, kills, highest) = (g.zone, g.kills, g.highest);
+        let mut ev = vec![];
+        assert!(g.fight_roamer(&d, &mut ev) && ev.contains(&Event::RoamerFight(g.roamer.unwrap().number)));
+        assert!(g.busy() && g.roamer_near().is_none() && !g.fight_roamer(&d, &mut vec![]));
+        assert!(!g.toggle_party(1) && !g.ascend() && !g.can_challenge(&d, 0, 0));
+        let number = g.roamer.unwrap().number;
+        assert_eq!(g.monster.as_ref().unwrap().sp as u32 + 1, number);
+        g.go_zone(&d, 5, &mut vec![]);
+        assert_eq!(g.zone, zone);
+        // Saved in the middle of the fight
+        run(&mut g, &d, |g| g.monster.as_ref().unwrap().timer < 30.0);
+        let back = Game::from_json(&d, &g.to_json()).unwrap();
+        assert!(back.roaming && (back.monster.as_ref().unwrap().hp / g.monster.as_ref().unwrap().hp - 1.0).abs() < 1e-9);
+        let ev = run(&mut g, &d, |g| !g.roaming);
+        let left = g.roamer.unwrap().left;
+        assert!(ev.contains(&Event::RoamerFled { number, left }) && (0.05..0.95).contains(&left), "{left}");
+        assert!(g.monster.as_ref().unwrap().sp == d.dex_of(zone) && (g.zone, g.kills, g.highest) == (zone, kills, highest));
+        assert!(g.roamer_near().is_none());
+        // Back after a while: the same one, as hurt as it was, with the same full HP although you are stronger now
+        let max = g.roamer.unwrap().max;
+        run(&mut g, &d, |g| g.roamer_near().is_some());
+        g.heroes.iter_mut().for_each(|h| h.level = 400);
+        assert!(g.fight_roamer(&d, &mut vec![]));
+        let m = g.monster.as_ref().unwrap();
+        assert!(m.max == max && (m.hp / m.max - left).abs() < 1e-6 && g.roamer.unwrap().number == number);
+        // Beating it pays gold and points, and the next one takes an hour or two
+        let (gold, points) = (g.gold, g.bp_found);
+        let ev = run(&mut g, &d, |g| !g.roaming);
+        let paid = ev.iter().find_map(|e| if let Event::RoamerBeaten { number: n, points } = e { Some((*n, *points)) } else { None }).unwrap();
+        assert!(paid.0 == number && paid.1 >= 1.0 && g.bp_found == points + paid.1 && g.gold > gold);
+        assert!(g.roamer.is_none() && (ROAM_WAIT * 0.999..=2.0 * ROAM_WAIT).contains(&g.roam_wait));
+        assert!(!g.heroes.iter().any(|h| h.number == number), "it does not join; its Big version does");
+        // Leaving counts as getting away
+        let mut g = with_roamer(&d, 30);
+        g.fight_roamer(&d, &mut vec![]);
+        g.leave_battle(&d, &mut vec![]);
+        assert!(!g.roaming && g.roamer.unwrap().left == 1.0 && g.roam_wait == ROAM_BACK);
+    }
+
+    /// The party alone just misses; the party with good types or skills makes it.
+    #[test]
+    fn a_roaming_legendary_needs_the_right_party_and_skills() {
+        let d = data();
+        let fight = |party: bool, skills: bool| {
+            let mut g = with_roamer(&d, 120);
+            g.roamer.as_mut().unwrap().number = 150;
+            g.heroes.iter_mut().skip(1).for_each(|h| h.level = 1); // the newest ones do nearly everything
+            if party {
+                let n = g.heroes.len();
+                (n - PARTY..n).for_each(|i| assert!(g.toggle_party(i)));
+            }
+            g.fight_roamer(&d, &mut vec![]);
+            run(&mut g, &d, |g| g.monster.as_ref().unwrap().intro <= 0.0);
+            if skills {
+                (0..SKILLS).for_each(|t| _ = g.use_skill(t));
+            }
+            run(&mut g, &d, |g| !g.roaming);
+            g.roamer.map_or(0.0, |r| r.left)
+        };
+        let (nothing, party, both) = (fight(false, false), fight(true, false), fight(true, true));
+        assert!(nothing > 0.6 && (0.05..0.6).contains(&party) && both == 0.0, "{nothing} {party} {both}");
+    }
+
+    #[test]
+    fn shinies_from_before_the_last_ascension_can_be_hunted_again() {
+        let d = data();
+        let mut g = after(&d, 30);
+        assert!(g.catch_shiny(&d, 3) && !g.catch_shiny(&d, 3));
+        assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().found, g.found, "still found");
+        // The first version of the rule wrongly counted every one ever found
+        let mut old: serde_json::Value = serde_json::from_str(&g.to_json()).unwrap();
+        old.as_object_mut().unwrap().remove("found_right");
+        let mut back = Game::from_json(&d, &old.to_string()).unwrap();
+        assert!(back.found.is_empty() && back.shinies == g.shinies && back.catch_shiny(&d, 3));
+        assert_eq!(back.times_shiny(d.dex[2].family), 2);
+        assert_eq!(Game::from_json(&d, &back.to_json()).unwrap().found, back.found, "only once");
+        assert!(g.ascend() && g.found.is_empty() && g.catch_shiny(&d, 3));
+    }
+
+    #[test]
     fn a_party_of_six_hits_harder() {
         let d = data();
         let mut g = after(&d, 40);
@@ -2523,7 +2888,7 @@ mod tests {
         let before: Vec<f64> = (0..g.heroes.len()).map(|i| g.hero_dps(&d, i)).collect();
         assert!(!g.toggle_party(0), "not the Trainer");
         assert!((1..=PARTY).all(|i| g.toggle_party(i)) && !g.toggle_party(PARTY + 1), "six at most");
-        assert_eq!(g.hero_dps(&d, 1), before[1] * PARTY_BOOST);
+        assert!((g.hero_dps(&d, 1) / before[1] - PARTY_BOOST).abs() < 1e-9);
         assert_eq!(g.hero_dps(&d, PARTY + 1), before[PARTY + 1]);
         assert!(g.toggle_party(1) && g.hero_dps(&d, 1) == before[1] && g.toggle_party(PARTY + 1));
         let back = Game::from_json(&d, &g.to_json()).unwrap();

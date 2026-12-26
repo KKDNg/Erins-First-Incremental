@@ -118,7 +118,7 @@ fn offers(g: &Game, d: &Data) -> Vec<Offer> {
             if let Some((at, m)) = learn {
                 o.price += g.upgrade_price(i, at);
                 match d.moves[m as usize].kind {
-                    MoveKind::Attack(x) => o.raw *= x,
+                    MoveKind::Attack(_) => o.raw *= d.move_mult(h.number, m),
                     MoveKind::Team => o.team *= TEAM_MOVE,
                     MoveKind::Gold => o.gold += 1,
                 }
@@ -215,7 +215,7 @@ fn trainer_targets(d: &Data, r: usize, who: usize) -> Targets {
 
 /// Put the monsters that do most against these creatures in the party.
 fn pick_party(g: &mut Game, d: &Data, t: &Targets) {
-    if g.battle.is_some() || g.heroes.len() < 2 {
+    if g.busy() || g.heroes.len() < 2 {
         return;
     }
     let team = Team::new(g, d, t);
@@ -306,7 +306,7 @@ const LEAGUE_PRESSES: [u8; 7] = [0b11111, 0b10000, 0b11000, 0b10010, 0b10001, 0b
 
 /// The trainer worth challenging now, and when to press the skills.
 fn worth_challenging(g: &Game, d: &Data, skills: bool) -> Option<(usize, usize, u8)> {
-    if g.battle.is_some() {
+    if g.busy() {
         return None;
     }
     let r = d.region_of(g.highest);
@@ -341,6 +341,8 @@ pub struct Diary {
     pub wins: Vec<(usize, usize, f64)>,
     /// Largest share of the damage each creature (by Pokédex number) ever did, in percent.
     pub best_share: std::collections::BTreeMap<u32, f64>,
+    /// Fights with roaming legendaries, how many were won, and the Battle Points from them.
+    pub roamers: (u32, u32, f64),
     /// Every ascension: when, the highest zone, and the Battle Points it paid.
     pub ascensions: Vec<(f64, u32, f64)>,
 }
@@ -386,7 +388,8 @@ impl Watch {
         }
         if let Some(m) = &g.monster {
             self.that(m.hp.is_finite() && m.hp <= m.max && m.max.fract() == 0.0, || format!("a creature in zone {z} has {} HP", m.hp));
-            let right = g.battle.as_ref().map_or(d.dex_of(z), |b| d.regions[b.region].trainers[b.who].team[b.mon].0 as usize - 1);
+            let roamer = g.roamer.filter(|_| g.roaming).map(|r| r.number as usize - 1);
+            let right = if g.roaming { roamer.unwrap_or(m.sp) } else { g.battle.as_ref().map_or(d.dex_of(z), |b| d.regions[b.region].trainers[b.who].team[b.mon].0 as usize - 1) };
             self.that(m.sp == right, || format!("the wrong creature is in zone {z}"));
         }
         // The HP bar falls by the DPS shown, or up to double with critical hits.
@@ -422,6 +425,8 @@ impl Watch {
                     && (back.zone, back.highest, back.kills, back.skills_unlocked) == (g.zone, g.highest, g.kills, g.skills_unlocked)
                     && back.badges == g.badges
                     && back.battle == g.battle
+                    && (back.roamer, back.roaming, back.found == g.found) == (g.roamer, g.roaming, true)
+                    && (back.roam_wait - g.roam_wait).abs() < 1e-6
                     && (&back.shinies, back.random, back.next) == (&g.shinies, g.random, g.next)
                     && back.dps(d) == g.dps(d)
                     && !back.refunded;
@@ -680,6 +685,32 @@ impl Run {
         });
     }
 
+    /// Fight the roaming legendary if one is near and the skills are ready. Even a lost fight is worth it: it stays hurt.
+    fn fight_roamer(&mut self, d: &Data, skills: bool) -> bool {
+        let Some(near) = self.game.roamer_near().filter(|_| !skills || self.skills_ready()) else { return false };
+        pick_party(&mut self.game, d, &vec![(near.number as usize - 1, 1.0)]);
+        self.game.fight_roamer(d, &mut vec![]);
+        self.diary.roamers.0 += 1;
+        let (mut pressed, mut seconds) = (!skills, 0.0);
+        while self.game.roaming {
+            if !pressed && self.game.monster.as_ref().is_some_and(|m| m.intro <= 0.0) {
+                pressed = true;
+                self.press_skills();
+            }
+            let dt = self.game.next_moment(d);
+            seconds += dt;
+            let ev = self.step(d, dt);
+            for e in &ev {
+                if let Event::RoamerBeaten { points, .. } = e {
+                    self.diary.roamers.1 += 1;
+                    self.diary.roamers.2 += points;
+                }
+            }
+        }
+        self.watch.that(seconds < self.game.roam_time() + BATTLE_INTRO + DEATH_TIME + 0.1, || format!("a fight with a roaming legendary took {seconds} seconds"));
+        true
+    }
+
     /// Where gold comes in fastest: always the highest normal zone (`rules` has a test for that).
     fn farm_zone(&self) -> u32 {
         let top = self.game.highest;
@@ -736,7 +767,7 @@ impl Run {
         *sum += kills;
         if *sum >= (SHINY_ODDS as f64 / self.game.shiny_luck()).floor() && !self.game.found.contains(&family) {
             let treasure = self.game.shiny_treasure(d);
-            self.game.earn(treasure, 0.0);
+            self.game.earn(d, treasure, 0.0);
             self.game.catch_shiny(d, number);
             self.diary.shinies.push((family, self.seconds, on_purpose));
         }
@@ -766,6 +797,10 @@ impl Run {
                 } else {
                     hold = true;
                 }
+            }
+            if !hold && self.fight_roamer(d, plan.skills != SkillUse::Never) {
+                waiting_for = 0.0; // shop again, which also puts the usual party back
+                continue;
             }
             let top = self.game.highest;
             let boss_next = is_boss(top) && self.game.at_league(d).is_none();
@@ -798,7 +833,7 @@ impl Run {
             self.reached = (self.game.highest, self.seconds);
         }
         let gain = self.game.bp_waiting();
-        if self.ascend_at <= 0.0 || gain < (self.ascend_at * self.game.bp_earned).max(1.0) || self.game.battle.is_some() {
+        if self.ascend_at <= 0.0 || gain < (self.ascend_at * self.game.bp_earned).max(1.0) || self.game.busy() {
             return false;
         }
         let more = (1.0 + PER as f64 / self.game.highest as f64).powf(BP_POWER) - 1.0;
@@ -849,6 +884,9 @@ impl Run {
                 self.fight(d, r, who, press);
                 continue;
             }
+            if fight.is_none() && self.fight_roamer(d, true) {
+                continue;
+            }
             if fight.is_none() && boss_next && self.can_win(d, ready) {
                 self.game.zone = self.game.highest;
                 self.game.monster = None;
@@ -892,14 +930,14 @@ impl Run {
                     if worth > deal * rate {
                         let number = g.heroes[i].number;
                         let gold = self.gold_rate(d, zone, &calm) * (d.zone_gold(d.hunt_zone(number)) / d.zone_gold(zone));
-                        self.game.earn(gold * seconds, seconds);
+                        self.game.earn(d, gold * seconds, seconds);
                         self.seconds += seconds;
                         self.count_kills(d, number, SHINY_ODDS as f64, true);
                         continue;
                     }
                 }
             }
-            self.game.earn(rate * dt, dt);
+            self.game.earn(d, rate * dt, dt);
             self.seconds += dt;
         }
     }
@@ -985,7 +1023,10 @@ pub fn play_casual(d: &Data, every: f64, max_zone: u32, max_seconds: f64) -> Run
             match worth_challenging(&r.game, d, true) {
                 Some((region, who, press)) if r.skills_ready() => r.fight(d, region, who, press),
                 Some(_) => {} // wait until all skills are ready for the fight
-                None => r.press_skills(),
+                None => {
+                    r.fight_roamer(d, true);
+                    r.press_skills();
+                }
             }
             r.game.auto_advance = true;
         }

@@ -42,7 +42,10 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] A party of 6 that does x3 damage
 - [x] Legendaries as walls and power spikes
 - [x] Every overkilled one can be shiny; each family once per ascension, stronger every time
-- [x] Shinies as treasure chests
+- [x] Shinies as treasure chests, and a ball that counts how often each was found
+- [x] Roaming legendaries: one comes near every hour or two, and stays hurt if it gets away
+- [x] Attacks of a monster's own type have x1.5 power
+- [x] Pictures of every trainer
 - [x] Trainer upgrades every 1,000 levels
 - [x] A pace that starts quick and slows down over the year
 - [x] Room for trainer pictures on gym cards and in battles
@@ -55,7 +58,6 @@ Ideas from Claude, none decided:
 
 - [ ] **Weather** that changes every few minutes and boosts some types
 - [ ] **Expeditions**: send monsters away for hours to bring back gold or Battle Points
-- [ ] **Roaming legendaries**: now and then one appears for a few seconds and pays a lot if you beat it in time
 
 ## Still to come from the web version
 
