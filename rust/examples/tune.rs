@@ -1,5 +1,5 @@
 //! Sets the HP in `data/balance.json` so that perfect play takes a year from Bulbasaur to the last Champion.
-//! Run `cargo run --release --example tune` after any change that makes players stronger or weaker.
+//! Run `cargo run --release --example tune` once all features are in: the owner wants one balance pass at the end.
 //!
 //! The target: Pokémon number N takes about N minutes, so the first n of them take a year * (n / 1025)^2.
 //! Each region's league gets the last tenth of the region's time. The tuner plays with `Run::play_ahead` and

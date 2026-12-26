@@ -16,8 +16,10 @@
 //!   the end. All are fights against a whole team on one timer. Every badge doubles its type and gives
 //!   everyone 25%. The next region opens when the Champion is beaten.
 //! - Overkill: damage left over after a kill goes on to the next creature of the zone, up to 10 per hit.
-//! - Any normal creature has a 1 in 4,096 chance to be shiny. Beating one turns its whole evolution family
-//!   shiny for good: heroes of the family hit twice as hard, and the whole team gets 2%.
+//!   It works on Big creatures too once they have been beaten before.
+//! - Shinies: only the Big version of a family's final evolution can be shiny, 1 time in 4,096. It has no time
+//!   limit. Beating it turns its whole evolution family shiny for good: heroes of the family hit twice as hard,
+//!   and the whole team gets 2%.
 //! - There is no clicking or tapping on monsters. All damage lands as one hit a second.
 
 use serde::{Deserialize, Serialize};
@@ -50,7 +52,7 @@ pub const DEATH_TIME: f64 = 0.35;
 /// Most creatures one hit can beat: a whole zone's worth.
 pub const OVERKILL: u32 = 10;
 
-/// One in this many normal creatures is shiny. Must be a power of two (see `roll_shiny`).
+/// One in this many Big final evolutions is shiny. Must be a power of two (see `roll_shiny`).
 pub const SHINY_ODDS: u32 = 4096;
 /// Damage of a shiny hero, and the whole team's bonus for every shiny family.
 pub const SHINY_BOOST: f64 = 2.0;
@@ -203,8 +205,10 @@ pub struct Data {
     pub balance: Balance,
     /// Last Pokédex number of each region.
     pub region_ends: [u32; REGIONS],
-    /// For each Pokédex number, the lowest number in its evolution family (entry 0 is not used).
-    first_of_family: Vec<u32>,
+    /// For each Pokédex number (entry 0 is not used): whether it is a final evolution, and the first final
+    /// evolution of its family.
+    finals: Vec<bool>,
+    final_of_family: Vec<u32>,
     /// HP on zone 10n for n = 0.. and growth per zone within the 10 zones after it.
     curve: Vec<(f64, f64)>,
 }
@@ -263,10 +267,13 @@ impl Data {
         }
         let regions = serde_json::from_str(include_str!("../../data/leagues.json")).expect("data/leagues.json");
         let balance = serde_json::from_str(include_str!("../../data/balance.json")).expect("data/balance.json");
-        let mut d = Data { dex, moves, chart, regions, balance, region_ends: [151, 251, 386, 493, 649, 721, 809, 905, 1025], curve: vec![], first_of_family: vec![0] };
+        let mut d = Data { dex, moves, chart, regions, balance, region_ends: [151, 251, 386, 493, 649, 721, 809, 905, 1025], curve: vec![], finals: vec![false], final_of_family: vec![0] };
+        for n in 1..=d.dex.len() as u32 {
+            d.finals.push(!d.dex.iter().any(|c| c.evolves_from == n));
+        }
         for c in &d.dex {
-            let first = d.dex.iter().position(|x| x.family == c.family).unwrap() as u32 + 1;
-            d.first_of_family.push(first);
+            let last = (1..=d.dex.len()).find(|&n| d.finals[n] && d.dex[n - 1].family == c.family).unwrap();
+            d.final_of_family.push(last as u32);
         }
         d.apply_balance();
         d
@@ -339,14 +346,24 @@ impl Data {
         }
     }
 
-    /// The lowest Pokédex number in a creature's evolution family.
-    pub fn family_first(&self, number: u32) -> u32 {
-        self.first_of_family[number as usize]
+    /// Whether nothing evolves from this creature.
+    pub fn is_final(&self, number: u32) -> bool {
+        self.finals[number as usize]
     }
 
-    /// Where to hunt for a shiny of this family: the first zone of its first member, the easiest one.
+    /// The first final evolution of a creature's family: the one to hunt for its shiny.
+    pub fn family_final(&self, number: u32) -> u32 {
+        self.final_of_family[number as usize]
+    }
+
+    /// Where to hunt for a shiny of this family: the Big zone of its final evolution.
     pub fn hunt_zone(&self, number: u32) -> u32 {
-        (self.family_first(number) - 1) * PER + 1
+        self.family_final(number) * PER
+    }
+
+    /// Only the Big version of a final evolution can be shiny.
+    pub fn can_be_shiny(&self, zone: u32) -> bool {
+        is_boss(zone) && self.finals[self.dex_of(zone) + 1]
     }
 
     // ----- regions -----
@@ -848,7 +865,7 @@ impl Game {
         true
     }
 
-    /// Go and look for a shiny of this creature's family, in the zones of its first member. Auto stops.
+    /// Go and look for a shiny of this creature's family: fight its Big final evolution again and again. Auto stops.
     pub fn hunt(&mut self, data: &Data, number: u32, ev: &mut Vec<Event>) {
         self.auto_advance = false;
         self.go_zone(data, data.hunt_zone(number), ev);
@@ -1051,9 +1068,9 @@ impl Game {
         let z = self.zone;
         let boss = is_boss(z);
         let hp = (data.hp_base(z) * if boss { BOSS_HP } else { 1.0 }).ceil();
-        let (shiny, carry) = match self.next.take().filter(|n| n.zone == z && !boss) {
+        let (shiny, carry) = match self.next.take().filter(|n| n.zone == z) {
             Some(n) => (n.shiny, n.carry),
-            None => (!boss && self.roll_shiny(), 0.0),
+            None => (data.can_be_shiny(z) && self.roll_shiny(), 0.0),
         };
         self.monster = Some(Monster {
             hp: hp - carry,
@@ -1089,12 +1106,17 @@ impl Game {
         m.dead = DEATH_TIME;
         let (each, boss, number, shiny, max) = ((m.gold * gold_mult).round(), m.boss, m.sp as u32 + 1, m.shiny, m.max);
         let mut count = 1;
-        if self.battle.is_none() && !boss {
+        if self.battle.is_none() {
             // Overkill: what is left of the hit goes on to the next ones, until it runs out, the zone is
             // cleared, or a shiny steps in (it always gets its own entrance).
-            let most = if self.zone == self.highest { OVERKILL.min(KILLS_NEEDED - self.kills) } else { OVERKILL };
+            let most = match (self.zone == self.highest, boss) {
+                (true, false) => OVERKILL.min(KILLS_NEEDED - self.kills),
+                (true, true) if self.kills == 0 => 1, // a Big creature never beaten before
+                _ => OVERKILL,
+            };
+            let can_be_shiny = data.can_be_shiny(self.zone);
             while count < most {
-                let shiny = self.roll_shiny();
+                let shiny = can_be_shiny && self.roll_shiny();
                 if shiny || left < max {
                     self.next = Some(Next { zone: self.zone, shiny, carry: if shiny { 0.0 } else { left } });
                     break;
@@ -1171,8 +1193,8 @@ impl Game {
             }
             return;
         }
-        if m.boss {
-            m.timer -= dt;
+        if m.boss && !m.shiny {
+            m.timer -= dt; // a shiny never runs away
         }
         m.next_hit -= dt;
         // The small margin keeps rounding errors in the countdown from delaying a hit by a frame.
@@ -1229,13 +1251,17 @@ impl Game {
         }
     }
 
-    /// Gold and seconds per kill when farming normal monsters in `zone` with your current damage.
+    /// Gold and seconds per kill when farming in `zone` with your current damage.
     pub fn farm(&self, data: &Data, zone: u32) -> (f64, f64) {
         self.farm_with(data, zone, self.dps_against(data, data.dex_of(zone)))
     }
 
     pub fn farm_with(&self, data: &Data, zone: u32, dps: f64) -> (f64, f64) {
-        let hp = data.hp_base(zone).ceil();
+        let mut hp = data.hp_base(zone).ceil();
+        let big = (data.hp_base(zone) * BOSS_HP).ceil();
+        if is_boss(zone) && dps * BOSS_TIME / HIT_EVERY >= big {
+            hp = big; // one that cannot be beaten in time counts as the zone's normal creatures
+        }
         let gold = ((hp / GOLD_DIV).ceil().max(1.0) * self.gold_mult()).round();
         // No damage is wasted until a hit beats OVERKILL creatures, so averages are exact in the long run.
         let kills = dps / hp;
@@ -1269,7 +1295,7 @@ impl Game {
         }
     }
 
-    /// Gold earned while away: current DPS against normal monsters in this zone, capped at 24 hours.
+    /// Gold earned while away: current DPS against the creatures in this zone, capped at 24 hours.
     pub fn offline_gold(&self, data: &Data, seconds: f64) -> f64 {
         let (gold, _) = self.farm(data, self.zone);
         self.offline_kills(data, seconds) * gold
@@ -1279,7 +1305,7 @@ impl Game {
         (seconds.clamp(0.0, 24.0 * 3600.0) / self.farm(data, self.zone).1).floor()
     }
 
-    /// Time away: gold, and maybe a shiny of the creature you were fighting. Returns the gold, and the shiny's
+    /// Time away: gold, and maybe a shiny if you were fighting a Big final evolution. Returns the gold, and the shiny's
     /// number if its family is newly shiny.
     pub fn come_back(&mut self, data: &Data, seconds: f64) -> (f64, Option<u32>) {
         self.pass_skill_time(seconds);
@@ -1288,7 +1314,7 @@ impl Game {
         self.gold += gold;
         self.stats.gold_earned += gold;
         let number = data.dex_of(self.zone) as u32 + 1;
-        let met = self.random() as f64 / u32::MAX as f64 >= missed_all;
+        let met = self.random() as f64 / u32::MAX as f64 >= missed_all && data.can_be_shiny(self.zone);
         (gold, (met && self.catch_shiny(data, number)).then_some(number))
     }
 
@@ -1613,17 +1639,24 @@ mod tests {
         g.step(&d, g.next_moment(), &mut vec![]);
         let m = g.monster.as_ref().unwrap();
         assert!(m.boss && m.hp == m.max, "the Big one starts at full health");
-        assert_eq!(next_kill(&mut g, &d).0, 1);
+        assert_eq!(next_kill(&mut g, &d).0, 1, "a first win counts once");
+        // Beaten before, Big ones can be farmed like any other
+        g.auto_advance = false;
+        g.go_zone(&d, 10, &mut vec![]);
+        let hp = (d.hp_base(10) * BOSS_HP).ceil();
+        g.heroes[0].damage = hp * 3.0 / g.trainer_mult();
+        assert_eq!(next_kill(&mut g, &d), (3, 3.0 * (hp / 10.0).ceil()));
+        assert_eq!(g.heroes.len(), 2, "Bulbasaur joined once");
     }
 
     #[test]
     fn farming_numbers_match_real_play() {
         // The bot, and gold while away, rely on `farm`: compare it with playing every hit.
         let d = data();
-        for per_hit in [0.13, 0.5, 0.9, 1.0, 1.7, 3.3, 9.9, 25.0] {
-            let hp = d.hp_base(25).ceil();
-            let mut g = with_dps(&d, 25, 60, (hp * per_hit).round());
-            let (gold, time) = g.farm(&d, 25);
+        for (zone, per_hit) in [25, 30].iter().flat_map(|&z| [0.13, 0.5, 0.9, 1.0, 1.7, 3.3, 9.9, 25.0].map(|x| (z, x))) {
+            let hp = (d.hp_base(zone) * if is_boss(zone) { BOSS_HP } else { 1.0 }).ceil();
+            let mut g = with_dps(&d, zone, 60, (hp * per_hit).round());
+            let (gold, time) = g.farm(&d, zone);
             let mut t = 0.0;
             while g.stats.kills < 3000 {
                 let dt = g.next_moment();
@@ -1632,7 +1665,7 @@ mod tests {
                 t += dt;
             }
             let (kills, earned) = (g.stats.kills as f64, g.stats.gold_earned);
-            assert!((t / kills / time - 1.0).abs() < 0.05, "{per_hit} a hit: {} s a kill, expected {time}", t / kills);
+            assert!((t / kills / time - 1.0).abs() < 0.05, "zone {zone}, {per_hit} a hit: {} s a kill, expected {time}", t / kills);
             assert!((earned / kills / gold - 1.0).abs() < 1e-9);
         }
     }
@@ -1657,20 +1690,24 @@ mod tests {
         g.heroes.iter_mut().for_each(|h| h.level = 20);
         let dps = |g: &Game| (0..3).map(|i| g.hero_dps(&d, i)).collect::<Vec<_>>();
         let before = dps(&g);
-        // A wild Bulbasaur is enough for Venusaur
-        g.zone = 5;
+        // Fight Big Venusaur again, and this time it is shiny
+        (g.zone, g.highest) = (30, 51);
         g.heroes[0].damage = 1e9;
         g.auto_advance = false;
-        g.next = Some(Next { zone: 5, shiny: true, carry: 0.0 });
+        g.next = Some(Next { zone: 30, shiny: true, carry: 0.0 });
         let mut ev = vec![];
         g.spawn(&d, &mut ev);
-        assert!(ev.contains(&Event::ShinyAppeared(1)) && g.monster.as_ref().unwrap().shiny);
-        let one = (d.hp_base(5).ceil() / 10.0).ceil();
+        assert!(ev.contains(&Event::ShinyAppeared(3)) && g.monster.as_ref().unwrap().shiny);
+        let one = ((d.hp_base(30) * BOSS_HP).ceil() / 10.0).ceil();
+        let mut others = 0;
         while !ev.iter().any(|e| matches!(e, Event::ShinyBeaten { .. })) {
             g.step(&d, g.next_moment(), &mut ev);
         }
-        assert!(ev.contains(&Event::ShinyBeaten { number: 1, first: true }));
-        assert_eq!(g.gold, one * (SHINY_GOLD + 9.0), "a hundredfold, and 9 ordinary ones by overkill");
+        if let Some(Event::Killed { count, .. }) = ev.iter().find(|e| matches!(e, Event::Killed { .. })) {
+            others = count - 1;
+        }
+        assert!(ev.contains(&Event::ShinyBeaten { number: 3, first: true }));
+        assert_eq!(g.gold, one * (SHINY_GOLD + others as f64), "a hundredfold, and ordinary gold for any overkill");
         g.heroes[0].refresh(&d);
         let now = dps(&g);
         assert!((now[0] / before[0] - 1.02).abs() < 1e-9 && (now[1] / before[1] - 2.04).abs() < 1e-9 && (now[2] / before[2] - 1.02).abs() < 1e-9);
@@ -1688,9 +1725,53 @@ mod tests {
     }
 
     #[test]
+    fn only_big_final_evolutions_can_be_shiny() {
+        let d = data();
+        let zones: Vec<u32> = (1..=180).filter(|&z| d.can_be_shiny(z)).collect();
+        // Venusaur, Charizard, Blastoise, Butterfree, Beedrill, Pidgeot
+        assert_eq!(zones, vec![30, 60, 90, 120, 150, 180]);
+        assert_eq!((d.hunt_zone(1), d.hunt_zone(18), d.hunt_zone(150)), (30, 180, 1500));
+        // Golbat still evolves, in the next generation; Eevee's first evolution is Vaporeon
+        assert_eq!((d.hunt_zone(41), d.hunt_zone(133)), (1690, 1340));
+        // Every family can be found somewhere
+        assert!((1..=1025).all(|n| d.can_be_shiny(d.hunt_zone(n)) && d.dex[d.family_final(n) as usize - 1].family == d.dex[n as usize - 1].family));
+        // However many normal creatures or Big Ivysaurs you beat, none is shiny
+        for zone in [5, 20] {
+            let mut g = with_dps(&d, zone, 60, (d.hp_base(zone) * 1e6).round());
+            let mut ev = vec![];
+            while g.stats.kills < 100_000 {
+                g.step(&d, g.next_moment(), &mut ev);
+            }
+            assert!(!ev.iter().any(|e| matches!(e, Event::ShinyAppeared(_))) && g.shinies.is_empty());
+        }
+        // Big Venusaur: about 1 in 4,096
+        let mut g = with_dps(&d, 30, 60, (d.hp_base(30) * 1e6).round());
+        let mut ev = vec![];
+        while g.stats.kills < 200_000 {
+            g.step(&d, g.next_moment(), &mut ev);
+            ev.retain(|e| matches!(e, Event::ShinyAppeared(_)));
+        }
+        assert!((25..75).contains(&ev.len()), "{} in 200,000", ev.len());
+    }
+
+    #[test]
+    fn a_shiny_has_no_time_limit() {
+        let d = data();
+        let hp = (d.hp_base(30) * BOSS_HP).ceil();
+        let mut g = with_dps(&d, 30, 30, (hp / 50.0).ceil()); // 50 seconds, too slow for a normal Big one
+        g.next = Some(Next { zone: 30, shiny: true, carry: 0.0 });
+        let mut ev = vec![];
+        while g.highest == 30 {
+            g.step(&d, g.next_moment(), &mut ev);
+        }
+        assert!(!ev.iter().any(|e| matches!(e, Event::BossFailed { .. })) && g.is_shiny(&d, 1));
+    }
+
+    #[test]
     fn a_shiny_stops_overkill_so_you_always_see_it() {
         let d = data();
-        let mut g = with_dps(&d, 3, 20, d.hp_base(3).ceil() * 1e6);
+        let mut g = with_dps(&d, 30, 60, (d.hp_base(30) * 1e6).round());
+        g.random = 1 << 31;
         g.spawn(&d, &mut vec![]);
         // Find a seed whose third roll is a shiny
         let seed = (1..).find(|&s| {
@@ -1701,35 +1782,37 @@ mod tests {
         assert_eq!(next_kill(&mut g, &d).0, 3);
         let mut ev = vec![];
         g.step(&d, g.next_moment(), &mut ev);
-        assert!(ev.contains(&Event::ShinyAppeared(1)) && g.monster.as_ref().unwrap().hp == d.hp_base(3).ceil());
+        let m = g.monster.as_ref().unwrap();
+        assert!(ev.contains(&Event::ShinyAppeared(3)) && m.hp == m.max);
     }
 
     #[test]
-    fn hunting_goes_to_the_first_zone_of_the_family() {
+    fn hunting_goes_to_the_big_final_evolution_and_stays() {
         let d = data();
         let mut g = after(&d, 20);
-        g.hunt(&d, 18, &mut vec![]); // Pidgeot: Pidgey is number 16
-        assert_eq!((g.zone, g.auto_advance), (151, false));
-        assert_eq!((d.hunt_zone(1), d.hunt_zone(3), d.hunt_zone(26)), (1, 1, 241));
+        g.hunt(&d, 16, &mut vec![]);
+        assert_eq!((g.zone, g.auto_advance, g.monster.as_ref().unwrap().boss), (180, false, true));
     }
 
     #[test]
     fn time_away_pays_gold_and_can_find_a_shiny() {
         let d = data();
-        let hp = d.hp_base(3).ceil();
-        let mut g = with_dps(&d, 3, 20, hp * 100.0);
+        let hp = (d.hp_base(30) * BOSS_HP).ceil();
+        let mut g = with_dps(&d, 30, 60, hp * 100.0);
         let (gold, shiny) = g.come_back(&d, 24.0 * 3600.0);
         // 10 kills every 0.6 seconds for a day is over a million kills
-        assert_eq!((gold, shiny), (1_440_000.0 * (hp / 10.0).ceil(), Some(1)));
+        assert_eq!((gold, shiny), (1_440_000.0 * (hp / 10.0).ceil(), Some(3)));
         assert_eq!(g.come_back(&d, 24.0 * 3600.0).1, None, "already shiny");
         // A few minutes hardly ever find one
         let found = (1..2000).filter(|&s| {
-            let mut g = with_dps(&d, 3, 20, hp);
+            let mut g = with_dps(&d, 30, 60, hp);
             g.random = s * 7919;
             g.random();
             g.come_back(&d, 60.0).1.is_some()
         });
         assert!((20..80).contains(&found.count()), "100 kills: about 2.4%");
+        let mut g = with_dps(&d, 29, 60, hp * 100.0);
+        assert_eq!(g.come_back(&d, 24.0 * 3600.0).1, None, "no shinies among normal creatures");
     }
 
     #[test]

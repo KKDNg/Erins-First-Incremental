@@ -29,7 +29,7 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] Elite Four and Champion at the end of every region; the next region opens after the Champion
 - [x] New types with their generation: Dark and Steel, Fairy, and a Stellar skill
 - [x] A year of perfect play from start to finish, tuned and tested by the bot
-- [x] Shinies: 1 in 4,096, a whole family turns shiny, a Shiny tab to collect and hunt them
+- [x] Shinies: Big final evolutions are shiny 1 time in 4,096, a whole family turns shiny, a Shiny tab to collect and hunt them
 - [x] Overkill: leftover damage beats up to 10 at once
 - [x] Every creature has moves
 - [x] Time away counts in a hidden tab too

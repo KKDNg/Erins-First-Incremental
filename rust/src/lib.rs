@@ -459,23 +459,16 @@ impl IncrementalGame {
         let count = |r: i64| self.families(r).iter().filter(|&&n| self.game.is_shiny(&self.data, n)).count() as i64;
         if region < 0 { self.game.shinies.len() as i64 } else { count(region) }
     }
-    /// The first member of every family that starts in a region.
+    /// The final evolution to hunt for every family that can be found shiny in a region.
     #[func]
     fn shiny_families(&self, region: i64) -> PackedInt32Array {
         self.families(region).into_iter().map(|n| n as i32).collect()
-    }
-    /// The member of a family you have as a hero, or its first member.
-    #[func]
-    fn family_member(&self, number: i64) -> i64 {
-        let Some(n) = self.ok_number(number) else { return number };
-        let family = |n: u32| self.data.creature(n).map(|c| c.family);
-        self.game.heroes.iter().rev().find(|h| family(h.number) == family(n)).map_or(number, |h| h.number as i64)
     }
     #[func]
     fn hunt_zone(&self, number: i64) -> i64 {
         self.ok_number(number).map_or(1, |n| self.data.hunt_zone(n) as i64)
     }
-    /// Go to where this family's shiny can appear, and stop Auto.
+    /// Go to this family's Big final evolution, where its shiny can appear, and stop Auto.
     #[func]
     fn hunt(&mut self, number: i64) {
         if let Some(n) = self.ok_number(number) {
@@ -661,7 +654,7 @@ impl IncrementalGame {
 
     fn families(&self, region: i64) -> Vec<u32> {
         let Some((r, _)) = ok_trainer(region, 0) else { return vec![] };
-        (self.data.region_start(r)..=self.data.region_ends[r]).filter(|&n| self.data.family_first(n) == n).collect()
+        (self.data.region_start(r)..=self.data.region_ends[r]).filter(|&n| self.data.family_final(n) == n).collect()
     }
 
     fn ok_move(&self, m: i64) -> Option<u16> {
