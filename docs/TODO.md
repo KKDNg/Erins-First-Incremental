@@ -83,6 +83,7 @@ Last updated: 2026-12-28. Claude shows this list at the end of each finished tas
 - [ ] Balls: an upgrade on one monster you choose (the owner likes it, 2026-12-28). Decide: where the ball goes on the row
 - [ ] Arrange the iPhone screen on the grid: https://claude.ai/artifact/8NfeduSmcxXtiU8cXfePgG
 - [ ] Decide: rebuild the screens in Svelte, as an app for iPhone that works offline?
+- [ ] Remove the type skills (owner, 2026-12-28), and decide what the things that used them do instead
 - [ ] Later: pictures and music
 
 ## Pictures to add (owner)

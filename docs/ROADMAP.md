@@ -78,6 +78,7 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [ ] Poké, Great, Ultra and Master Balls: NOT for catching roaming legendaries (the owner said no). The owner likes them as a non-luck version of shinies (2026-12-28): an upgrade on one monster you choose, shown on its row. Placement is being decided on the [iPhone screen grid](https://claude.ai/artifact/8NfeduSmcxXtiU8cXfePgG). First guess: Great +50%, Ultra x2, Master x3, all given back when ascending
 - [ ] The owner likes all new mechanics but wants to change how they work: ask what. Idea: gifts, jobs and Who's That Pokémon also give berries and balls
 - [ ] The owner wants Rust with "an appropriate front-end" and asked for advice (2026-12-28). It must become a **personal app that works offline** (owner, same day). Claude's advice: keep the Rust rules, replace Godot by Svelte and TypeScript, packed with Tauri 2. **It will mostly be played on an iPhone, and there will be no desktop view** (owner, same day), so Claude suggests a Home Screen web app that works offline. The owner has not said yes to the rebuild yet
+- [ ] **Remove the type skills** (owner, 2026-12-28: they only get more bloated with every type). Out of the new iPhone layout; still in the live game. These need a new effect: Power Herb, Max Elixir, Leppa Berry, the Special Attack natures, Z-Power Ring, and abilities like Overgrow and Blaze. Stellar goes. Roaming legendaries need less HP, because they counted on skills
 - [ ] Later, says the owner: pictures and music
 
 ## Then: feel like a phone game
