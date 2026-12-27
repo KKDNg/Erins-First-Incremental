@@ -79,9 +79,10 @@ Last updated: 2026-12-28. Claude shows this list at the end of each finished tas
 ## Later (owner asked to be reminded)
 - [ ] Decide: how should the new mechanics change? (the owner likes them all, but wants to change how they work)
 - [ ] Decide: who should the year be for? Now: somebody who drops in every four hours takes 313 days, twice a day 674, never away 93
-- [ ] The rival: surprise visits for gold and points (decided 2026-12-28). Decide: any extra mechanics
-- [ ] Decide: what the balls do. Idea: gild-like, on one monster
-- [ ] Decide: rebuild the screens in Svelte, as a personal app that works offline (Tauri)? For which phone or computer?
+- [ ] The rival: surprise visits for gold and points (decided 2026-12-28). Decide: when he appears, and any extra mechanics
+- [ ] Balls: an upgrade on one monster you choose (the owner likes it, 2026-12-28). Decide: where the ball goes on the row
+- [ ] Arrange the iPhone screen on the grid: https://claude.ai/artifact/8NfeduSmcxXtiU8cXfePgG
+- [ ] Decide: rebuild the screens in Svelte, as an app for iPhone that works offline?
 - [ ] Later: pictures and music
 
 ## Pictures to add (owner)

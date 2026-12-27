@@ -74,10 +74,10 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 ## Next
 
 - [ ] Hear from the owner which of the new things are fun, and which are too much
-- [ ] The rival (owner's decisions, 2026-12-28): **surprise visits**, not a race; beating him gives gold and Battle Points only, unless a further mechanic is agreed. One rival per region, with the partner that beats yours. Still open: extra mechanics, and whether he comes again after ascending
-- [ ] Poké, Great, Ultra and Master Balls: NOT for catching roaming legendaries (the owner said no). Being discussed: they work like Clicker Heroes' gilds, an upgrade on one monster
+- [ ] The rival (owner's decisions, 2026-12-28): **surprise visits**, not a race; beating him gives gold and Battle Points only, unless a further mechanic is agreed. One rival per region, with the partner that beats yours. The owner is not sure yet and asked when exactly he appears. Claude's proposal: three visits a region, each right after a Big one in a random zone of a stretch: before gym 1, between gyms 4 and 5, between gym 8 and the league
+- [ ] Poké, Great, Ultra and Master Balls: NOT for catching roaming legendaries (the owner said no). The owner likes them as a non-luck version of shinies (2026-12-28): an upgrade on one monster you choose, shown on its row. Placement is being decided on the [iPhone screen grid](https://claude.ai/artifact/8NfeduSmcxXtiU8cXfePgG). First guess: Great +50%, Ultra x2, Master x3, all given back when ascending
 - [ ] The owner likes all new mechanics but wants to change how they work: ask what. Idea: gifts, jobs and Who's That Pokémon also give berries and balls
-- [ ] The owner wants Rust with "an appropriate front-end" and asked for advice (2026-12-28). It must become a **personal app that works offline** (owner, same day). Claude's advice: keep the Rust rules, replace Godot by Svelte and TypeScript, packed with Tauri 2. The owner has not said yes to the rebuild yet, nor which phone he has
+- [ ] The owner wants Rust with "an appropriate front-end" and asked for advice (2026-12-28). It must become a **personal app that works offline** (owner, same day). Claude's advice: keep the Rust rules, replace Godot by Svelte and TypeScript, packed with Tauri 2. **It will mostly be played on an iPhone** (owner, same day), so Claude suggests a Home Screen web app that works offline. The owner has not said yes to the rebuild yet
 - [ ] Later, says the owner: pictures and music
 
 ## Then: feel like a phone game
