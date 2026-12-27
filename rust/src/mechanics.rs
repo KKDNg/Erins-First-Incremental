@@ -633,22 +633,23 @@ impl Game {
         true
     }
 
-    /// An Egg hatches: a family with this type (if you know one) does more damage for good. Returns the creature: the
-    /// family's first form.
+    /// An Egg hatches: a family with this type does more damage for good. Only creatures up to your best zone since the last
+    /// ascension can come out, so it always helps someone you have (owner's wish, 2026-12-28). Returns the creature: the
+    /// family's earliest form within that range, so not a baby from a later region.
     pub fn hatch(&mut self, data: &Data, type_: usize) -> u32 {
-        let known = self.registered(data).max(1);
-        let fits = |n: &u32| data.dex[*n as usize - 1].types.contains(&type_);
-        let mut all: Vec<u32> = (1..=known).filter(fits).collect();
+        let reached = (((self.highest - 1) / PER) as usize).clamp(1, data.dex.len()) as u32;
+        let of = |n: u32| &data.dex[n as usize - 1];
+        let mut all: Vec<u32> = (1..=reached).filter(|&n| of(n).types.contains(&type_)).collect();
         if all.is_empty() {
-            all = (1..=known).collect();
+            all = (1..=reached).collect();
         }
-        let family = data.dex[all[self.random() as usize % all.len()] as usize - 1].family;
+        let family = of(all[self.random() as usize % all.len()]).family;
         self.eggs.push(family);
         for h in self.heroes.iter_mut().filter(|h| data.creature(h.number).is_some_and(|c| c.family == family)) {
             h.eggs += 1;
         }
-        // Its first form: the one that evolves from nobody
-        (1..=data.dex.len() as u32).find(|&n| data.dex[n as usize - 1].family == family && data.dex[n as usize - 1].evolves_from == 0).unwrap_or(all[0])
+        let first = |n: &u32| of(*n).family == family && !(1..=reached).contains(&of(*n).evolves_from);
+        (1..=reached).find(first).unwrap_or(all[0])
     }
 
     pub fn eggs_of(&self, family: u32) -> u32 {
@@ -1259,6 +1260,23 @@ mod tests {
         g.jobs[1] = Job { wants: 1, length: 2, points: true, egg: false, name: 0, team: vec![2], worth: 1.0, left: 0.0 };
         let waiting = g.bp_waiting();
         assert!(g.ascend() && g.bp >= waiting + 1.0 && g.jobs.is_empty() && g.megas.is_empty());
+    }
+
+    #[test]
+    fn eggs_only_hatch_what_you_have_reached() {
+        let d = Data::load();
+        let mut g = after(&d, 30); // Pikachu's family is in, its baby is from Johto
+        g.best_ever = 5000; // from before ascending: does not count
+        let reached = (g.highest - 1) / PER;
+        let mut seen = std::collections::BTreeSet::new();
+        for k in 0..400 {
+            let n = g.hatch(&d, [3, 0, 1, 16][k % 4]);
+            assert!(n <= reached, "{n} is beyond zone {}", g.highest);
+            let family = d.dex[n as usize - 1].family;
+            assert!(g.heroes.iter().any(|h| d.creature(h.number).is_some_and(|c| c.family == family)), "{n} helps someone on the team");
+            seen.insert(n);
+        }
+        assert!(seen.contains(&25) && seen.len() > 5, "{seen:?}");
     }
 
     #[test]
