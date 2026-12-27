@@ -74,9 +74,10 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 ## Next
 
 - [ ] Hear from the owner which of the new things are fun, and which are too much
-- [ ] Proposed to the owner, waiting for a decision (2026-12-27): a rival in every region who comes three times, always with the partner that beats yours (the owner is brainstorming it, 2026-12-28); a use for Poké, Great, Ultra and Master Balls, but NOT catching roaming legendaries (the owner said no)
+- [ ] The rival (owner's decisions, 2026-12-28): **surprise visits**, not a race; beating him gives gold and Battle Points only, unless a further mechanic is agreed. One rival per region, with the partner that beats yours. Still open: extra mechanics, and whether he comes again after ascending
+- [ ] Poké, Great, Ultra and Master Balls: NOT for catching roaming legendaries (the owner said no). Being discussed: they work like Clicker Heroes' gilds, an upgrade on one monster
 - [ ] The owner likes all new mechanics but wants to change how they work: ask what. Idea: gifts, jobs and Who's That Pokémon also give berries and balls
-- [ ] The owner wants Rust with "an appropriate front-end" and asked for advice (2026-12-28). Claude's advice: keep the Rust rules, replace Godot by Svelte and TypeScript. Not decided
+- [ ] The owner wants Rust with "an appropriate front-end" and asked for advice (2026-12-28). It must become a **personal app that works offline** (owner, same day). Claude's advice: keep the Rust rules, replace Godot by Svelte and TypeScript, packed with Tauri 2. The owner has not said yes to the rebuild yet, nor which phone he has
 - [ ] Later, says the owner: pictures and music
 
 ## Then: feel like a phone game

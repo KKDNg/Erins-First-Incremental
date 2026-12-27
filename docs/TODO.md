@@ -74,13 +74,14 @@ Last updated: 2026-12-28. Claude shows this list at the end of each finished tas
 - [x] Only monsters of the wanted type can go on a job (2026-12-28)
 - [x] Exp. Share: more jobs at a time (2026-12-28)
 - [x] Eggs only hatch what you have reached (2026-12-28)
+- [x] Who's That Pokémon only asks about ones you have met: checked, now with a test (2026-12-28)
 
 ## Later (owner asked to be reminded)
 - [ ] Decide: how should the new mechanics change? (the owner likes them all, but wants to change how they work)
 - [ ] Decide: who should the year be for? Now: somebody who drops in every four hours takes 313 days, twice a day 674, never away 93
-- [ ] Decide: how the rival works
-- [ ] Decide: what the balls do (not catching roaming legendaries)
-- [ ] Decide: the front-end
+- [ ] The rival: surprise visits for gold and points (decided 2026-12-28). Decide: any extra mechanics
+- [ ] Decide: what the balls do. Idea: gild-like, on one monster
+- [ ] Decide: rebuild the screens in Svelte, as a personal app that works offline (Tauri)? For which phone or computer?
 - [ ] Later: pictures and music
 
 ## Pictures to add (owner)

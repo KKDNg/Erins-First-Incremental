@@ -1263,6 +1263,22 @@ mod tests {
     }
 
     #[test]
+    fn the_quiz_only_asks_about_creatures_you_have_met() {
+        let d = Data::load();
+        // (zone now, best zone of an earlier journey)
+        for (now, before) in [(81, 1), (95, 1), (300, 1), (1511, 1), (31, 700), (900, 700)] {
+            let mut g = Game { highest: now, best_ever: before, ..after(&d, 8) };
+            let met = ((now.max(before) - 1) / PER).min(1025);
+            for k in 0..2000 {
+                g.quiz_wait = 0.0;
+                g.stats.answers = k;
+                let (right, all) = g.quiz(&d).unwrap();
+                assert!(all.contains(&right) && all.iter().all(|&n| (1..=met).contains(&n)), "{all:?} at zone {now}");
+            }
+        }
+    }
+
+    #[test]
     fn eggs_only_hatch_what_you_have_reached() {
         let d = Data::load();
         let mut g = after(&d, 30); // Pikachu's family is in, its baby is from Johto
