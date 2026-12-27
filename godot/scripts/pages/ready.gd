@@ -102,7 +102,7 @@ func open(region: int, who: int) -> void:
 			v.add_child(_estimate(game.trainer_name(region, w), game.estimate(region, w), 17))
 	else:
 		v.add_child(_estimate("", game.estimate(region, who), 20))
-	v.add_child(m._wrapped("That is without type skills. They can make the difference: press them when the battle starts.", 14))
+	v.add_child(m._wrapped("That is without berries and X Attacks. They can make the difference.", 14))
 	var last := HBoxContainer.new()
 	last.add_theme_constant_override("separation", 8)
 	v.add_child(last)

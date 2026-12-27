@@ -20,7 +20,7 @@
 //! - Natures: every monster has one of the 25 real ones from the moment it joins. Each helps with one thing and likes one
 //!   flavour, as in the games; five do nothing.
 //! - Berries: a patch with three plots, open or closed. Five berries make every monster that likes the flavour do 50% more
-//!   damage for half an hour; one makes all skills ready, one doubles the gold. A ripe one waits until you eat it.
+//!   damage for half an hour; one brings a gift, one doubles the gold. A ripe one waits until you eat it.
 //! - Medals: goals in seventeen kinds, for good; each adds 2% gold. Hall of Fame: who was in the party at every Champion.
 //! - Battle Tower: from the first Champion on. Every floor is beaten once, for good, and pays Battle Points.
 
@@ -58,7 +58,7 @@ pub enum AbilityKind {
     Gold,
     /// BIG_ABILITY times the damage against Big ones, trainers and roaming legendaries.
     Big,
-    /// Twice the damage while the skill of one of its types is on.
+    /// Twice the damage in the last LATE seconds against Big ones, trainers and roaming legendaries.
     Pinch,
 }
 
@@ -72,6 +72,7 @@ pub const TEAM_ABILITY: f64 = 1.05;
 pub const GOLD_ABILITY: f64 = 1.05;
 pub const BIG_ABILITY: f64 = 1.5;
 pub const ADAPT_POWER: f64 = 2.0;
+pub const LATE: f64 = 10.0;
 
 pub fn read_ability(name: String, kind: &str, x: u32) -> Ability {
     let kind = match kind {
@@ -106,7 +107,6 @@ pub const X_ATTACK: f64 = 2.0;
 pub enum Gift {
     Nugget(f64),
     XAttack,
-    MaxElixir,
     Points(f64),
 }
 
@@ -166,11 +166,11 @@ pub const SOUR: usize = 1;
 pub const DRY: usize = 2;
 pub const BITTER: usize = 3;
 pub const SWEET: usize = 4;
-/// Spicy natures: damage. Sour ones: damage against Big ones and trainers. Dry ones: damage while a skill of its type is
-/// on. Bitter ones: gold, for each in the party. Sweet ones: chance of a critical hit.
+/// Spicy natures: damage. Sour ones: damage against Big ones and trainers. Dry ones: damage while the weather
+/// is good for its type. Bitter ones: gold, for each in the party. Sweet ones: chance of a critical hit.
 pub const NATURE_POWER: f64 = 1.2;
 pub const NATURE_BIG: f64 = 1.3;
-pub const NATURE_SKILL: f64 = 1.3;
+pub const NATURE_WEATHER: f64 = 1.3;
 pub const NATURE_GOLD: f64 = 0.1;
 pub const NATURE_CRIT: (u32, u32) = (3, 2);
 
@@ -234,12 +234,12 @@ pub const KEY_ITEMS: [(&str, &str); REGIONS] = [
     ("Poké Radar", "Shiny Pokémon turn up twice as often."),
     ("Dream Mist", "Mystery gifts come twice as often."),
     ("Mega Ring", "Two monsters can be Mega Evolved at the same time instead of one."),
-    ("Z-Power Ring", "Type skills do x3 damage instead of x2."),
+    ("Z-Power Ring", "Your whole team does x2 damage against gym leaders, the Elite Four and Champions."),
     ("Dynamax Band", "The first monster in your party does x3 damage, on top of what the party gives it."),
     ("Tera Orb", "Everyone in your party does x5 damage instead of x3."),
 ];
 pub const RADAR_WEATHER: f64 = 2.0;
-pub const Z_SKILL: f64 = 3.0;
+pub const Z_BATTLE: f64 = 2.0;
 pub const DYNAMAX: f64 = 3.0;
 pub const TERA_PARTY: f64 = 5.0;
 
@@ -287,20 +287,20 @@ impl Hero {
         if self.ability == Some(AbilityKind::Wide) { e.max(1.0) } else { e }
     }
 
-    /// Badges, skills, weather and its ability: what multiplies its damage, except for what boosts everyone.
+    /// Badges, weather and its ability: what multiplies its damage, except for what boosts everyone.
     pub fn boost_factor(&self, d: &Data, b: &Boosts) -> f64 {
         let Some(c) = d.creature(self.number) else { return 1.0 };
         let mut m: f64 = c.types.iter().map(|&t| b.by_type[t]).product();
         match self.ability {
             Some(AbilityKind::In(w)) if b.weather == w => m *= 2.0,
             Some(AbilityKind::Big) if b.big => m *= BIG_ABILITY,
-            Some(AbilityKind::Pinch) if c.types.iter().any(|&t| b.skills_on >> t & 1 == 1) => m *= 2.0,
+            Some(AbilityKind::Pinch) if b.late => m *= 2.0,
             _ => {}
         }
         if let Some(f) = self.flavour() {
             match f {
                 SOUR if b.big => m *= NATURE_BIG,
-                DRY if c.types.iter().any(|&t| b.skills_on >> t & 1 == 1) => m *= NATURE_SKILL,
+                DRY if b.weather < WEATHERS && c.types.iter().any(|t| WEATHER_TYPES[b.weather].contains(t)) => m *= NATURE_WEATHER,
                 _ => {}
             }
             if b.treats >> f & 1 == 1 {
@@ -362,7 +362,6 @@ impl Game {
 
     /// Let every clock but the fight's own run for `dt` seconds.
     pub fn pass_time(&mut self, data: &Data, dt: f64, ev: &mut Vec<Event>) {
-        self.pass_skill_time(dt);
         self.x_attack = (self.x_attack - dt).max(0.0);
         self.weather_left -= dt; // it changes with the next creature, see `turn_weather`
         self.virus_left = (self.virus_left - dt).max(0.0);
@@ -423,9 +422,6 @@ impl Game {
     /// Seconds until one of these clocks does something that changes the damage or uses luck.
     pub fn next_clock(&self) -> f64 {
         let mut t = f64::INFINITY;
-        for s in self.skills.iter().filter(|s| s.on > 0.0) {
-            t = t.min(s.on);
-        }
         if self.x_attack > 0.0 {
             t = t.min(self.x_attack);
         }
@@ -527,19 +523,15 @@ impl Game {
         let luck = self.random() % 100;
         let gift = match luck {
             0..=2 if self.highest > BP_ZONE as u32 => Gift::Points(self.find_points(1.0)),
-            0..=49 => {
+            0..=62 => {
                 let gold = self.treasure(data, NUGGET).max(1.0);
                 self.gold += gold;
                 self.stats.gold_earned += gold;
                 Gift::Nugget(gold)
             }
-            50..=77 => {
+            _ => {
                 self.x_attack += X_ATTACK_TIME;
                 Gift::XAttack
-            }
-            _ => {
-                self.skills.iter_mut().for_each(|s| s.wait = 0.0);
-                Gift::MaxElixir
             }
         };
         ev.push(Event::GiftOpened(gift));
@@ -688,7 +680,7 @@ impl Game {
     pub fn plant(&mut self, k: usize, berry: usize) -> bool {
         let ok = self.has_patch() && berry < BERRIES.len() && self.patch.get(k).is_some_and(|p| p.berry.is_none());
         if ok {
-            self.patch[k] = Plot { berry: Some(berry), left: BERRIES[berry].1 * 3600.0 };
+            self.patch[k] = Plot { berry: Some(berry), left: BERRIES[berry].1 * 3600.0 * self.berry_time() };
         }
         ok
     }
@@ -699,7 +691,7 @@ impl Game {
         self.patch[k] = Plot::default();
         self.stats.berries += 1;
         match berry {
-            LEPPA => self.skills.iter_mut().for_each(|s| s.wait = 0.0),
+            LEPPA => self.gifts += 1, // even if three are waiting
             PINAP => self.treats[SWEET + 1] += PINAP_TIME,
             f => self.treats[f] += TREAT_TIME,
         }
@@ -814,8 +806,9 @@ impl Game {
         if self.has_key_item(2) { RADAR_WEATHER } else { WEATHER_BOOST }
     }
 
-    pub fn skill_boost(&self) -> f64 {
-        if self.has_key_item(6) { Z_SKILL } else { SKILL_BOOST }
+    /// What the Z-Power Ring does in a region's gyms and league.
+    pub fn battle_boost(&self, region: usize) -> f64 {
+        if region < REGIONS && self.has_key_item(6) { Z_BATTLE } else { 1.0 }
     }
 
     pub fn party_boost(&self) -> f64 {
@@ -838,7 +831,7 @@ impl Game {
         }
         self.party.clear();
         self.show_party();
-        let b = Boosts { big, ..self.boosts(data) };
+        let b = Boosts { big, late: false, ..self.boosts(data) };
         let effs: Vec<([f64; TYPES], f64)> = foes.iter().map(|&(n, w)| (std::array::from_fn(|t| data.effectiveness(t, n as usize - 1)), w)).collect();
         let mut all: Vec<(f64, usize)> = (1..self.heroes.len())
             .filter(|&i| self.heroes[i].level > 0 && !self.heroes[i].away)
@@ -863,13 +856,15 @@ impl Game {
         self.opponents(data, r, who)
     }
 
-    /// About how many seconds your party needs for them without any skills.
-    pub fn seconds_for(&self, data: &Data, foes: &[(u32, f64)]) -> f64 {
+    /// About how many seconds your party needs for them in region `r` (as for `foes`), without berries and X Attacks.
+    pub fn seconds_for(&self, data: &Data, r: usize, foes: &[(u32, f64)]) -> f64 {
         let mut calm = self.clone();
-        calm.skills = [Skill::default(); SKILLS];
         calm.x_attack = 0.0;
         calm.treats = Default::default();
-        let b = calm.boosts(data).against_big();
+        let mut b = calm.boosts(data).against_big();
+        if calm.battle.is_none() {
+            b.all *= calm.battle_boost(r);
+        }
         foes.iter().map(|&(n, hp)| (hp / calm.average_dps(data, n as usize - 1, &b)).max(APPEAR)).sum()
     }
 
@@ -1116,14 +1111,14 @@ mod tests {
         let d = Data::load();
         let find = |k: AbilityKind| (1..=1025).find(|&n| d.ability(n).unwrap().kind == k).unwrap();
         let normal = [1.0; TYPES];
-        let calm = Boosts { all: 1.0, by_type: [1.0; TYPES], weather: NO_WEATHER, big: false, skills_on: 0, treats: 0 };
+        let calm = Boosts { all: 1.0, by_type: [1.0; TYPES], weather: NO_WEATHER, big: false, late: false, treats: 0 };
         let factor = |n: u32, b: &Boosts| Hero::new(&d, n).boost_factor(&d, b);
         let swift = find(AbilityKind::In(2));
         assert!(factor(swift, &calm) == 1.0 && factor(swift, &Boosts { weather: 2, ..calm }) == 2.0);
         let big = find(AbilityKind::Big);
         assert!(factor(big, &calm) == 1.0 && factor(big, &calm.against_big()) == BIG_ABILITY);
         let pinch = find(AbilityKind::Pinch);
-        assert!(factor(pinch, &calm) == 1.0 && factor(pinch, &Boosts { skills_on: 1 << d.dex[pinch as usize - 1].types[0], ..calm }) == 2.0);
+        assert!(factor(pinch, &calm) == 1.0 && factor(pinch, &calm.against_big()) == 1.0 && factor(pinch, &calm.at_the_end()) == 2.0);
         let wide = Hero::new(&d, find(AbilityKind::Wide));
         assert!(wide.type_factor(&d, &[0.25; TYPES]) == 1.0 && wide.type_factor(&d, &[2.0; TYPES]) == 2.0);
         assert!(Hero::new(&d, 25).type_factor(&d, &[0.25; TYPES]) == 0.25 && Hero::new(&d, 25).type_factor(&d, &normal) == 1.0);
@@ -1188,12 +1183,11 @@ mod tests {
         let mut g = after(&d, 20);
         let ev = run(&mut g, &d, 4.0 * 3600.0);
         assert!(g.gifts == GIFTS && ev.iter().filter(|e| **e == Event::GiftArrived).count() == 3);
-        let (mut nuggets, mut attacks, mut elixirs, mut points) = (0, 0, 0, 0);
+        let (mut nuggets, mut attacks, mut points) = (0, 0, 0);
         for _ in 0..1000 {
             g.gifts = 1;
             let (gold, found) = (g.gold, g.bp_found);
             g.x_attack = 0.0;
-            g.skills[4].wait = 100.0;
             match g.open_gift(&d, &mut vec![]).unwrap() {
                 Gift::Nugget(x) => { nuggets += 1; assert!(g.gold == gold + x && x > 0.0) }
                 Gift::XAttack => {
@@ -1203,12 +1197,11 @@ mod tests {
                     g.x_attack = 0.0;
                     assert!((twice / g.boosts(&d).all - 2.0).abs() < 1e-9);
                 }
-                Gift::MaxElixir => { elixirs += 1; assert_eq!(g.skills[4].wait, 0.0) }
                 Gift::Points(n) => { points += 1; assert!(g.bp_found == found + n && n >= 1.0) }
             }
             assert!(g.open_gift(&d, &mut vec![]).is_none());
         }
-        assert!((400..540).contains(&nuggets) && (200..360).contains(&attacks) && (150..290).contains(&elixirs) && (10..60).contains(&points));
+        assert!((520..680).contains(&nuggets) && (300..450).contains(&attacks) && (10..60).contains(&points));
         // The same while the game is closed
         let mut g = after(&d, 20);
         g.come_back(&d, 40.0 * 3600.0);
@@ -1308,18 +1301,18 @@ mod tests {
         let new = Game::from_json(&d, &old).unwrap();
         assert!(new.heroes.iter().all(|h| (h.nature == NO_NATURE) == (h.number == TRAINER)) && new.heroes.iter().any(|h| h.nature != new.heroes[1].nature && h.number != TRAINER));
         let i = who(&g, 6);
-        let mut with = |n: u8, big: bool, skill: bool| {
+        let mut with = |n: u8, big: bool, sunny: bool| {
             g.heroes[i].nature = n;
             let mut b = g.boosts(&d);
             b.big = big;
-            b.skills_on = if skill { 1 << 1 } else { 0 };
+            b.weather = if sunny { 1 } else { 2 }; // good for Fire, or not
             let h = &g.heroes[i];
             (h.raw() * h.boost_factor(&d, &b), h.critical_chance(&d))
         };
-        let plain = |big, skill, w: &mut dyn FnMut(u8, bool, bool) -> (f64, f64)| w(24, big, skill);
-        for (n, big, skill, times) in [(0u8, false, false, NATURE_POWER), (4, true, false, NATURE_BIG), (4, false, false, 1.0), (8, false, true, NATURE_SKILL), (8, true, false, 1.0), (12, true, true, 1.0)] {
-            let base = plain(big, skill, &mut with).0;
-            assert!((with(n, big, skill).0 / base - times).abs() < 1e-9, "{} {big} {skill}", NATURES[n as usize]);
+        let plain = |big, sunny, w: &mut dyn FnMut(u8, bool, bool) -> (f64, f64)| w(24, big, sunny);
+        for (n, big, sunny, times) in [(0u8, false, false, NATURE_POWER), (4, true, false, NATURE_BIG), (4, false, false, 1.0), (8, false, true, NATURE_WEATHER), (8, true, false, 1.0), (12, true, true, 1.0)] {
+            let base = plain(big, sunny, &mut with).0;
+            assert!((with(n, big, sunny).0 / base - times).abs() < 1e-9, "{} {big} {sunny}", NATURES[n as usize]);
         }
         let base = plain(false, false, &mut with).1;
         assert!((with(16, false, false).1 / base - 1.5).abs() < 0.02);
@@ -1363,7 +1356,8 @@ mod tests {
         assert!((g.hero_dps(&d, likes) / was.0 - TREAT).abs() < 1e-9 && g.hero_dps(&d, other) == was.1 && g.patch[0] == Plot::default());
         assert_eq!(g.eat(2), Some(PINAP));
         assert!((g.gold_mult() / was.2 - PINAP_GOLD).abs() < 1e-9);
-        assert!(g.use_skill(0) && g.skills[0].wait > 0.0 && g.eat(1) == Some(LEPPA) && g.skills[0].wait == 0.0);
+        g.gifts = GIFTS;
+        assert!(g.eat(1) == Some(LEPPA) && g.gifts == GIFTS + 1, "even if three are waiting");
         // Worn off after exactly this long
         let mut ev = vec![];
         run_for(&mut g, &d, PINAP_TIME + 1.0, &mut ev);
@@ -1416,9 +1410,8 @@ mod tests {
         let d = Data::load();
         let mut g = after(&d, 40);
         (1..=6).for_each(|i| assert!(g.toggle_party(i)));
-        g.use_skill(4);
         g.weather = 1;
-        let first = g.hero_dps(&d, 1); // Venusaur: Grass, in the sun, with its skill on
+        let first = g.hero_dps(&d, 1); // Venusaur: Grass, in the sun
         let other = g.hero_dps(&d, 2);
         let all = |g: &Game| g.badge_boosts(&d).all;
         let mut with = |r: usize| {
@@ -1430,9 +1423,39 @@ mod tests {
         let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
         assert!(near(with(2).0, 2.0 / 1.5), "weather");
         assert!(near(with(3).2, 2.0), "shinies");
-        assert!(near(with(6).0, 1.5), "skills");
+        with(6);
         assert!(near(with(7).0, 3.0) && near(with(7).1, 1.0), "the first of the party");
         assert!(near(with(8).0, 5.0 / 3.0) && near(with(8).1, 5.0 / 3.0), "the whole party");
+        // The Z-Power Ring: only against gyms and the league
+        g.badges = [0; REGIONS];
+        g.badges[6] = 1 << CHAMPION;
+        g.show_party();
+        let calm = g.boosts(&d).all;
+        assert!(g.challenge(&d, 0, 0, &mut vec![]) && near(g.boosts(&d).all / calm, Z_BATTLE));
+        assert!(g.battle_boost(TOWER) == 1.0 && g.battle_boost(ROAMER) == 1.0);
+    }
+
+    #[test]
+    fn overgrow_wakes_up_in_the_last_seconds() {
+        let d = Data::load();
+        let mut g = after(&d, 2); // Ivysaur has Overgrow
+        g.heroes.iter_mut().for_each(|h| h.level = 1);
+        (g.zone, g.auto_advance, g.weather, g.weather_left) = (30, false, 1, 1e9);
+        (g.highest, g.kills) = (30, 0);
+        g.spawn(&d, &mut vec![]);
+        let i = g.heroes.iter().position(|h| h.number == 2).unwrap();
+        let was = g.hero_dps(&d, i);
+        let mut whole = g.clone();
+        for _ in 0..200 {
+            g.step(&d, 0.099, &mut vec![]);
+        }
+        assert!(g.monster.as_ref().unwrap().timer > LATE && g.hero_dps(&d, i) == was);
+        g.step(&d, 0.5, &mut vec![]);
+        assert!(g.monster.as_ref().unwrap().timer < LATE && (g.hero_dps(&d, i) / was - 2.0).abs() < 1e-9);
+        // However the time is cut up
+        whole.step(&d, 200.0 * 0.099 + 0.5, &mut vec![]);
+        let (a, b) = (whole.monster.unwrap(), g.monster.unwrap());
+        assert!((a.hp / b.hp - 1.0).abs() < 1e-9 && a.hp < a.max);
     }
 
     #[test]
@@ -1442,15 +1465,15 @@ mod tests {
         g.heroes.iter_mut().for_each(|h| h.level = 100);
         let foes = g.foes(&d, 0, 1); // Misty
         assert_eq!(foes.iter().map(|f| f.0).collect::<Vec<_>>(), [120, 121]);
-        let alone = g.seconds_for(&d, &foes);
+        let alone = g.seconds_for(&d, 0, &foes);
         assert!(g.best_party_against(&d, &foes, true) && g.party.len() == PARTY);
-        let best = g.seconds_for(&d, &foes);
+        let best = g.seconds_for(&d, 0, &foes);
         assert!(best < alone / 2.0);
         // Make it a fight of about 30 seconds, and fight it
         let level = |g: &mut Game, x: f64| g.heroes.iter_mut().for_each(|h| h.damage *= x);
         level(&mut g, best / 30.0);
         g.highest = 341;
-        let about = g.seconds_for(&d, &foes);
+        let about = g.seconds_for(&d, 0, &foes);
         assert!(g.challenge(&d, 0, 1, &mut vec![]));
         let start = g.stats.seconds;
         while g.battle.is_some() {

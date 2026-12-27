@@ -84,9 +84,6 @@ fn worth_a_look(d: &Data, best: &Run, year: &Run) -> Vec<String> {
     if best.diary.moves == 0 {
         notes.push("The best player never learned a move.".into());
     }
-    for t in (0..SKILLS).filter(|&t| best.game.skill_unlocked(t) && best.diary.skill_presses[t] == 0) {
-        notes.push(format!("The {} skill was never used.", TYPE_NAMES[t]));
-    }
     notes
 }
 
@@ -97,24 +94,22 @@ fn main() {
     let limit = HOURS * 3600.0;
 
     let year = play_year(&d, d.region_ends[REGIONS - 1] * PER, 1000.0 * 86400.0);
-    let best = play_best(&d, &[SkillUse::Bosses, SkillUse::Always], KEEP, MAX_ZONE, limit);
-    let plain = play_best(&d, &[SkillUse::Never], KEEP, MAX_ZONE, limit);
+    let best = play_best(&d, KEEP, MAX_ZONE, limit);
     let casual = play_casual(&d, 1800.0, MAX_ZONE, limit * 4.0);
 
     let last: BTreeMap<String, Times> =
         std::fs::read_to_string(root.join(LAST)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    let (b, c, p, y) = (times(&best), times(&casual), times(&plain), times(&year));
+    let (b, c, y) = (times(&best), times(&casual), times(&year));
     let mut out = String::new();
     let w = &mut out;
     let _ = writeln!(w, "# Bot report\n");
     let _ = writeln!(w, "Made by `cargo run --release --example bot` (in `rust/`). The bots play the real game rules.\n");
     let _ = writeln!(w, "- **Year**: plays the whole journey well, skipping ahead while farming.");
     let _ = writeln!(w, "- **Best**: plays every hit up to zone {MAX_ZONE}. Tries every plan it knows every few minutes and keeps the best.");
-    let _ = writeln!(w, "- **No skills**: the best player, but never presses a type skill.");
-    let _ = writeln!(w, "- **Casual**: looks at the game every 30 minutes, spends its gold, fights and presses its skills.\n");
+    let _ = writeln!(w, "- **Casual**: looks at the game every 30 minutes, spends its gold and fights.\n");
 
     let mut problems: Vec<&String> = vec![];
-    for p in [&year, &best, &plain, &casual].iter().flat_map(|r| &r.watch.problems) {
+    for p in [&year, &best, &casual].iter().flat_map(|r| &r.watch.problems) {
         if !problems.contains(&p) {
             problems.push(p);
         }
@@ -160,16 +155,16 @@ fn main() {
     }
 
     let _ = writeln!(w, "\n## The start, hit by hit\n");
-    let _ = writeln!(w, "| Zone | Big creature | Best | Since last time | No skills | Casual | Year | Best player's DPS |");
-    let _ = writeln!(w, "| --- | --- | --- | --- | --- | --- | --- | --- |");
+    let _ = writeln!(w, "| Zone | Big creature | Best | Since last time | Casual | Year | Best player's DPS |");
+    let _ = writeln!(w, "| --- | --- | --- | --- | --- | --- | --- |");
     let dash = |t: Option<&f64>| t.map_or("-".to_string(), |&s| clock(s));
     for s in &best.diary.stops {
         let then = last.get("best").and_then(|l| l.get(&s.zone));
         let z = &s.zone;
         let _ = writeln!(
             w,
-            "| {z} | {} | {} | {} | {} | {} | {} | {} |",
-            s.news, clock(s.seconds), change(s.seconds, then), dash(p.get(z)), dash(c.get(z)), dash(y.get(z)), format_number(s.dps)
+            "| {z} | {} | {} | {} | {} | {} | {} |",
+            s.news, clock(s.seconds), change(s.seconds, then), dash(c.get(z)), dash(y.get(z)), format_number(s.dps)
         );
     }
     let badges: Vec<String> = best.diary.wins.iter().map(|x| format!("{} at {}", d.regions[x.0].trainers[x.1].name, clock(x.2))).collect();
@@ -181,13 +176,12 @@ fn main() {
     let all = d.dex.iter().map(|c| c.family).collect::<std::collections::BTreeSet<_>>();
     let _ = writeln!(w, "\n## Shinies\n");
     let _ = writeln!(w, "Counting an average hunt of {SHINY_ODDS} kills, the year player has {early} shinies out of Kanto's {} when it beats the Champion there, and {} of {} by the end of the year. It went hunting on purpose for {hunted}; the others came while farming. The casual player had {} by zone {MAX_ZONE}.\n", all.iter().filter(|f| kanto(f)).count(), year.diary.shinies.len(), all.len(), casual.game.shinies.len());
-    let presses: u32 = best.diary.skill_presses.iter().sum();
-    let _ = writeln!(w, "It bought {} levels and {} moves, and pressed skills {presses} times.", best.diary.levels, best.diary.moves);
+    let _ = writeln!(w, "It bought {} levels and {} moves.", best.diary.levels, best.diary.moves);
     print!("{out}");
 
     if save {
         let champions: Times = year.diary.wins.iter().filter(|x| x.1 == CHAMPION).map(|x| (x.0 as u32, x.2)).collect();
-        let now: BTreeMap<&str, &Times> = [("best", &b), ("casual", &c), ("no_skills", &p), ("champions", &champions)].into();
+        let now: BTreeMap<&str, &Times> = [("best", &b), ("casual", &c), ("champions", &champions)].into();
         std::fs::write(root.join(LAST), serde_json::to_string_pretty(&now).unwrap() + "\n").unwrap();
         std::fs::write(root.join(REPORT), &out).unwrap();
         println!("\nSaved to docs/BOT_REPORT.md");

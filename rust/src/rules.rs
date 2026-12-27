@@ -12,12 +12,10 @@
 //!   damage by their power in percent, and half as much again if they have the same type as the hero; other moves
 //!   give the whole team 1%.
 //! - A hero hits with the better of its types against the creature in front of it.
-//! - Type skills: having a hero of a type unlocks that type's skill, which doubles the damage of all
-//!   heroes of the type for a while and then recharges. Dark and Steel come with Gen 2, Fairy with Gen 6, and
-//!   the Stellar skill, which doubles everyone, with Gen 9.
 //! - Each generation is a region with 8 gyms, spread evenly over its zones, and an Elite Four and Champion at
 //!   the end. All are fights against a whole team on one timer. Every badge doubles its type and gives
-//!   everyone 25%. The next region opens when the Champion is beaten.
+//!   everyone 25%. The next region opens when the Champion is beaten. Every gym can be won again once per ascension, and
+//!   each time its badge does more for its type: x2, x3, x4.
 //! - Overkill: damage left over after a kill goes on to the next creatures of the zone, without a limit.
 //!   It works on Big creatures too once they have been beaten before.
 //! - Shinies: only the Big version of a family's final evolution can be shiny, 1 time in 4,096, and every overkilled
@@ -40,9 +38,6 @@ use crate::mechanics::*;
 use serde::{Deserialize, Serialize};
 
 pub const TYPES: usize = 18;
-/// Type skills plus Stellar, which has no creatures and boosts everyone.
-pub const SKILLS: usize = 19;
-pub const STELLAR: usize = 18;
 /// Zones per creature. The last zone of each block of 10 is the Big creature.
 pub const PER: u32 = 10;
 pub const COST_GROWTH: f64 = 1.07;
@@ -126,11 +121,6 @@ pub const TEAM_MOVE: f64 = 1.01;
 pub const GOLD_MOVE: f64 = 1.25;
 const GOLD_MOVES: [&str; 3] = ["Pay Day", "Make It Rain", "Happy Hour"];
 
-/// Type skills: how long the boost lasts, how strong it is, and seconds from one use to the next.
-pub const SKILL_TIME: f64 = 30.0;
-pub const SKILL_BOOST: f64 = 2.0;
-pub const SKILL_RECHARGE: f64 = 300.0;
-
 /// Battle Points waiting for the next ascension: (highest zone beaten / BP_ZONE) to the power of BP_POWER. So the
 /// first one comes with zone BP_ZONE.
 pub const BP_ZONE: f64 = 100.0;
@@ -159,10 +149,10 @@ pub const MACHO_BRACE: usize = 12;
 /// One more Poké Job at a time. The owner asked for it, and for it to be expensive (2026-12-28).
 pub const EXP_SHARE: usize = 13;
 pub const ITEMS: usize = 14;
-/// What a level adds: damage, gold, critical damage, damage of one type, seconds on the timer, seconds off a skill's
-/// recharge, shiny chance, less HP for Big ones and trainers, lower prices, chance of 10 times the gold, fewer wins
+/// What a level adds: damage, gold, critical damage, damage of one type, seconds on the timer, less time for
+/// berries to ripen, shiny chance, less HP for Big ones and trainers, lower prices, chance of 10 times the gold, fewer wins
 /// needed per zone, and (multiplied, not added) the chance and the number of points Big creatures carry.
-pub const ITEM_ADDS: [f64; ITEMS] = [0.10, 0.10, 0.10, 0.20, 1.0, 10.0, 0.25, 0.02, 0.02, 0.01, 1.0, 0.10, 0.10, 1.0];
+pub const ITEM_ADDS: [f64; ITEMS] = [0.10, 0.10, 0.10, 0.20, 1.0, 0.03, 0.25, 0.02, 0.02, 0.01, 1.0, 0.10, 0.10, 1.0];
 /// The last level of an item, if it has one.
 pub const ITEM_MAX: [f64; ITEMS] = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::INFINITY, 30.0, 20.0, 20.0, 25.0, 25.0, 25.0, 8.0, 25.0, 25.0, 3.0];
 /// The Luck Incense's lucky wins pay this many times the gold.
@@ -180,10 +170,10 @@ pub const ROAM_FIRST: f64 = 600.0;
 pub const ROAM_WAIT: f64 = 3600.0;
 /// One that got away is back after this many seconds, still hurt.
 pub const ROAM_BACK: f64 = 900.0;
-/// Seconds to beat it, and its HP in seconds of your damage without a party, skills or good types. A party alone
-/// just misses, so the right types, skills or a second try have to do the rest.
+/// Seconds to beat it, and its HP in seconds of your damage without a party or good types. A party alone
+/// just misses, so the right types or a second try have to do the rest.
 pub const ROAM_TIME: f64 = 60.0;
-pub const ROAM_HP: f64 = 240.0;
+pub const ROAM_HP: f64 = 200.0;
 /// What it is worth: seconds of gold in your best zone, and how many times the Battle Points a Big creature there
 /// would carry (the Macho Brace does not count, or these would be nearly all the points there are).
 pub const ROAM_TREASURE: f64 = 300.0;
@@ -205,7 +195,9 @@ pub const LEAGUE_TIME: f64 = 90.0;
 pub const BATTLE_INTRO: f64 = 3.0;
 /// How much HP each team in the league has compared to the first one. Steep, so each member is a new wall.
 pub const LEAGUE_STEPS: [f64; 5] = [1.0, 2.0, 4.0, 8.0, 20.0];
-/// A badge or ribbon multiplies its type's damage and everyone's damage; a Champion's trophy only everyone's.
+/// A badge or ribbon multiplies its type's damage and everyone's damage; a Champion's trophy only everyone's. A gym's
+/// badge won again does more for its type: x2, x3, x4. What it gives everyone counts once, as with shinies: counted every
+/// time, it made the year 15 days (2026-12-28).
 pub const BADGE_TYPE: f64 = 2.0;
 pub const BADGE_ALL: f64 = 1.25;
 pub const TROPHY_ALL: f64 = 2.0;
@@ -214,17 +206,17 @@ pub const TROPHY_ALL: f64 = 2.0;
 /// 4: moves, base stats, gyms and leagues.
 pub const SAVE_VERSION: u32 = 4;
 
-pub const TYPE_NAMES: [&str; SKILLS] = [
+pub const TYPE_NAMES: [&str; TYPES] = [
     "Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison", "Ground",
-    "Flying", "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Fairy", "Stellar",
+    "Flying", "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Fairy",
 ];
-pub const TYPE_COLOURS: [&str; SKILLS] = [
+pub const TYPE_COLOURS: [&str; TYPES] = [
     "#828282", "#e4613e", "#3099e1", "#dfbc28", "#439837", "#47c8c8", "#e49021", "#9354cb",
     "#a4733c", "#74aad0", "#e96c8c", "#9f9f28", "#a9a481", "#6f4570", "#576fbc", "#4f4747",
-    "#74b0cb", "#e18ce1", "#35ace7",
+    "#74b0cb", "#e18ce1",
 ];
 /// The region (0 = Kanto) in which each type first appears.
-pub const TYPE_REGION: [usize; SKILLS] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 8];
+pub const TYPE_REGION: [usize; TYPES] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5];
 
 /// One creature in Pokédex order.
 #[derive(Clone, Debug)]
@@ -793,7 +785,7 @@ impl Hero {
         self.raw_at(self.level)
     }
 
-    /// Damage per second with types, badges and skills, before what boosts the whole team.
+    /// Damage per second with types and badges, before what boosts the whole team.
     fn damage_with(&self, d: &Data, eff: &[f64; TYPES], b: &Boosts) -> f64 {
         self.raw() * self.type_factor(d, eff) * self.boost_factor(d, b)
     }
@@ -809,13 +801,6 @@ impl Hero {
             * if self.virus { VIRUS_BOOST } else { 1.0 }
             * if self.away { 0.0 } else { 1.0 }
     }
-}
-
-/// A type skill: seconds of boost left, and seconds until it can be used again.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Skill {
-    pub on: f64,
-    pub wait: f64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -927,7 +912,6 @@ pub enum Event {
     ZoneOpened(u32),
     HeroJoined(u32),
     HeroEvolved { from: u32, to: u32 },
-    SkillUnlocked(usize),
     BossFailed { auto_was_on: bool },
     /// This hero's damage doubled.
     Doubled(u32),
@@ -985,14 +969,21 @@ pub struct Game {
     /// In the order they joined; the Trainer is always first.
     #[serde(default)]
     pub heroes: Vec<Hero>,
-    /// Bit t set = the skill of type t is unlocked.
-    #[serde(default)]
-    pub skills_unlocked: u32,
-    #[serde(default)]
-    pub skills: [Skill; SKILLS],
     /// For each region, bit w set = trainer w is beaten and their badge earned.
     #[serde(default)]
     pub badges: [u16; REGIONS],
+    /// Gyms won again after an ascension: how many more times than once.
+    #[serde(default)]
+    pub again: [[u16; GYMS]; REGIONS],
+    /// Gyms won since the last ascension, one bit each. They open again after the next one.
+    #[serde(default)]
+    pub gyms_done: [u16; REGIONS],
+    /// False in saves from before gyms could be won again.
+    #[serde(default)]
+    pub gyms_again: bool,
+    /// False in saves from when the Power Herb was for skills: its points come back once.
+    #[serde(default)]
+    pub herb_refunded: bool,
     #[serde(default)]
     pub battle: Option<Battle>,
     /// Evolution families that are shiny, in the order they were found.
@@ -1157,9 +1148,11 @@ impl Default for Game {
             kills: 0,
             gold: 0.0,
             heroes: vec![trainer],
-            skills_unlocked: 0,
-            skills: [Skill::default(); SKILLS],
             badges: [0; REGIONS],
+            again: Default::default(),
+            gyms_done: [0; REGIONS],
+            gyms_again: true,
+            herb_refunded: true,
             battle: None,
             shinies: vec![],
             random: first_random(),
@@ -1216,23 +1209,28 @@ pub enum Qty {
     Max,
 }
 
-/// Damage multipliers that come from the whole team: the Trainer, moves, badges and running skills.
+/// Damage multipliers that come from the whole team: the Trainer, moves and badges.
 #[derive(Clone, Copy, Debug)]
 pub struct Boosts {
     pub all: f64,
     pub by_type: [f64; TYPES],
-    /// What abilities look at: the weather, whether the creature is Big or a trainer's, and which skills are on (one bit each).
+    /// What abilities look at: the weather, whether the creature is Big or a trainer's, and whether time is nearly up.
     pub weather: usize,
     pub big: bool,
-    pub skills_on: u32,
+    pub late: bool,
     /// Flavours of the berries that are working, one bit each.
     pub treats: u32,
 }
 
 impl Boosts {
-    /// The same against a Big creature or a trainer's.
+    /// The same against a Big creature or a trainer's, before the last seconds.
     pub fn against_big(self) -> Boosts {
-        Boosts { big: true, ..self }
+        Boosts { big: true, late: false, ..self }
+    }
+
+    /// The same in the last LATE seconds against one.
+    pub fn at_the_end(self) -> Boosts {
+        Boosts { big: true, late: true, ..self }
     }
 }
 
@@ -1314,9 +1312,6 @@ impl Game {
                 self.heroes.push(h);
                 ev.push(Event::HeroJoined(number));
             }
-        }
-        for &t in &c.types {
-            self.unlock_skill(t, ev);
         }
     }
 
@@ -1430,6 +1425,7 @@ impl Game {
             plate: old.plate,
             ascensions: old.ascensions + 1,
             badges: old.badges,
+            again: old.again,
             shinies: old.shinies,
             random: old.random,
             stats: old.stats,
@@ -1501,7 +1497,7 @@ impl Game {
         true
     }
 
-    /// Seconds to beat a Big creature, and seconds a skill takes to recharge.
+    /// Seconds to beat a Big creature.
     pub fn boss_time(&self) -> f64 {
         BOSS_TIME + self.item(FOCUS_BAND)
     }
@@ -1510,8 +1506,9 @@ impl Game {
         battle_time(who) + self.item(FOCUS_BAND)
     }
 
-    pub fn skill_recharge(&self) -> f64 {
-        SKILL_RECHARGE - self.item(POWER_HERB)
+    /// How long berries take to ripen, compared with no Power Herb. Counts when they are planted.
+    pub fn berry_time(&self) -> f64 {
+        1.0 - self.item(POWER_HERB)
     }
 
     /// How much damage a critical hit does, compared with a normal one.
@@ -1556,35 +1553,6 @@ impl Game {
     /// How many times likelier shinies are.
     pub fn shiny_luck(&self) -> f64 {
         (1.0 + self.item(SHINY_CHARM)) * if self.has_key_item(3) { 2.0 } else { 1.0 }
-    }
-
-    // ----- type skills -----
-
-    fn unlock_skill(&mut self, t: usize, ev: &mut Vec<Event>) {
-        if self.skills_unlocked >> t & 1 == 0 {
-            self.skills_unlocked |= 1 << t;
-            ev.push(Event::SkillUnlocked(t));
-        }
-    }
-
-    pub fn skill_unlocked(&self, t: usize) -> bool {
-        t < SKILLS && self.skills_unlocked >> t & 1 == 1
-    }
-
-    pub fn use_skill(&mut self, t: usize) -> bool {
-        if !self.skill_unlocked(t) || self.skills[t].wait > 0.0 {
-            return false;
-        }
-        self.skills[t] = Skill { on: SKILL_TIME, wait: self.skill_recharge() };
-        true
-    }
-
-    /// Let skills run down and recharge for `dt` seconds (also used for time spent away).
-    pub fn pass_skill_time(&mut self, dt: f64) {
-        for s in &mut self.skills {
-            s.on = (s.on - dt).max(0.0);
-            s.wait = (s.wait - dt).max(0.0);
-        }
     }
 
     // ----- shinies -----
@@ -1691,10 +1659,9 @@ impl Game {
         true
     }
 
-    /// Your damage without a party, skills and good or bad types, critical hits included.
+    /// Your damage without a party and good or bad types, critical hits included.
     pub fn plain_dps(&self, data: &Data) -> f64 {
         let mut plain = self.clone();
-        plain.skills = [Skill::default(); SKILLS];
         plain.party.clear();
         (plain.x_attack, plain.weather, plain.weather_left, plain.treats) = (0.0, NO_WEATHER, 0.0, Default::default());
         plain.show_party();
@@ -1795,9 +1762,19 @@ impl Game {
         self.badges[r] >> who & 1 == 1
     }
 
+    /// How many times this badge was won. Only gyms can be won more than once.
+    pub fn times_won(&self, r: usize, who: usize) -> u32 {
+        if !self.has_badge(r, who) { 0 } else { 1 + self.again[r].get(who).copied().unwrap_or(0) as u32 }
+    }
+
+    /// Whether this gym was won since the last ascension.
+    pub fn gym_done(&self, r: usize, who: usize) -> bool {
+        self.gyms_done[r] >> who & 1 == 1
+    }
+
     /// What all badges together do: everyone's multiplier and each type's.
     pub fn badge_boosts(&self, data: &Data) -> Boosts {
-        let mut b = Boosts { all: 1.0, by_type: [1.0; TYPES], weather: NO_WEATHER, big: false, skills_on: 0, treats: self.treat_bits() };
+        let mut b = Boosts { all: 1.0, by_type: [1.0; TYPES], weather: NO_WEATHER, big: false, late: false, treats: self.treat_bits() };
         for (r, region) in data.regions.iter().enumerate().filter(|(r, _)| self.badges[*r] != 0) {
             for (w, t) in region.trainers.iter().enumerate().filter(|(w, _)| self.has_badge(r, *w)) {
                 if w == CHAMPION {
@@ -1805,7 +1782,7 @@ impl Game {
                 } else {
                     b.all *= BADGE_ALL;
                     if t.kind >= 0 {
-                        b.by_type[t.kind as usize] *= BADGE_TYPE;
+                        b.by_type[t.kind as usize] *= 1.0 + (BADGE_TYPE - 1.0) * self.times_won(r, w) as f64;
                     }
                 }
             }
@@ -1824,7 +1801,7 @@ impl Game {
             return false;
         }
         if who < GYMS {
-            !self.has_badge(r, who) && self.highest >= data.gym_zone(r, who)
+            !self.gym_done(r, who) && self.highest >= data.gym_zone(r, who)
         } else {
             who == GYMS && self.at_league(data) == Some(r) && self.badges[r] & 0xff == 0xff
         }
@@ -1889,6 +1866,10 @@ impl Game {
         }
         let first = !self.has_badge(r, who);
         self.badges[r] |= 1 << who;
+        if who < GYMS {
+            self.gyms_done[r] |= 1 << who;
+            self.again[r][who] = self.again[r][who].saturating_add(!first as u16);
+        }
         ev.push(Event::BattleWon { region: r, who, first });
         if (GYMS..CHAMPION).contains(&who) {
             return self.start_battle(data, r, who + 1, ev);
@@ -1927,17 +1908,10 @@ impl Game {
             b.by_type[t] *= PARTNER_BOOST;
         }
         b.big = self.monster.as_ref().is_some_and(|m| m.boss);
+        b.late = self.monster.as_ref().is_some_and(|m| m.boss && !m.shiny && m.timer <= LATE + 1e-9);
+        b.all *= self.battle.map_or(1.0, |x| self.battle_boost(x.region));
         if b.weather < WEATHERS {
             WEATHER_TYPES[b.weather].iter().for_each(|&t| b.by_type[t] *= self.weather_boost());
-        }
-        for t in 0..TYPES {
-            if self.skills[t].on > 0.0 {
-                b.skills_on |= 1 << t;
-                b.by_type[t] *= self.skill_boost();
-            }
-        }
-        if self.skills[STELLAR].on > 0.0 {
-            b.all *= self.skill_boost();
         }
         b
     }
@@ -2185,11 +2159,8 @@ impl Game {
         let r = data.region_of(self.highest);
         if r > data.region_of(self.highest - 1) {
             ev.push(Event::RegionOpened(r));
-            if r == TYPE_REGION[STELLAR] {
-                self.unlock_skill(STELLAR, ev);
-            }
         }
-        for who in (0..GYMS).filter(|&w| data.gym_zone(r, w) == self.highest && !self.has_badge(r, w)) {
+        for who in (0..GYMS).filter(|&w| data.gym_zone(r, w) == self.highest && !self.gym_done(r, w)) {
             ev.push(Event::GymOpened { region: r, who });
         }
     }
@@ -2272,7 +2243,7 @@ impl Game {
         }
     }
 
-    /// Seconds until the next thing happens (a win, a spawn, a timer or skill running out, critical hits).
+    /// Seconds until the next thing happens (a win, a spawn, a timer running out, critical hits).
     /// Until then all damage is a straight line, so stepping by this much plays the game exactly and very fast.
     pub fn next_moment(&self, data: &Data) -> f64 {
         let Some(m) = &self.monster else { return 0.0 };
@@ -2284,7 +2255,8 @@ impl Game {
         } else {
             t = t.min(m.appear.max(m.hp / self.power(data)));
             if m.boss && !m.shiny {
-                t = t.min(m.timer);
+                // Some abilities wake up when time is nearly up
+                t = t.min(if m.timer > LATE + 1e-9 { m.timer - LATE } else { m.timer });
             }
         }
         t.max(0.0)
@@ -2305,7 +2277,7 @@ impl Game {
     }
 
     pub fn farm_with(&self, data: &Data, zone: u32, b: &Boosts) -> (f64, f64) {
-        let b = &Boosts { big: is_boss(zone), ..*b };
+        let b = &Boosts { big: is_boss(zone), late: false, ..*b };
         let hp = self.zone_hp(data, zone);
         let sp = data.dex_of(zone);
         let gold = (data.gold_for(zone, hp) * self.gold_mult() * self.matchup_gold(data, sp, b)).round().max(1.0);
@@ -2338,7 +2310,7 @@ impl Game {
     /// Nothing will change any more until the player does something.
     fn is_settled(&self, data: &Data) -> bool {
         let moving_on = self.auto_advance && !(self.zone == self.highest && self.at_league(data).is_some());
-        !self.busy() && !moving_on && self.skills.iter().all(|s| s.on <= 0.0)
+        !self.busy() && !moving_on
     }
 
     /// Farm the zone the game is in for a long time, in one go.
@@ -2421,6 +2393,19 @@ impl Game {
         }
         g.random = g.random.max(1);
         g.items.resize(ITEMS, 0.0);
+        if !g.herb_refunded {
+            // The Power Herb was for skills, which are gone: its points come back
+            let level = std::mem::take(&mut g.items[POWER_HERB]);
+            g.bp += g.item_bulk(POWER_HERB, Qty::N(level as u32)).1 * (level >= 1.0) as u32 as f64;
+            g.herb_refunded = true;
+        }
+        if !g.gyms_again {
+            // On the first journey every badge is from this one. Later nobody can tell, so all gyms are open again.
+            if g.ascensions == 0 {
+                g.gyms_done = g.badges.map(|b| b & 0xff);
+            }
+            g.gyms_again = true;
+        }
         let n = g.heroes.len();
         g.party.retain(|&i| i > 0 && i < n);
         g.party.truncate(PARTY);
@@ -3209,11 +3194,11 @@ mod tests {
         assert!(!g.roaming && g.roamer.unwrap().left == 1.0 && g.roam_wait == ROAM_BACK);
     }
 
-    /// The party alone just misses; the party with good types or skills makes it.
+    /// The party alone just misses; with the right one a second try or good types make it.
     #[test]
-    fn a_roaming_legendary_needs_the_right_party_and_skills() {
+    fn a_roaming_legendary_needs_the_right_party() {
         let d = data();
-        let fight = |party: bool, skills: bool| {
+        let fight = |party: bool, types: bool| {
             let mut g = with_roamer(&d, 120);
             g.roamer.as_mut().unwrap().number = 150;
             g.heroes.iter_mut().skip(1).for_each(|h| h.level = 1); // the newest ones do nearly everything
@@ -3223,8 +3208,8 @@ mod tests {
             }
             g.fight_roamer(&d, &mut vec![]);
             run(&mut g, &d, |g| g.monster.as_ref().unwrap().intro <= 0.0);
-            if skills {
-                (0..SKILLS).for_each(|t| _ = g.use_skill(t));
+            if types {
+                g.badges[0] = 0xff; // stands in for types that are good against it
             }
             run(&mut g, &d, |g| !g.roaming);
             g.roamer.map_or(0.0, |r| r.left)
@@ -3356,7 +3341,6 @@ mod tests {
         open.heroes[0].damage = 1e20;
         open.auto_advance = true;
         open.spawn(&d, &mut vec![]);
-        open.use_skill(0);
         let mut closed = open.clone();
         let mut t = 0.0;
         while t < 600.0 {
@@ -3440,7 +3424,7 @@ mod tests {
         assert!(g.ascend());
         assert_eq!((g.highest, g.zone, g.gold, numbers(&g), g.kills), (1, 1, 0.0, vec![0], 0));
         assert_eq!((g.bp, g.bp_earned, g.ascensions, g.badges[0], g.shinies.clone()), (gain, gain, 1, 0xff, vec![1]));
-        assert_eq!(g.skills_unlocked, 0);
+        assert_eq!(g.gyms_done, [0; REGIONS]);
         let back = Game::from_json(&d, &g.to_json()).unwrap();
         assert_eq!((back.bp, back.items, back.badges), (g.bp, g.items.clone(), g.badges));
         // More zones, more points
@@ -3510,9 +3494,7 @@ mod tests {
         assert!(g.buy_item(FOCUS_BAND, Qty::Max) && g.boss_time() > 40.0 && g.boss_time() <= 60.0);
         g.bp = 1e9;
         assert!(g.buy_item(FOCUS_BAND, Qty::Max) && g.boss_time() == 60.0 && !g.buy_item(FOCUS_BAND, Qty::Max), "up to 30 levels");
-        assert!(g.buy_item(POWER_HERB, Qty::Max) && g.skill_recharge() == 100.0);
-        g.use_skill(4);
-        assert_eq!(g.skills[4].wait, 100.0);
+        assert!(g.buy_item(POWER_HERB, Qty::Max) && (g.berry_time() - 0.4).abs() < 1e-9 && g.plant(0, 0) && (g.patch[0].left - 0.4 * 4.0 * 3600.0).abs() < 1e-6);
         assert!(g.buy_item(SHINY_CHARM, Qty::Max) && g.shiny_luck() == 6.0);
         let found = (0..4096 * 200).filter(|_| g.roll_shiny(1.0)).count();
         assert!((1050..1350).contains(&found), "{found}");
@@ -3674,20 +3656,47 @@ mod tests {
     }
 
     #[test]
-    fn the_stellar_skill_comes_with_the_last_region_and_boosts_everyone() {
+    fn a_gym_can_be_won_again_once_per_ascension() {
         let d = data();
-        let mut g = strong(&d, 905);
-        (g.highest, g.zone, g.kills) = (9050, 9050, 1);
-        g.badges = [0x1fff; REGIONS];
-        (g.badges[7], g.badges[8]) = (0x0fff, 0);
-        g.heroes[0].damage = 1e270;
-        assert!(!g.skill_unlocked(STELLAR));
-        g.challenge(&d, 7, GYMS, &mut vec![]);
-        run(&mut g, &d, |g| g.highest == 9051);
-        assert!(g.skill_unlocked(STELLAR));
-        let before = g.hero_dps(&d, 0);
-        assert!(g.use_skill(STELLAR));
-        assert!((g.hero_dps(&d, 0) / before - g.skill_boost()).abs() < 1e-9);
+        let mut g = strong(&d, 40);
+        let win = |g: &mut Game| {
+            assert!(g.challenge(&d, 0, 0, &mut vec![]));
+            let mut ev = vec![];
+            while g.battle.is_some() {
+                g.step(&d, 0.5, &mut ev);
+            }
+            ev.iter().find_map(|e| if let Event::BattleWon { first, .. } = e { Some(*first) } else { None }).unwrap()
+        };
+        assert!(win(&mut g) && g.times_won(0, 0) == 1 && !g.can_challenge(&d, 0, 0), "once per journey");
+        let one = g.badge_boosts(&d);
+        assert_eq!((one.all, one.by_type[12]), (1.25, 2.0));
+        assert!(g.ascend() && g.has_badge(0, 0) && !g.can_challenge(&d, 0, 0), "not before its zone is reached again");
+        let mut g = Game { badges: g.badges, again: g.again, ascensions: 1, ..strong(&d, 40) };
+        assert!(!win(&mut g) && g.times_won(0, 0) == 2 && !g.can_challenge(&d, 0, 0));
+        let two = g.badge_boosts(&d);
+        assert_eq!((two.all, two.by_type[12]), (1.25, 3.0), "more for its type, the same for everyone");
+        let back = Game::from_json(&d, &g.to_json()).unwrap();
+        assert_eq!((back.again, back.gyms_done), (g.again, g.gyms_done));
+        // Saves from before: closed on the first journey, open again on later ones
+        let old = |journeys: u32| {
+            let mut v: serde_json::Value = serde_json::from_str(&Game { ascensions: journeys, ..g.clone() }.to_json()).unwrap();
+            ["again", "gyms_done", "gyms_again"].iter().for_each(|k| _ = v.as_object_mut().unwrap().remove(*k));
+            Game::from_json(&d, &v.to_string()).unwrap()
+        };
+        assert!(!old(0).can_challenge(&d, 0, 0) && old(1).can_challenge(&d, 0, 0) && old(1).times_won(0, 0) == 1);
+    }
+
+    #[test]
+    fn the_old_power_herb_gives_its_points_back() {
+        let d = data();
+        let mut g = after(&d, 40);
+        (g.bp, g.items[POWER_HERB]) = (3.0, 3.0); // 5, 8 and 12 points
+        let mut v: serde_json::Value = serde_json::from_str(&g.to_json()).unwrap();
+        v.as_object_mut().unwrap().remove("herb_refunded");
+        let back = Game::from_json(&d, &v.to_string()).unwrap();
+        assert_eq!((back.bp, back.items[POWER_HERB]), (28.0, 0.0));
+        let again = Game::from_json(&d, &back.to_json()).unwrap();
+        assert_eq!((again.bp, again.items[POWER_HERB]), (28.0, 0.0), "only once");
     }
 
     #[test]
@@ -3703,7 +3712,6 @@ mod tests {
             g.step(&d, 0.1, &mut ev);
         }
         assert_eq!(ev.iter().filter(|e| **e == Event::HeroJoined(1)).count(), 1);
-        assert!(ev.contains(&Event::SkillUnlocked(4)) && ev.contains(&Event::SkillUnlocked(7)));
         g.go_zone(&d, 10, &mut ev);
         for _ in 0..100 {
             g.step(&d, 0.1, &mut ev);
@@ -3783,23 +3791,6 @@ mod tests {
     }
 
     #[test]
-    fn type_skill_doubles_heroes_of_that_type_then_recharges() {
-        let d = data();
-        let mut g = after(&d, 1);
-        g.heroes[0].level = 5;
-        g.heroes[1].level = 5;
-        assert!(!g.use_skill(1), "no Fire hero yet");
-        let (trainer, bulba) = (g.hero_dps(&d, 0), g.hero_dps(&d, 1));
-        assert!(g.use_skill(4)); // Grass
-        assert_eq!((g.hero_dps(&d, 0), g.hero_dps(&d, 1)), (trainer, bulba * 2.0 * 2.0), "and Overgrow doubles it again");
-        assert!(!g.use_skill(4), "recharging");
-        g.pass_skill_time(SKILL_TIME);
-        assert_eq!(g.hero_dps(&d, 1), bulba);
-        g.pass_skill_time(SKILL_RECHARGE - SKILL_TIME);
-        assert!(g.use_skill(4));
-    }
-
-    #[test]
     fn ten_kills_open_next_zone() {
         let d = data();
         let mut g = Game::default();
@@ -3865,7 +3856,6 @@ mod tests {
         let mut g = after(&d, 4);
         g.gold = 42.0;
         g.heroes[2].level = 7;
-        g.use_skill(1);
         g.heroes[2].known.push(3);
         g.heroes[2].refresh(&d);
         g.badges[0] = 0b101;
@@ -3873,8 +3863,6 @@ mod tests {
         let back = Game::from_json(&d, &g.to_json()).unwrap();
         assert_eq!((back.gold, &back.heroes, back.zone, back.refunded), (42.0, &g.heroes, 41, false));
         assert_eq!((back.badges, back.battle), (g.badges, g.battle));
-        assert_eq!(back.skills, g.skills);
-        assert_eq!(back.skills_unlocked, g.skills_unlocked);
         // Godot writes whole numbers as floats
         let godot = g.to_json().replace("\"highest\":41", "\"highest\":41.0");
         assert_eq!(Game::from_json(&d, &godot).unwrap().highest, 41);
@@ -3914,7 +3902,7 @@ mod tests {
         let v3 = r#"{"version":3.0,"zone":131.0,"highest":131.0,"kills":0.0,"gold":5e25,"heroes":[{"number":0,"level":300,"upgrades":0},{"number":3,"level":600,"upgrades":127}],"skills_unlocked":144,"skills":[{"on":0.0,"wait":3.0}],"auto_advance":false,"monster":null,"stats":{"kills":5,"bosses":4,"gold_earned":1.0,"seconds":2.0}}"#;
         let g = Game::from_json(&d, v3).unwrap();
         assert_eq!((g.zone, g.highest, g.auto_advance, g.heroes.len()), (131, 131, false, after(&d, 13).heroes.len()));
-        assert!(g.gold < 10.0 * d.gold_level(131) && g.heroes.iter().all(|h| h.level == 0) && g.skill_unlocked(4));
+        assert!(g.gold < 10.0 * d.gold_level(131) && g.heroes.iter().all(|h| h.level == 0));
         // Only once
         let again = Game::from_json(&d, &g.to_json()).unwrap();
         assert_eq!((again.gold, again.refunded), (g.gold, false));

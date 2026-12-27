@@ -8,7 +8,7 @@ All the pictures the game uses. This is the only place to add or change them.
 - `badges/`: optional. Add `Boulder Badge.png` (or just `boulder.png`) to replace the drawn badge. The same goes for ribbons (`Lorelei's Ribbon.png`) and trophies (`Kanto Trophy.png`).
 - `trainers/`: optional. Add `Brock.png`, `Lorelei.png`, `Blue.png` and so on, and they appear on their gym card and in their battle. All names are in `NAMES.md`.
 - `items/`: optional. Held items, like `Life Orb.png`. All names are in `NAMES.md`.
-- `skills/`: empty. The skill buttons use the type icons, so nothing is needed here for now.
+- `skills/`: empty. The game has no skills any more.
 - `other/`: add `trainer.png` here to give the Trainer (the first monster) a picture. Anything else (backgrounds, coins, buttons, the app icon) can go here too: name it after what it is for and tell Claude.
 
 PNG, WebP or JPG. Transparent backgrounds look best. Size does not matter: the build shrinks big ones.

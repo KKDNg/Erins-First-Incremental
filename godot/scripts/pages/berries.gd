@@ -63,7 +63,7 @@ func refresh() -> void:
 		var c := cards[k]
 		var berry := game.plot_berry(k)
 		var left := game.plot_left(k)
-		var whole := maxf(1.0, game.berry_hours(berry) * 3600.0)
+		var whole := maxf(1.0, game.berry_hours(berry) * 3600.0 * game.berry_time())
 		var look := "soil" if berry < 0 else "ripe%d" % berry if left <= 0.0 else "sprout" if left > whole * 0.5 else "bush%d" % berry
 		var b: Button = c["button"]
 		if berry >= 0 and left > 0.0:
@@ -100,7 +100,6 @@ func _on_button(k: int) -> void:
 	if berry >= 0:
 		m.sounds.play("skill")
 		m._toast("%s eaten! %s" % [game.berry_name(berry), game.berry_text(berry)], 4.0)
-		m._refresh_skills()
 		m._refresh_rows()
 	refresh()
 	m._count_berries()
@@ -133,7 +132,7 @@ func choose(k: int) -> void:
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t.add_theme_constant_override("separation", -2)
 		h.add_child(t)
-		t.add_child(m._label("%s  ·  %d Hour%s" % [game.berry_name(b), game.berry_hours(b), "" if game.berry_hours(b) == 1 else "s"], 18, PURPLE))
+		t.add_child(m._label("%s  ·  %s" % [game.berry_name(b), _hours(b)], 18, PURPLE))
 		var text: Label = m._wrapped(game.berry_text(b), 15)
 		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		t.add_child(text)
@@ -149,3 +148,11 @@ func choose(k: int) -> void:
 		plant.custom_minimum_size.x = 92
 		plant.mouse_filter = Control.MOUSE_FILTER_PASS
 	m._popup_button(v, "Not Now", Color("#6b4a2b"), m._close_popup)
+
+
+## "4 Hours", or the exact time once a Power Herb makes it shorter.
+func _hours(b: int) -> String:
+	var n := game.berry_hours(b)
+	if game.berry_time() < 1.0:
+		return m._clock_long(n * 3600.0 * game.berry_time())
+	return "%d Hour%s" % [n, "" if n == 1 else "s"]

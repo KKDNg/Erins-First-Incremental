@@ -7,7 +7,7 @@ pub mod rules;
 
 use godot::prelude::*;
 use mechanics::{AbilityKind, Gift, ROAMER, TOWER, WEATHERS};
-use rules::{Data, Event, Game, MoveKind, Qty, CHAMPION, GYMS, REGIONS, SKILLS, TRAINERS, TYPE_REGION};
+use rules::{Data, Event, Game, MoveKind, Qty, CHAMPION, GYMS, REGIONS, TRAINERS, TYPE_REGION};
 
 struct IncrementalExtension;
 
@@ -53,7 +53,7 @@ fn ok_item(i: i64) -> Option<usize> {
 }
 
 fn ok_type(i: i64) -> Option<usize> {
-    (0..SKILLS as i64).contains(&i).then_some(i as usize)
+    (0..rules::TYPES as i64).contains(&i).then_some(i as usize)
 }
 
 /// A trainer battle: region 0 to 8, and 0 to 7 for gyms, 8 to 11 for the Elite Four, 12 for the Champion.
@@ -119,7 +119,7 @@ impl IncrementalGame {
     /// spawned, critical (number, share), killed (gold, boss, count, lucky), shiny_appeared (number), shiny_beaten (number, first), points_found (points),
     /// gift_arrived, gift_opened (gift, amount), job_done (job), virus (number), tower_won (floor, points),
     /// roamer_near / roamer_fight (number), roamer_beaten (number, points), roamer_fled (number, left), zone_opened (zone), hero_joined (number),
-    /// hero_evolved (from, number), skill_unlocked (type), boss_failed (auto_was_on), doubled (number),
+    /// hero_evolved (from, number), boss_failed (auto_was_on), doubled (number),
     /// gym_opened / battle_started / battle_won (first) / battle_lost (region, who), league_reached (region),
     /// region_opened (region).
     #[func]
@@ -166,7 +166,6 @@ impl IncrementalGame {
                     let (what, amount) = match gift {
                         Gift::Nugget(gold) => ("nugget", gold),
                         Gift::XAttack => ("x_attack", mechanics::X_ATTACK_TIME),
-                        Gift::MaxElixir => ("elixir", 0.0),
                         Gift::Points(n) => ("points", n),
                     };
                     d.set("kind", "gift_opened");
@@ -241,10 +240,6 @@ impl IncrementalGame {
                     d.set("kind", "hero_evolved");
                     d.set("from", from as i64);
                     d.set("number", to as i64);
-                }
-                Event::SkillUnlocked(t) => {
-                    d.set("kind", "skill_unlocked");
-                    d.set("type", t as i64);
                 }
                 Event::GymOpened { region, who } => trainer_event(&mut d, "gym_opened", region, who),
                 Event::BattleStarted { region, who } => trainer_event(&mut d, "battle_started", region, who),
@@ -393,12 +388,17 @@ impl IncrementalGame {
 
     #[func]
     fn type_count(&self) -> i64 {
-        SKILLS as i64
+        rules::TYPES as i64
     }
     /// Whether the player has reached the generation this type first appears in.
     #[func]
     fn type_visible(&self, t: i64) -> bool {
         ok_type(t).is_some_and(|t| TYPE_REGION[t] <= self.data.region_of(self.game.highest))
+    }
+    /// The region (0 = Kanto) in which a type first appears.
+    #[func]
+    fn type_region(&self, t: i64) -> i64 {
+        ok_type(t).map_or(-1, |t| TYPE_REGION[t] as i64)
     }
     #[func]
     fn type_name(&self, t: i64) -> GString {
@@ -409,31 +409,6 @@ impl IncrementalGame {
         Color::from_html(ok_type(t).map_or("#888888", |t| rules::TYPE_COLOURS[t])).unwrap_or(Color::GRAY)
     }
 
-    // ----- type skills -----
-
-    #[func]
-    fn skill_unlocked(&self, t: i64) -> bool {
-        ok_type(t).is_some_and(|t| self.game.skill_unlocked(t))
-    }
-    /// Start a type's boost. False if it is locked or recharging.
-    #[func]
-    fn use_skill(&mut self, t: i64) -> bool {
-        ok_type(t).is_some_and(|t| self.game.use_skill(t))
-    }
-    /// Seconds of boost left (0 when it is not running).
-    #[func]
-    fn skill_time_left(&self, t: i64) -> f64 {
-        ok_type(t).map_or(0.0, |t| self.game.skills[t].on)
-    }
-    /// Seconds until it can be used again (0 when it is ready).
-    #[func]
-    fn skill_wait(&self, t: i64) -> f64 {
-        ok_type(t).map_or(0.0, |t| self.game.skills[t].wait)
-    }
-    #[func]
-    fn skill_duration(&self) -> f64 {
-        rules::SKILL_TIME
-    }
     // ----- heroes, by position 0 (the Trainer) to hero_count() - 1 -----
 
     #[func]
@@ -461,7 +436,7 @@ impl IncrementalGame {
     fn hero_level(&self, i: i64) -> i64 {
         self.ok_hero(i).map_or(0, |i| self.game.heroes[i].level as i64)
     }
-    /// Damage per second before effectiveness, with upgrades and running skills.
+    /// Damage per second before effectiveness, with upgrades.
     #[func]
     fn hero_dps(&self, i: i64) -> f64 {
         self.ok_hero(i).map_or(0.0, |i| self.game.hero_dps(&self.data, i))
@@ -718,7 +693,7 @@ impl IncrementalGame {
             rules::SCOPE_LENS => format!("+{percent}% Critical Damage"),
             rules::PLATE => format!("+{percent}% {} Damage", rules::TYPE_NAMES[self.game.plate]),
             rules::FOCUS_BAND => format!("+{x:.0}s To Beat Big Ones And Trainers"),
-            rules::POWER_HERB => format!("Skills Recharge {x:.0}s Faster"),
+            rules::POWER_HERB => format!("Berries Ripen {percent}% Sooner"),
             rules::SHINY_CHARM => format!("+{percent}% Shiny Chance"),
             rules::EXPERT_BELT => format!("-{percent}% HP For Big Ones And Trainers"),
             rules::LUCKY_EGG => format!("-{percent}% On All Gold Prices"),
@@ -815,10 +790,7 @@ impl IncrementalGame {
             AbilityKind::Team => format!("Whole Team +{}% Damage", percent(mechanics::TEAM_ABILITY)),
             AbilityKind::Gold => format!("+{}% Gold", percent(mechanics::GOLD_ABILITY)),
             AbilityKind::Big => format!("+{}% Damage Against Big Ones And Trainers", percent(mechanics::BIG_ABILITY)),
-            AbilityKind::Pinch => {
-                let types = &self.data.dex[number as usize - 1].types;
-                format!("x2 Damage While The {} Skill Is On", types.iter().map(|&t| rules::TYPE_NAMES[t]).collect::<Vec<_>>().join(" Or "))
-            }
+            AbilityKind::Pinch => format!("x2 Damage In The Last {} Seconds Against Big Ones And Trainers", mechanics::LATE),
         });
         GString::from(text.as_str())
     }
@@ -835,7 +807,7 @@ impl IncrementalGame {
             Some(AbilityKind::In(w)) => b.weather == w,
             Some(AbilityKind::Big) => b.big,
             Some(AbilityKind::Brings(_)) => self.game.weather_from().is_some_and(|x| x.0 == i),
-            Some(AbilityKind::Pinch) => self.data.dex[h.number as usize - 1].types.iter().any(|&t| b.skills_on >> t & 1 == 1),
+            Some(AbilityKind::Pinch) => b.late,
             Some(AbilityKind::Wide) => h.type_factor(&self.data, &std::array::from_fn(|t| self.data.effectiveness(t, self.sp()))) == 1.0,
             _ => true,
         }
@@ -907,10 +879,7 @@ impl IncrementalGame {
         let text = match h.flavour() {
             Some(mechanics::SPICY) => format!("+{}% Damage", percent(mechanics::NATURE_POWER)),
             Some(mechanics::SOUR) => format!("+{}% Damage Against Big Ones And Trainers", percent(mechanics::NATURE_BIG)),
-            Some(mechanics::DRY) => {
-                let types = self.data.creature(h.number).map_or(vec![], |c| c.types.iter().map(|&t| rules::TYPE_NAMES[t]).collect());
-                format!("+{}% Damage While The {} Skill Is On", percent(mechanics::NATURE_SKILL), types.join(" Or "))
-            }
+            Some(mechanics::DRY) => format!("+{}% Damage When The Weather Is Good For Its Type", percent(mechanics::NATURE_WEATHER)),
             Some(mechanics::BITTER) => format!("+{}% Gold While In Your Party", (mechanics::NATURE_GOLD * 100.0).round()),
             Some(_) => format!("x{} Critical Chance", mechanics::NATURE_CRIT.0 as f64 / mechanics::NATURE_CRIT.1 as f64),
             None => "Does Nothing, Like In The Games".into(),
@@ -951,11 +920,16 @@ impl IncrementalGame {
     fn berry_hours(&self, b: i64) -> i64 {
         mechanics::BERRIES.get(b as usize).map_or(0, |x| x.1 as i64)
     }
+    /// How long berries take now, compared with no Power Herb.
+    #[func]
+    fn berry_time(&self) -> f64 {
+        self.game.berry_time()
+    }
     #[func]
     fn berry_text(&self, b: i64) -> GString {
         let minutes = |s: f64| (s / 60.0).round();
         let text = match b as usize {
-            mechanics::LEPPA => "All your skills are ready again at once.".into(),
+            mechanics::LEPPA => "A mystery gift comes right away.".into(),
             mechanics::PINAP => format!("x{:.0} gold for {} minutes.", mechanics::PINAP_GOLD, minutes(mechanics::PINAP_TIME)),
             f => format!("Every monster that likes {} food does +{:.0}% damage for {} minutes.", mechanics::FLAVOURS.get(f).map_or("", |x| x).to_lowercase(), (mechanics::TREAT - 1.0) * 100.0, minutes(mechanics::TREAT_TIME)),
         };
@@ -1219,11 +1193,11 @@ impl IncrementalGame {
     fn foes(&self, r: i64, who: i64) -> PackedInt32Array {
         self.foes_of(r, who).iter().map(|x| x.0 as i32).collect()
     }
-    /// About how many seconds your party needs without skills, and how many there are.
+    /// About how many seconds your party needs, and how many there are.
     #[func]
     fn estimate(&self, r: i64, who: i64) -> Vector2 {
         let time = if r == ROAMER as i64 { self.game.roam_time() } else { self.game.battle_time(if r == TOWER as i64 { 0 } else { who.max(0) as usize }) };
-        Vector2::new(self.game.seconds_for(&self.data, &self.foes_of(r, who)).min(1e6) as f32, time as f32)
+        Vector2::new(self.game.seconds_for(&self.data, r.max(0) as usize, &self.foes_of(r, who)).min(1e6) as f32, time as f32)
     }
     /// Fill the party with the best against them. For the league (`who` = 8) against all five teams.
     #[func]
@@ -1434,6 +1408,16 @@ impl IncrementalGame {
     fn has_badge(&self, r: i64, who: i64) -> bool {
         ok_trainer(r, who).is_some_and(|(r, w)| self.game.has_badge(r, w))
     }
+    /// How many times this badge was won: gyms can be won again once per ascension.
+    #[func]
+    fn times_won(&self, r: i64, who: i64) -> i64 {
+        ok_trainer(r, who).map_or(0, |(r, w)| self.game.times_won(r, w) as i64)
+    }
+    /// Whether this gym was won since the last ascension.
+    #[func]
+    fn gym_done(&self, r: i64, who: i64) -> bool {
+        ok_trainer(r, who).is_some_and(|(r, w)| self.game.gym_done(r, w))
+    }
     /// Gym badges earned in a region, 0 to 8.
     #[func]
     fn badge_count(&self, r: i64) -> i64 {
@@ -1443,10 +1427,11 @@ impl IncrementalGame {
     #[func]
     fn prize_text(&self, r: i64, who: i64) -> GString {
         let text = ok_trainer(r, who).map_or(String::new(), |(r, w)| {
+            let times = self.game.times_won(r, w).max(1) as f64; // with every time it was won
             let all = (rules::BADGE_ALL - 1.0) * 100.0;
             match usize::try_from(self.data.regions[r].trainers[w].kind) {
                 _ if w == CHAMPION => format!("Everyone x{:.0}", rules::TROPHY_ALL),
-                Ok(t) => format!("{} x{:.0}, Everyone +{all:.0}%", rules::TYPE_NAMES[t], rules::BADGE_TYPE),
+                Ok(t) => format!("{} x{:.0}, Everyone +{all:.0}%", rules::TYPE_NAMES[t], 1.0 + (rules::BADGE_TYPE - 1.0) * times),
                 Err(_) => format!("Everyone +{all:.0}%"),
             }
         });

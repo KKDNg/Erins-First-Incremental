@@ -4,8 +4,7 @@ Made by `cargo run --release --example bot` (in `rust/`). The bots play the real
 
 - **Year**: plays the whole journey well, skipping ahead while farming.
 - **Best**: plays every hit up to zone 700. Tries every plan it knows every few minutes and keeps the best.
-- **No skills**: the best player, but never presses a type skill.
-- **Casual**: looks at the game every 30 minutes, spends its gold, fights and presses its skills.
+- **Casual**: looks at the game every 30 minutes, spends its gold and fights.
 
 ## Problems
 
@@ -13,104 +12,103 @@ None found.
 
 ## Worth a look
 
-- 2 creatures take more than 8 times as long as planned. The worst: Sunflora (10h 29m), Chingling (39h 41m).
 - Never more than 1% of the damage: Butterfree, Beedrill, Pidgeot, Raticate, Fearow, Arbok, Raichu, Sandslash, Nidoqueen, Nidoking, Clefable, Ninetales, Wigglytuff, Golbat, Vileplume, Parasect, Venomoth, Dugtrio, Persian, Golduck, Primeape, Arcanine.
 
 ## The whole journey (Year)
 
-It takes 133.4 days of perfect play. The plan is a year, quick at first and slower and slower: Pokémon number N in about 0.09 x N x N seconds. It ascended 10 times: day 0.3 at zone 820 for 41 points, day 0.4 at zone 1020 for 44 points, day 1.0 at zone 1680 for 107 points, day 1.9 at zone 1920 for 192 points, day 4.1 at zone 2510 for 384 points, day 8.1 at zone 3380 for 770 points, day 17.0 at zone 4330 for 1541 points, day 32.5 at zone 5400 for 3081 points, day 61.0 at zone 7200 for 6160 points, day 120.1 at zone 8970 for 12322 points.
+It takes 195.8 days of perfect play. The plan is a year, quick at first and slower and slower: Pokémon number N in about 0.09 x N x N seconds. It ascended 9 times: day 0.3 at zone 1510 for 79 points, day 0.4 at zone 2100 for 166 points, day 0.6 at zone 2450 for 248 points, day 2.2 at zone 3150 for 496 points, day 8.6 at zone 4170 for 995 points, day 19.5 at zone 5160 for 1996 points, day 44.2 at zone 6490 for 3982 points, day 95.6 at zone 8010 for 7966 points, day 172.7 at zone 9760 for 15930 points.
 
 | Region | First gym badge | Eighth badge | Last creature | First Elite Four member | Champion | Since last time | Typical creature | Longest creature |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Kanto | day 0.0 | day 0.7 | day 0.8 | day 0.9 | day 0.9 | same | 3m | 1h 43m (Magneton) |
-| Johto | day 0.9 | day 3.4 | day 3.7 | day 4.1 | day 4.9 | same | 12m | 10h 29m (Sunflora) |
-| Hoenn | day 5.0 | day 9.9 | day 10.7 | day 11.1 | day 11.7 | same | 13m | 17h 27m (Solrock) |
-| Sinnoh | day 11.8 | day 21.2 | day 22.4 | day 23.3 | day 23.7 | same | 27m | 39h 41m (Chingling) |
-| Unova | day 24.5 | day 40.7 | day 42.4 | day 43.8 | day 44.4 | same | 1h 20m | 44h 59m (Sewaddle) |
-| Kalos | day 44.5 | day 58.8 | day 63.8 | day 64.8 | day 65.1 | same | 3h 10m | 3.0 days (Hoopa) |
-| Alola | day 65.3 | day 77.3 | day 81.1 | day 83.0 | day 84.1 | same | 1h 05m | 44h 21m (Necrozma) |
-| Galar | day 84.3 | day 119.3 | day 122.4 | day 122.4 | day 123.3 | same | 5h 12m | 2.3 days (Spectrier) |
-| Paldea | day 123.3 | day 130.0 | day 131.2 | day 131.9 | day 133.4 | same | 3m | 25h 58m (Okidogi) |
+| Kanto | day 0.0 | day 0.2 | day 0.3 | day 0.3 | day 0.3 | 70% faster | 2m | 9m (Magikarp) |
+| Johto | day 0.3 | day 0.5 | day 0.6 | day 0.7 | day 0.7 | 85% faster | 3m | 1h 17m (Suicune) |
+| Hoenn | day 0.7 | day 3.6 | day 4.6 | day 5.1 | day 5.3 | 55% faster | 3m | 12h 28m (Deoxys) |
+| Sinnoh | day 5.5 | day 12.1 | day 13.8 | day 14.3 | day 14.5 | 39% faster | 44m | 20h 01m (Combee) |
+| Unova | day 17.2 | day 35.9 | day 43.8 | day 45.8 | day 45.9 | 3% slower | 1h 43m | 30h 32m (Tornadus) |
+| Kalos | day 46.0 | day 52.2 | day 54.0 | day 54.7 | day 54.7 | 16% faster | 1h 00m | 15h 44m (Skrelp) |
+| Alola | day 55.3 | day 96.5 | day 97.7 | day 98.3 | day 98.5 | 17% slower | 5h 23m | 3.7 days (Necrozma) |
+| Galar | day 98.6 | day 111.3 | day 115.4 | day 115.4 | day 117.8 | 4% faster | 1h 12m | 32h 47m (Enamorus) |
+| Paldea | day 118.4 | day 181.7 | day 188.1 | day 189.8 | day 195.8 | 47% slower | 4h 49m | 6.0 days (Veluza) |
 
 ## The start, hit by hit
 
-| Zone | Big creature | Best | Since last time | No skills | Casual | Year | Best player's DPS |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 10 | Bulbasaur joins | 4m | same | 4m | 31m | 6m | 152 |
-| 20 | Bulbasaur becomes Ivysaur | 5m | same | 5m | 1h 00m | 7m | 3.51e6 |
-| 30 | Ivysaur becomes Venusaur | 5m | same | 5m | 1h 00m | 7m | 4.33e9 |
-| 40 | Charmander joins | 5m | same | 5m | 1h 30m | 7m | 4.93e11 |
-| 50 | Charmander becomes Charmeleon | 5m | same | 6m | 1h 30m | 8m | 3.42e12 |
-| 60 | Charmeleon becomes Charizard | 5m | same | 6m | 2h 00m | 8m | 1.57e14 |
-| 70 | Squirtle joins | 5m | same | 6m | 2h 00m | 8m | 5.64e16 |
-| 80 | Squirtle becomes Wartortle | 5m | same | 6m | 2h 00m | 8m | 1.50e18 |
-| 90 | Wartortle becomes Blastoise | 5m | same | 6m | 2h 30m | 8m | 8.15e19 |
-| 100 | Caterpie joins | 6m | same | 6m | 3h 00m | 8m | 9.58e21 |
-| 110 | Caterpie becomes Metapod | 6m | same | 7m | 3h 00m | 8m | 5.87e23 |
-| 120 | Metapod becomes Butterfree | 6m | same | 7m | 3h 30m | 8m | 1.08e25 |
-| 130 | Weedle joins | 6m | same | 7m | 4h 00m | 9m | 2.77e26 |
-| 140 | Weedle becomes Kakuna | 7m | same | 8m | 4h 00m | 10m | 2.81e28 |
-| 150 | Kakuna becomes Beedrill | 9m | same | 9m | 4h 30m | 12m | 9.91e29 |
-| 160 | Pidgey joins | 10m | same | 10m | 5h 00m | 14m | 7.84e32 |
-| 170 | Pidgey becomes Pidgeotto | 10m | same | 11m | 6h 00m | 16m | 3.43e35 |
-| 180 | Pidgeotto becomes Pidgeot | 11m | same | 12m | 6h 00m | 16m | 3.89e35 |
-| 190 | Rattata joins | 11m | same | 12m | 6h 00m | 17m | 1.74e35 |
-| 200 | Rattata becomes Raticate | 13m | same | 13m | 6h 01m | 18m | 3.76e35 |
-| 210 | Spearow joins | 15m | same | 14m | 6h 04m | 19m | 7.80e35 |
-| 220 | Spearow becomes Fearow | 16m | same | 15m | 6h 30m | 22m | 1.39e37 |
-| 230 | Ekans joins | 17m | same | 15m | 6h 30m | 22m | 4.01e36 |
-| 240 | Ekans becomes Arbok | 19m | same | 17m | 6h 32m | 22m | 8.67e36 |
-| 250 | Pikachu joins | 21m | same | 18m | 7h 00m | 24m | 1.11e39 |
-| 260 | Pikachu becomes Raichu | 21m | same | 20m | 7h 00m | 26m | 1.23e39 |
-| 270 | Sandshrew joins | 22m | same | 21m | 7h 00m | 28m | 5.34e38 |
-| 280 | Sandshrew becomes Sandslash | 23m | same | 24m | 7h 30m | 30m | 9.83e38 |
-| 290 | Nidoran F joins | 26m | same | 29m | 7h 31m | 34m | 1.24e39 |
-| 300 | Nidoran F becomes Nidorina | 35m | same | 33m | 8h 00m | 37m | 1.88e40 |
-| 310 | Nidorina becomes Nidoqueen | 40m | same | 36m | 8h 00m | 40m | 1.29e40 |
-| 320 | Nidoran M joins | 45m | same | 47m | 8h 30m | 45m | 8.02e40 |
-| 330 | Nidoran M becomes Nidorino | 51m | same | 58m | 9h 00m | 51m | 1.62e41 |
-| 340 | Nidorino becomes Nidoking | 57m | same | 1h 10m | 9h 00m | 57m | 3.92e41 |
-| 350 | Clefairy joins | 1h 05m | same | 1h 23m | 9h 30m | 1h 12m | 8.29e41 |
-| 360 | Clefairy becomes Clefable | 1h 09m | same | 1h 26m | 10h 00m | 1h 13m | 9.56e42 |
-| 370 | Vulpix joins | 1h 09m | same | 1h 27m | 10h 00m | 1h 13m | 1.88e44 |
-| 380 | Vulpix becomes Ninetales | 1h 10m | same | 1h 28m | 10h 00m | 1h 13m | 7.50e43 |
-| 390 | Jigglypuff joins | 1h 12m | same | 1h 29m | 10h 01m | 1h 14m | 5.28e43 |
-| 400 | Jigglypuff becomes Wigglytuff | 1h 14m | same | 1h 31m | 10h 30m | 1h 15m | 1.17e44 |
-| 410 | Zubat joins | 1h 15m | same | 1h 34m | 10h 30m | 1h 16m | 2.43e44 |
-| 420 | Zubat becomes Golbat | 1h 18m | same | 1h 35m | 10h 32m | 1h 17m | 1.04e45 |
-| 430 | Oddish joins | 1h 20m | same | 1h 41m | 11h 00m | 1h 19m | 1.18e45 |
-| 440 | Oddish becomes Gloom | 1h 23m | same | 1h 43m | 11h 02m | 1h 21m | 3.45e45 |
-| 450 | Gloom becomes Vileplume | 1h 25m | same | 1h 46m | 11h 30m | 1h 24m | 7.47e45 |
-| 460 | Paras joins | 1h 28m | same | 1h 48m | 11h 30m | 1h 26m | 1.56e46 |
-| 470 | Paras becomes Parasect | 1h 30m | same | 2h 00m | 11h 32m | 1h 29m | 3.15e46 |
-| 480 | Venonat joins | 1h 33m | same | 2h 03m | 11h 35m | 1h 30m | 4.42e46 |
-| 490 | Venonat becomes Venomoth | 1h 35m | same | 2h 07m | 12h 00m | 1h 33m | 1.87e47 |
-| 500 | Diglett joins | 1h 36m | same | 2h 10m | 12h 00m | 1h 34m | 7.83e47 |
-| 510 | Diglett becomes Dugtrio | 1h 38m | same | 2h 14m | 12h 02m | 1h 34m | 6.60e47 |
-| 520 | Meowth joins | 1h 42m | same | 2h 17m | 12h 30m | 1h 37m | 2.22e48 |
-| 530 | Meowth becomes Persian | 1h 47m | same | 2h 36m | 13h 00m | 1h 41m | 4.69e48 |
-| 540 | Psyduck joins | 1h 58m | same | 2h 51m | 13h 30m | 1h 45m | 5.23e48 |
-| 550 | Psyduck becomes Golduck | 2h 08m | same | 2h 57m | 14h 00m | 1h 49m | 3.18e49 |
-| 560 | Mankey joins | 2h 13m | same | 3h 00m | 14h 31m | 1h 52m | 4.35e49 |
-| 570 | Mankey becomes Primeape | 2h 19m | same | 3h 40m | 15h 00m | 1h 56m | 9.30e49 |
-| 580 | Growlithe joins | 2h 25m | same | 3h 43m | 15h 01m | 1h 58m | 1.64e50 |
-| 590 | Growlithe becomes Arcanine | 2h 34m | same | 3h 56m | 15h 30m | 2h 01m | 1.68e50 |
-| 600 | Poliwag joins | 3h 02m | same | 5h 32m | 16h 00m | 2h 15m | 2.81e50 |
-| 610 | Poliwag becomes Poliwhirl | 3h 46m | same | 5h 52m | 16h 30m | 2h 18m | 7.72e50 |
-| 620 | Poliwhirl becomes Poliwrath | 3h 57m | same | 6h 52m | 17h 00m | 2h 21m | 1.23e51 |
-| 630 | Abra joins | 4h 13m | same | 6h 55m | 18h 00m | 2h 23m | 3.33e51 |
-| 640 | Abra becomes Kadabra | 4h 53m | same | 8h 04m | 18h 30m | 2h 27m | 1.01e52 |
-| 650 | Kadabra becomes Alakazam | 5h 33m | same | 9h 21m | 19h 00m | 2h 32m | 1.09e52 |
-| 660 | Machop joins | 5h 53m | same | 10h 54m | 19h 30m | 2h 44m | 2.17e52 |
-| 670 | Machop becomes Machoke | 6h 31m | same | 12h 06m | 20h 00m | 2h 55m | 9.56e52 |
-| 680 | Machoke becomes Machamp | 7h 18m | same | 12h 44m | 21h 30m | 3h 04m | 1.10e53 |
-| 690 | Bellsprout joins | 8h 09m | same | 16h 06m | 22h 30m | 3h 35m | 1.16e53 |
-| 700 | Bellsprout becomes Weepinbell | 8h 24m | same | 17h 09m | 23h 31m | 3h 40m | 2.21e53 |
+| Zone | Big creature | Best | Since last time | Casual | Year | Best player's DPS |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10 | Bulbasaur joins | 4m | same | 31m | 6m | 152 |
+| 20 | Bulbasaur becomes Ivysaur | 5m | 10% slower | 1h 00m | 7m | 4.37e5 |
+| 30 | Ivysaur becomes Venusaur | 5m | 12% slower | 1h 30m | 7m | 5.35e8 |
+| 40 | Charmander joins | 5m | 11% slower | 1h 30m | 7m | 6.09e10 |
+| 50 | Charmander becomes Charmeleon | 6m | 11% slower | 1h 31m | 8m | 3.35e12 |
+| 60 | Charmeleon becomes Charizard | 6m | 11% slower | 2h 00m | 8m | 1.52e14 |
+| 70 | Squirtle joins | 6m | 11% slower | 2h 01m | 8m | 1.36e16 |
+| 80 | Squirtle becomes Wartortle | 6m | 11% slower | 2h 30m | 8m | 6.27e17 |
+| 90 | Wartortle becomes Blastoise | 6m | 12% slower | 2h 31m | 8m | 2.75e19 |
+| 100 | Caterpie joins | 6m | 14% slower | 3h 00m | 8m | 1.55e21 |
+| 110 | Caterpie becomes Metapod | 7m | 15% slower | 3h 31m | 8m | 1.33e23 |
+| 120 | Metapod becomes Butterfree | 7m | 16% slower | 3h 32m | 8m | 1.05e25 |
+| 130 | Weedle joins | 7m | 13% slower | 4h 00m | 9m | 4.49e26 |
+| 140 | Weedle becomes Kakuna | 8m | 10% slower | 4h 30m | 10m | 2.73e28 |
+| 150 | Kakuna becomes Beedrill | 9m | 5% slower | 5h 00m | 12m | 2.35e30 |
+| 160 | Pidgey joins | 10m | 3% slower | 5h 30m | 14m | 2.37e32 |
+| 170 | Pidgey becomes Pidgeotto | 11m | 9% slower | 6h 00m | 17m | 2.30e34 |
+| 180 | Pidgeotto becomes Pidgeot | 12m | 11% slower | 6h 00m | 17m | 1.02e35 |
+| 190 | Rattata joins | 13m | 10% slower | 6h 01m | 19m | 1.24e35 |
+| 200 | Rattata becomes Raticate | 13m | 4% slower | 6h 02m | 20m | 2.57e35 |
+| 210 | Spearow joins | 14m | same | 6h 05m | 21m | 4.58e35 |
+| 220 | Spearow becomes Fearow | 15m | 4% faster | 6h 10m | 22m | 1.88e36 |
+| 230 | Ekans joins | 16m | 9% faster | 6h 30m | 23m | 3.53e36 |
+| 240 | Ekans becomes Arbok | 16m | 14% faster | 6h 31m | 25m | 3.85e36 |
+| 250 | Pikachu joins | 18m | 13% faster | 6h 31m | 26m | 1.63e37 |
+| 260 | Pikachu becomes Raichu | 19m | 11% faster | 6h 34m | 28m | 2.42e37 |
+| 270 | Sandshrew joins | 19m | 13% faster | 6h 37m | 29m | 5.37e37 |
+| 280 | Sandshrew becomes Sandslash | 20m | 15% faster | 7h 01m | 30m | 6.08e37 |
+| 290 | Nidoran F joins | 22m | 15% faster | 7h 02m | 32m | 7.15e37 |
+| 300 | Nidoran F becomes Nidorina | 23m | 35% faster | 7h 03m | 34m | 2.88e38 |
+| 310 | Nidorina becomes Nidoqueen | 24m | 39% faster | 7h 05m | 36m | 3.68e38 |
+| 320 | Nidoran M joins | 27m | 40% faster | 7h 30m | 37m | 3.19e38 |
+| 330 | Nidoran M becomes Nidorino | 29m | 43% faster | 7h 31m | 39m | 1.28e39 |
+| 340 | Nidorino becomes Nidoking | 31m | 46% faster | 7h 31m | 41m | 2.94e39 |
+| 350 | Clefairy joins | 33m | 49% faster | 7h 34m | 45m | 7.77e39 |
+| 360 | Clefairy becomes Clefable | 34m | 51% faster | 8h 00m | 47m | 2.41e40 |
+| 370 | Vulpix joins | 35m | 50% faster | 8h 01m | 48m | 4.79e40 |
+| 380 | Vulpix becomes Ninetales | 36m | 49% faster | 8h 03m | 50m | 9.77e40 |
+| 390 | Jigglypuff joins | 37m | 48% faster | 8h 30m | 54m | 1.08e41 |
+| 400 | Jigglypuff becomes Wigglytuff | 39m | 47% faster | 8h 31m | 58m | 1.32e41 |
+| 410 | Zubat joins | 42m | 44% faster | 8h 34m | 1h 02m | 2.69e41 |
+| 420 | Zubat becomes Golbat | 44m | 43% faster | 9h 01m | 1h 06m | 5.59e41 |
+| 430 | Oddish joins | 47m | 41% faster | 9h 03m | 1h 10m | 8.30e41 |
+| 440 | Oddish becomes Gloom | 48m | 42% faster | 9h 06m | 1h 13m | 1.95e42 |
+| 450 | Gloom becomes Vileplume | 50m | 42% faster | 9h 09m | 1h 16m | 2.37e42 |
+| 460 | Paras joins | 50m | 43% faster | 9h 12m | 1h 18m | 4.22e42 |
+| 470 | Paras becomes Parasect | 51m | 43% faster | 9h 15m | 1h 19m | 4.82e42 |
+| 480 | Venonat joins | 52m | 44% faster | 9h 30m | 1h 23m | 1.01e44 |
+| 490 | Venonat becomes Venomoth | 52m | 45% faster | 9h 30m | 1h 27m | 1.01e44 |
+| 500 | Diglett joins | 53m | 45% faster | 9h 30m | 1h 29m | 2.60e44 |
+| 510 | Diglett becomes Dugtrio | 53m | 46% faster | 9h 31m | 1h 29m | 2.41e44 |
+| 520 | Meowth joins | 53m | 48% faster | 9h 31m | 1h 30m | 2.50e44 |
+| 530 | Meowth becomes Persian | 53m | 50% faster | 9h 32m | 1h 30m | 2.52e44 |
+| 540 | Psyduck joins | 54m | 55% faster | 9h 33m | 1h 31m | 1.29e44 |
+| 550 | Psyduck becomes Golduck | 54m | 58% faster | 9h 35m | 1h 31m | 2.64e44 |
+| 560 | Mankey joins | 54m | 59% faster | 9h 37m | 1h 31m | 5.53e44 |
+| 570 | Mankey becomes Primeape | 54m | 61% faster | 9h 38m | 1h 32m | 5.58e44 |
+| 580 | Growlithe joins | 54m | 62% faster | 9h 40m | 1h 32m | 1.13e45 |
+| 590 | Growlithe becomes Arcanine | 55m | 64% faster | 9h 41m | 1h 32m | 1.14e45 |
+| 600 | Poliwag joins | 55m | 70% faster | 10h 00m | 1h 33m | 5.84e44 |
+| 610 | Poliwag becomes Poliwhirl | 55m | 75% faster | 10h 01m | 1h 33m | 5.92e44 |
+| 620 | Poliwhirl becomes Poliwrath | 56m | 76% faster | 10h 01m | 1h 34m | 1.29e45 |
+| 630 | Abra joins | 56m | 78% faster | 10h 02m | 1h 34m | 2.56e45 |
+| 640 | Abra becomes Kadabra | 56m | 81% faster | 10h 02m | 1h 34m | 2.59e45 |
+| 650 | Kadabra becomes Alakazam | 57m | 83% faster | 10h 03m | 1h 34m | 2.71e45 |
+| 660 | Machop joins | 57m | 84% faster | 10h 04m | 1h 35m | 2.75e45 |
+| 670 | Machop becomes Machoke | 57m | 85% faster | 10h 05m | 1h 35m | 7.05e45 |
+| 680 | Machoke becomes Machamp | 58m | 87% faster | 10h 07m | 1h 36m | 1.49e46 |
+| 690 | Bellsprout joins | 58m | 88% faster | 10h 12m | 1h 36m | 7.91e45 |
+| 700 | Bellsprout becomes Weepinbell | 58m | 88% faster | 10h 30m | 1h 37m | 8.80e45 |
 
-The best player's badges: Brock at 15m, Misty at 1h 04m, Lt. Surge at 1h 39m, Erika at 8h 18m.
+The best player's badges: Brock at 11m, Misty at 32m, Lt. Surge at 53m, Erika at 57m.
 
 ## Shinies
 
-Counting an average hunt of 4096 kills, the year player has 66 shinies out of Kanto's 63 when it beats the Champion there, and 565 of 540 by the end of the year. It went hunting on purpose for 565; the others came while farming. The casual player had 0 by zone 700.
+Counting an average hunt of 4096 kills, the year player has 38 shinies out of Kanto's 63 when it beats the Champion there, and 556 of 540 by the end of the year. It went hunting on purpose for 556; the others came while farming. The casual player had 0 by zone 700.
 
-It bought 15482 levels and 92 moves, and pressed skills 981 times.
+It bought 9173 levels and 54 moves.

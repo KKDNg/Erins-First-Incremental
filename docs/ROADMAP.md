@@ -10,7 +10,6 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] Fully idle combat (flat 1 DPS plus the monsters, no tapping), coins flying to the gold counter
 - [x] Creatures as monsters: beat a Big creature and it joins; evolutions replace it and keep its level
 - [x] A Trainer to start with; each monster has its own price and x1/x10/x25/x100/Max buying
-- [x] 15 type skills: double damage for monsters of a type for 30 seconds, then recharge
 - [x] Type effectiveness against each creature, shown on every monster
 - [x] 1,025 creatures in Pokédex order, one per 10 zones, Big creature with a 30-second timer
 - [x] Auto advance, zone strip, step back and auto off when a Big creature wins
@@ -27,7 +26,7 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] Evolving keeps the price, so late evolutions do not break the balance
 - [x] 9 regions with 8 gyms each, whole teams on one timer, and badges you can look at under the Gyms tab
 - [x] Elite Four and Champion at the end of every region; the next region opens after the Champion
-- [x] New types with their generation: Dark and Steel, Fairy, and a Stellar skill
+- [x] New types with their generation: Dark and Steel, and Fairy
 - [x] A year of perfect play from start to finish, tuned and tested by the bot
 - [x] Shinies: Big final evolutions are shiny 1 time in 4,096, a whole family turns shiny, a Shiny tab to collect and hunt them
 - [x] Overkill without a limit, and gold that is always best in the highest zone
@@ -66,6 +65,8 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] Natures and berries
 - [x] A Key Items tab
 - [x] Big ones show the Battle Points they carry; eggs on the rows and a hatch window; an Exp. Share for more jobs
+- [x] Type skills taken out, and what used them does something else (owner, 2026-12-28)
+- [x] Gyms can be won again once per ascension, for a stronger badge (owner, 2026-12-28)
 - [x] A pace that starts quick and slows down over the year
 - [x] Room for trainer pictures on gym cards and in battles
 - [x] Crowns on the heads of all 1,025 Big creatures
@@ -78,7 +79,6 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [ ] Poké, Great, Ultra and Master Balls: NOT for catching roaming legendaries (the owner said no). The owner likes them as a non-luck version of shinies (2026-12-28): an upgrade on one monster you choose, shown on its row. Placement is being decided on the [iPhone screen grid](https://claude.ai/artifact/8NfeduSmcxXtiU8cXfePgG). First guess: Great +50%, Ultra x2, Master x3, all given back when ascending
 - [ ] The owner likes all new mechanics but wants to change how they work: ask what. Idea: gifts, jobs and Who's That Pokémon also give berries and balls
 - [ ] The owner wants Rust with "an appropriate front-end" and asked for advice (2026-12-28). It must become a **personal app that works offline** (owner, same day). Claude's advice: keep the Rust rules, replace Godot by Svelte and TypeScript, packed with Tauri 2. **It will mostly be played on an iPhone, and there will be no desktop view** (owner, same day), so Claude suggests a Home Screen web app that works offline. The owner has not said yes to the rebuild yet
-- [ ] **Remove the type skills** (owner, 2026-12-28: they only get more bloated with every type). Out of the new iPhone layout; still in the live game. These need a new effect: Power Herb, Max Elixir, Leppa Berry, the Special Attack natures, Z-Power Ring, and abilities like Overgrow and Blaze. Stellar goes. Roaming legendaries need less HP, because they counted on skills
 - [ ] Later, says the owner: pictures and music
 
 ## Then: feel like a phone game

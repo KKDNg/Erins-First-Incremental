@@ -5,6 +5,7 @@ extends Control
 var colour := Color.GRAY
 var shape := 0
 var earned := false
+var times := 0
 var gold := false
 var icon: Texture2D
 var picture: Texture2D
@@ -34,13 +35,25 @@ func setup(region: String, prize: String, colour_: Color, shape_: int, gold_: bo
 	resized.connect(queue_redraw)
 
 
-func set_earned(on: bool) -> void:
-	if on != earned:
-		earned = on
+## How many times it was won. From two on the number shows in the corner.
+func set_earned(n: int) -> void:
+	if n != times:
+		times = n
+		earned = n > 0
 		queue_redraw()
 
 
 func _draw() -> void:
+	_draw_badge()
+	if times > 1:
+		var font := get_theme_default_font()
+		var text := "x%d" % times
+		var at := Vector2(size.x - font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x, size.y - 1.0)
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, Color("#2b1a05"))
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+
+
+func _draw_badge() -> void:
 	var c := size / 2.0
 	var r := minf(size.x, size.y) / 2.0 - 1.0
 	var shade := Color.WHITE if earned else Color(0.28, 0.25, 0.23)

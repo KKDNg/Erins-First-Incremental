@@ -1,7 +1,7 @@
 extends Control
-## The game screen, laid out like Clicker Heroes: gold and the heroes or gyms on the left, the type
-## skills in the middle, the creature on the right. On tall screens (phones held upright) the
-## creature goes on top, then the skills, then the list. Game rules live in the Rust IncrementalGame node.
+## The game screen, laid out like Clicker Heroes: gold and the heroes or gyms on the left, the
+## creature on the right. On tall screens (phones held upright) the
+## creature goes on top, then the list. Game rules live in the Rust IncrementalGame node.
 
 const SAVE_PATH := "user://save.json"
 ## Optional: add images/other/trainer.png to give the Trainer a picture.
@@ -55,7 +55,6 @@ const ABILITY := -2  # stands for the ability in a row of upgrades
 const MASTER := -3  # and this for the boost at level 1000
 const NATURE := -4  # and this for its nature
 const PLATE := 3  # the held item that is for one type
-const STELLAR := 18  # the skill that boosts everyone
 
 @onready var game: IncrementalGame = $Game
 
@@ -69,8 +68,6 @@ var _evolved := false
 
 var layout: BoxContainer
 var left: VBoxContainer
-var skills: GridContainer
-var skill_slots: Array[Dictionary] = []  # one per type
 # Stage
 var stage: Control
 var scenery: Control
@@ -309,14 +306,13 @@ func _build() -> void:
 	margin.add_child(layout)
 
 	_build_left()
-	_build_skills()
 	_build_stage()
 	get_viewport().size_changed.connect(_fit_layout)
 	_fit_layout()
 
 
-## Wide screens: list left, skills middle, creature right (like Clicker Heroes).
-## Tall screens: creature on top, skills in two rows, list below.
+## Wide screens: list left, creature right (like Clicker Heroes).
+## Tall screens: creature on top, list below.
 func _fit_layout() -> void:
 	var win := get_window().size
 	var wide := win.x > win.y * 1.05
@@ -327,35 +323,18 @@ func _fit_layout() -> void:
 	layout.vertical = not wide
 	if wide:
 		layout.move_child(left, 0)
-		layout.move_child(skills, 1)
-		layout.move_child(stage, 2)
+		layout.move_child(stage, 1)
 		left.size_flags_stretch_ratio = 1.0
 		stage.size_flags_stretch_ratio = 1.15
 	else:
 		layout.move_child(stage, 0)
-		layout.move_child(skills, 1)
-		layout.move_child(left, 2)
+		layout.move_child(left, 1)
 		stage.size_flags_stretch_ratio = 1.0
 		left.size_flags_stretch_ratio = 1.1
 	# All eight tabs just fit in one row. With several numbers on them they may take two.
 	for b: Button in tabs.get_children():
 		b.add_theme_font_size_override("font_size", 15 if wide else 16)
 		b.custom_minimum_size = Vector2(38, 44)
-	_fit_skills()
-
-
-## Only the types that exist so far are shown: Dark and Steel join in Gen 2, Fairy in Gen 6, Stellar in Gen 9.
-func _fit_skills() -> void:
-	var wide := not layout.vertical
-	var shown := 0
-	for ty in skill_slots.size():
-		var on := game.type_visible(ty)
-		skill_slots[ty]["button"].visible = on
-		shown += int(on)
-	skills.columns = (1 if shown <= 15 else 2) if wide else (8 if shown <= 16 else 10)
-	var px := 42.0 if wide else floorf((UPRIGHT.x - 16.0 - 6.0 * (skills.columns - 1)) / skills.columns)
-	for s in skill_slots:
-		(s["button"] as Button).custom_minimum_size = Vector2(px, px if wide else minf(px, 52.0))
 
 
 func _safe_top() -> int:
@@ -1105,11 +1084,13 @@ func _build_card(parent: Control, r: int, w: int) -> void:
 	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	about.add_theme_constant_override("separation", -3)
 	h.add_child(about)
+	var prize: Label
 	for line in [[game.trainer_prize(r, w), 18, INK], ["%s, %s" % [game.trainer_name(r, w), game.trainer_place(r, w)], 14, SOFT_INK],
 			[game.prize_text(r, w).replace("Everyone", "Team"), 13, Color("#1e7e3e")]]:
 		var l := _label(line[0], line[1], line[2])
 		l.clip_text = true
 		about.add_child(l)
+		prize = l  # the last line
 	var face := _trainer_texture(r, w)
 	if face:
 		badge.custom_minimum_size = Vector2(46, 46)
@@ -1136,7 +1117,7 @@ func _build_card(parent: Control, r: int, w: int) -> void:
 	_style_button(b, Color("#d9532c"), GOLD)
 	b.pressed.connect(func() -> void: _on_challenge(r, w))
 	foot.add_child(b)
-	cards.append({"who": w, "button": b, "state": state, "badge": badge, "box": cb})
+	cards.append({"who": w, "button": b, "state": state, "badge": badge, "prize": prize, "box": cb})
 
 
 func _refresh_gyms() -> void:
@@ -1165,12 +1146,16 @@ func _refresh_gyms() -> void:
 			continue
 		var has := game.has_badge(r, w)
 		var can := w < GYMS and game.can_challenge(r, w)
-		c["badge"].set_earned(has)
+		var times := game.times_won(r, w)
+		c["badge"].set_earned(times)
+		c["prize"].text = game.prize_text(r, w).replace("Everyone", "Team")
 		c["box"].bg_color = Color("#ffe9a8") if has else (ROW if open else Color("#dccba0"))
 		b.visible = can
 		c["state"].visible = not can
 		c["state"].add_theme_color_override("font_color", Color("#1e7e3e") if has else SOFT_INK)
-		if has:
+		if has and w < GYMS and not game.gym_done(r, w):
+			c["state"].text = "Battle Going On" if game.highest_zone() >= game.gym_zone(r, w) else "Again At Zone %d" % game.gym_zone(r, w)
+		elif has:
 			c["state"].text = "Earned"
 		elif w >= GYMS:
 			c["state"].text = ""
@@ -1183,7 +1168,7 @@ func _refresh_gyms() -> void:
 		c.queue_free()
 	var everyone := roundf((game.badges_all() - 1.0) * 100.0)
 	bonus_box.add_child(_label("Your Badges: Everyone +%s%%" % game.format_number(everyone) if everyone > 0.0 else "Win Badges To Boost Your Team", 16, Color("#1e7e3e") if everyone > 0.0 else SOFT_INK))
-	for ty in game.type_count() - 1:
+	for ty in game.type_count():
 		var x := game.badges_type(ty)
 		if x > 1.0:
 			var h := HBoxContainer.new()
@@ -1309,7 +1294,7 @@ func _build_item(i: int) -> Control:
 		types.add_theme_constant_override("h_separation", 3)
 		types.add_theme_constant_override("v_separation", 3)
 		all.add_child(types)
-		for ty in STELLAR:
+		for ty in game.type_count():
 			var b := Button.new()
 			b.custom_minimum_size = Vector2(27, 27)
 			b.tooltip_text = game.type_name(ty)
@@ -1494,74 +1479,6 @@ func _on_hunt(first: int) -> void:
 	_refresh_strip()
 	_refresh_shiny()
 	_toast("Hunting for a shiny Big %s. Auto is off, so you stay here." % game.name_of(first), 3.0)
-
-
-# ---------------------------------------------------------------- type skills
-
-## One button per type. "?" until you have a hero of the type; then press it to boost all heroes of
-## the type for a while. Shows seconds left while running, and the wait while recharging.
-func _build_skills() -> void:
-	skills = GridContainer.new()
-	skills.add_theme_constant_override("h_separation", 6)
-	skills.add_theme_constant_override("v_separation", 4)
-	skills.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	skills.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	layout.add_child(skills)
-	for ty in game.type_count():
-		var b := Button.new()
-		b.pressed.connect(func() -> void: _on_skill(ty))
-		skills.add_child(b)
-		var icon := _type_icon(ty, 0)
-		icon.set_anchors_preset(Control.PRESET_FULL_RECT)
-		icon.offset_left = 4
-		icon.offset_top = 4
-		icon.offset_right = -4
-		icon.offset_bottom = -4
-		b.add_child(icon)
-		var time := _label("", 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 6)
-		time.set_anchors_preset(Control.PRESET_FULL_RECT)
-		time.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		b.add_child(time)
-		skill_slots.append({"button": b, "icon": icon, "time": time, "state": ""})
-
-
-func _refresh_skills() -> void:
-	for ty in skill_slots.size():
-		var s := skill_slots[ty]
-		var left_s := game.skill_time_left(ty)
-		var wait := game.skill_wait(ty)
-		var state := "locked"
-		if game.skill_unlocked(ty):
-			state = "on" if left_s > 0.0 else ("wait" if wait > 0.0 else "ready")
-		var time: Label = s["time"]
-		match state:
-			"locked": time.text = "?"
-			"on": time.text = str(ceili(left_s))
-			"wait": time.text = _clock(wait)
-			"ready": time.text = ""
-		if s["state"] == state:
-			continue
-		s["state"] = state
-		var icon: Control = s["icon"]
-		icon.visible = state != "locked"
-		icon.modulate = Color(0.45, 0.45, 0.45) if state == "wait" else Color.WHITE
-		time.add_theme_font_size_override("font_size", 24 if state in ["locked", "on"] else 15)
-		time.add_theme_color_override("font_color", Color(1, 1, 1, 0.3) if state == "locked" else Color.WHITE)
-		var edge: Color = {"locked": Color("#6b4a2b"), "on": GREEN, "wait": Color("#6b4a2b"), "ready": GOLD}[state]
-		for style in ["normal", "hover", "pressed"]:
-			(s["button"] as Button).add_theme_stylebox_override(style, _box(Color("#3d2a1a"), 10, edge, 4 if state == "on" else 2, 2))
-		var type_name := game.type_name(ty)
-		(s["button"] as Button).tooltip_text = _skill_help(ty) if state == "locked" else \
-			"%s Boost: %s" % [type_name, _skill_effect(ty)]
-
-
-func _skill_effect(ty: int) -> String:
-	var who := "all your monsters" if ty == STELLAR else "%s monsters" % game.type_name(ty)
-	return "%s hit twice as hard for %d seconds." % [who, int(game.skill_duration())]
-
-
-func _skill_help(ty: int) -> String:
-	return "This unlocks with the last region." if ty == STELLAR else "Get a %s monster to unlock this skill." % game.type_name(ty)
 
 
 ## 3:04:05
@@ -1842,25 +1759,6 @@ func _on_buy(i: int, card: Control) -> void:
 		_refresh_rows()
 
 
-func _on_skill(ty: int) -> void:
-	var type_name := game.type_name(ty)
-	if game.use_skill(ty):
-		sounds.play("skill")
-		_toast("%s boost! %s" % [type_name, _capital(_skill_effect(ty))])
-	elif not game.skill_unlocked(ty):
-		_toast(_skill_help(ty))
-	elif game.skill_time_left(ty) > 0.0:
-		_toast("%s boost is running." % type_name)
-	else:
-		_toast("%s is ready again in %s." % [type_name, _clock(game.skill_wait(ty))])
-	_refresh_skills()
-	_refresh_rows()
-
-
-func _capital(s: String) -> String:
-	return s.left(1).to_upper() + s.substr(1)
-
-
 ## Buy an upgrade by clicking its picture. If you can't have it yet, say what it is, as a phone has no mouse-over.
 func _on_upgrade(i: int, k: int) -> void:
 	var ids := _upgrade_ids(i)
@@ -1998,7 +1896,6 @@ func _on_challenge(r: int, w: int) -> void:
 func _on_gift() -> void:
 	if game.open_gift():
 		_handle_events()
-		_refresh_skills()
 		_refresh_rows()
 
 
@@ -2193,8 +2090,9 @@ func _count_gyms() -> void:
 	var r := game.region()
 	var n := int(game.can_challenge(r, GYMS))
 	_refresh_tower()
-	for w in GYMS:
-		n += int(game.can_challenge(r, w))
+	for k in r + 1:
+		for w in GYMS:
+			n += int(game.can_challenge(k, w))
 	if n != _gyms_ready:
 		_gyms_ready = n
 		_refresh_tabs()
@@ -2260,7 +2158,6 @@ func _handle_events() -> void:
 	var points_news := ""  # on its own, or a new gym's message would replace it
 	var medal_news := ""
 	var hold := 4.0
-	var new_skills := PackedStringArray()
 	for e in game.take_events():
 		match String(e["kind"]):
 			"spawned":
@@ -2318,7 +2215,6 @@ func _handle_events() -> void:
 				match String(e["gift"]):
 					"nugget": _toast("A Nugget! +%s gold." % game.format_number(e["amount"]), 3.5)
 					"x_attack": _toast("An X Attack! Double damage for a minute.", 3.5)
-					"elixir": _toast("A Max Elixir! All your skills are ready again.", 3.5)
 					"points": _toast("%s Battle Point%s! What a gift." % [game.format_number(e["amount"]), "" if float(e["amount"]) == 1.0 else "s"], 3.5)
 			"job_done":
 				sounds.play("points")
@@ -2342,6 +2238,10 @@ func _handle_events() -> void:
 				hold = 2.5
 			"battle_won":
 				sounds.play("badge")
+				if not bool(e["first"]) and int(e["who"]) < GYMS:
+					news = "You beat %s again! %s x%d\n%s" % [game.trainer_name(e["region"], e["who"]), game.trainer_prize(e["region"], e["who"]),
+						game.times_won(e["region"], e["who"]), game.prize_text(e["region"], e["who"])]
+					hold = 5.0
 				if bool(e["first"]):
 					news = "You beat %s and won the %s!\n%s" % [game.trainer_name(e["region"], e["who"]),
 						game.trainer_prize(e["region"], e["who"]), game.prize_text(e["region"], e["who"])]
@@ -2358,14 +2258,13 @@ func _handle_events() -> void:
 			"region_opened":
 				var fresh := PackedStringArray()
 				for ty in game.type_count():
-					if game.type_visible(ty) and not skill_slots[ty]["button"].visible:
+					if game.type_region(ty) == int(e["region"]):
 						fresh.append(game.type_name(ty))
 				news = "You are the Champion of %s! Welcome to %s." % [game.region_name(int(e["region"]) - 1), game.region_name(e["region"])]
 				if fresh.size() > 0:
 					news += "\nNew Type%s: %s" % ["s" if fresh.size() > 1 else "", _names(fresh)]
 				news += champion_news
 				hold = 10.0
-				_fit_skills()
 				_refresh_strip()
 				if page == "gyms":
 					region_shown = game.region()
@@ -2377,8 +2276,6 @@ func _handle_events() -> void:
 				sounds.play("evolve")
 				news = ("" if news == "" else news + "\n") + "%s evolved into %s!" % [game.name_of(int(e["from"])), game.name_of(int(e["number"]))]
 				_evolved = true
-			"skill_unlocked":
-				new_skills.append(game.type_name(int(e["type"])))
 			"boss_failed":
 				sounds.play("fail")
 				if bool(e["auto_was_on"]):
@@ -2404,8 +2301,6 @@ func _handle_events() -> void:
 	elif news != "" and medal_news != "":
 		news += "\n" + medal_news
 	if news != "":
-		if new_skills.size() > 0:
-			news += "\nNew Skill%s: %s" % ["s" if new_skills.size() > 1 else "", _names(new_skills)]
 		_toast(news, hold)
 	if rows.size() != game.hero_count() or _evolved:
 		_evolved = false
@@ -2416,7 +2311,6 @@ func _update_hud() -> void:
 	gold_label.text = game.format_number(game.gold())
 	dps_label.text = "%s DPS" % game.format_number(game.dps())
 	best_label.text = "Best Zone %d" % game.highest_zone()
-	_refresh_skills()
 	var hp := game.monster_hp()
 	hp_bar.value = game.monster_hp_share()
 	hp_label.text = "%s HP" % game.format_number(hp)
@@ -2810,7 +2704,6 @@ func _redraw_everything() -> void:
 	_refresh_monster()
 	_refresh_strip()
 	_refresh_auto()
-	_fit_skills()
 	_refresh_items()
 	_show_page(page if (page == "jobs" and game.has_jobs()) or (page == "berries" and game.has_patch()) or page == "items" else "heroes")
 

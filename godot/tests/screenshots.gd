@@ -475,11 +475,6 @@ func _run() -> void:
 	var was: float = g.hero_dps(2)
 	main._on_upgrade(2, 2)
 	_check("Ember adds 60%, as Charmander is Fire too", absf(g.hero_dps(2) / was - 1.6) < 0.001)
-	main._on_skill(4)
-	_check("Grass boost: " + main.toast_label.text, g.skill_time_left(4) > 0.0)
-	main._on_skill(2)
-	_check("Water locked: " + main.toast_label.text, g.skill_time_left(2) == 0.0)
-	_check("15 type skills in Kanto", main.skill_slots.filter(func(s: Dictionary) -> bool: return s["button"].visible).size() == 15)
 	await _frames(20)
 	print("rows: ", main.rows.map(func(r: Dictionary) -> String: return r["detail"].text))
 	_check("the Trainer boosts the team by 1%% a level (%s)" % main.rows[0]["detail"].text,
@@ -524,8 +519,6 @@ func _run() -> void:
 	await _shot("03d_shiny_page")
 	_edit(func(d: Dictionary) -> void:
 		d["monster"] = null
-		for s in d["skills"]:  # so no boost runs out while comparing damage
-			s["on"] = 0
 		d["heroes"][1]["nature"] = 24  # one that does nothing, not even against Big ones
 		d["next"] = {"zone": 30, "shiny": true, "carry": 0})
 	was = g.hero_dps(1)
@@ -593,7 +586,7 @@ func _run() -> void:
 	await _until("the Champion", func() -> bool: return g.highest_zone() > 1510, 90.0)
 	await _frames(5)
 	print("message: ", main.toast_label.text.replace("\n", " / "))
-	_check("Dark and Steel appear with Johto", main.skill_slots.filter(func(s: Dictionary) -> bool: return s["button"].visible).size() == 17)
+	_check("Dark and Steel appear with Johto", "Dark" in main.toast_label.text and "Steel" in main.toast_label.text)
 	_check("Johto's gyms are shown", main.region_shown == 1)
 	await _shot("09_johto")
 	main._show_page("heroes")
@@ -608,7 +601,6 @@ func _run() -> void:
 	f.store_string(JSON.stringify({"game": JSON.stringify(old), "saved_at": Time.get_unix_time_from_system()}))
 	f.close()
 	main._load()
-	main._fit_skills()
 	main._rebuild_rows()
 	await _frames(20)
 	print("old save: ", _names(), ", gold ", g.format_number(g.gold()), ", best zone ", g.highest_zone())
@@ -781,6 +773,19 @@ func _run() -> void:
 	main._close_popup()
 	await _frames(5)
 	await _shot("16_items")
+	# On the second journey the gyms open again when their zone is reached, and a badge counts more every time.
+	main._close_popup()
+	_check("no gym is open right after ascending", not g.can_challenge(0, 0) and g.times_won(0, 0) == 1)
+	_edit(func(d: Dictionary) -> void:
+		d["highest"] = 400
+		d["badges"][0] = int(d["badges"][0]) | 2
+		d["again"][0][1] = 1)
+	main._show_page("gyms")
+	await _frames(20)
+	_check("Brock and Misty can be beaten again: " + main.tab_gyms.text, g.can_challenge(0, 0) and g.can_challenge(0, 1) and main.tab_gyms.text == "Gyms (2)")
+	_check("Misty's badge does more: " + main.cards[1]["prize"].text, main.cards[1]["prize"].text == "Water x3, Team +25%" and main.cards[1]["badge"].times == 2)
+	await _shot("29_gyms_again")
+	_edit(func(d: Dictionary) -> void: d["highest"] = 2)
 	main._show_page("heroes")
 	# Crowns on a few heads.
 	_edit(func(d: Dictionary) -> void:

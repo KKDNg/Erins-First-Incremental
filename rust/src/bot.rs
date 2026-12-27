@@ -3,7 +3,7 @@
 //!
 //! Three players:
 //! - `play_best` plays every hit. Every few minutes of game time it tries every `Plan` (what to buy for, whether
-//!   to save up, when to press skills) from each of its best positions so far, and keeps the best few results.
+//!   to save up) from each of its best positions so far, and keeps the best few results.
 //!   No bot can prove its play is perfect: the test is that letting it try many more positions hardly makes it
 //!   faster (`keep`).
 //! - `play_year` plays the whole journey with one good plan. It skips ahead while farming, so a year takes
@@ -25,29 +25,11 @@ pub struct Plan {
     pub think_ahead: bool,
     /// Wait for the best deal, or take the best one you can afford now.
     pub save_up: bool,
-    pub skills: SkillUse,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum SkillUse {
-    Never,
-    /// Keep them for Big creatures and trainers.
-    Bosses,
-    /// Press them whenever they are ready.
-    Always,
 }
 
 impl Plan {
-    pub fn all(skills: &[SkillUse]) -> Vec<Plan> {
-        let mut out = vec![];
-        for &skills in skills {
-            for think_ahead in [false, true] {
-                for save_up in [false, true] {
-                    out.push(Plan { think_ahead, save_up, skills });
-                }
-            }
-        }
-        out
+    pub fn all() -> Vec<Plan> {
+        [(false, false), (false, true), (true, false), (true, true)].map(|(think_ahead, save_up)| Plan { think_ahead, save_up }).to_vec()
     }
 }
 
@@ -153,7 +135,7 @@ fn targets(g: &Game, d: &Data, think_ahead: bool) -> Targets {
         t.iter().map(|m| (m.0 as usize - 1, share / t.len() as f64)).collect::<Targets>()
     };
     let r = d.region_of(g.highest);
-    let open: Vec<usize> = (0..GYMS).filter(|&w| !g.has_badge(r, w) && g.highest >= d.gym_zone(r, w)).collect();
+    let open: Vec<usize> = (0..GYMS).filter(|&w| !g.gym_done(r, w) && g.highest >= d.gym_zone(r, w)).collect();
     if g.at_league(d).is_some() {
         // Only trainers are left in this region.
         if let Some(&w) = open.first() {
@@ -181,7 +163,7 @@ struct Team {
 
 impl Team {
     fn new(g: &Game, d: &Data, t: &Targets) -> Team {
-        let b = Boosts { big: false, ..g.boosts(d) };
+        let b = Boosts { big: false, late: false, ..g.boosts(d) };
         let parts = t
             .iter()
             .map(|&(sp, share)| {
@@ -268,54 +250,36 @@ fn pick_party(g: &mut Game, d: &Data, t: &Targets) {
 
 /// How strong a position is: damage times gold, against the creatures that matter.
 fn strength(g: &Game, d: &Data, t: &Targets) -> f64 {
-    let b = Boosts { big: false, ..g.boosts(d) };
+    let b = Boosts { big: false, late: false, ..g.boosts(d) };
     t.iter().map(|&(sp, w)| w * g.exact_average_dps(d, sp, &b).ln()).sum::<f64>() / t.iter().map(|x| x.1).sum::<f64>() + g.gold_mult().ln()
 }
 
-/// How many trainers in a row would be beaten from `who` on, starting with every skill ready.
-/// Bit w of `press` = press the skills when the w-th fight begins (if they have recharged).
-/// Works it out hit by hit, exactly as the game does it.
-pub fn forecast(g: &Game, d: &Data, r: usize, who: usize, press: u8) -> usize {
-    let mut calm_game = g.clone();
-    calm_game.skills = [Skill::default(); SKILLS];
-    calm_game.x_attack = 0.0;
-    calm_game.treats = Default::default();
-    pick_party(&mut calm_game, d, &trainer_targets(g, d, r, who));
-    let g = &{
-        let mut with = g.clone();
-        pick_party(&mut with, d, &trainer_targets(g, d, r, who));
-        with
-    };
-    let mut b = calm_game.boosts(d).against_big();
-    let (mut on, mut wait, mut won) = (0.0f64, 0.0f64, 0);
+/// How many trainers in a row would be beaten from `who` on. Works it out hit by hit, exactly as the game does it.
+pub fn forecast(g: &Game, d: &Data, r: usize, who: usize) -> usize {
+    let mut calm = g.clone();
+    pick_party(&mut calm, d, &trainer_targets(g, d, r, who)); // the same as in the fight, so with berries still working
+    calm.x_attack = 0.0;
+    calm.treats = Default::default();
+    let mut b = calm.boosts(d).against_big();
+    b.all *= g.battle_boost(r);
+    let mut won = 0;
     let last = if who < GYMS || r == TOWER { who } else { CHAMPION };
     for w in who..=last {
-        on -= BATTLE_INTRO;
-        wait -= BATTLE_INTRO;
-        if press >> (w - who) & 1 == 1 && wait <= 1e-9 {
-            on = SKILL_TIME;
-            wait = g.skill_recharge();
-        }
-        let hot = with_all_skills(g, b);
         let mut timer = g.battle_time(w);
         for (n, mut hp) in g.opponents(d, r, w) {
             let sp = n as usize - 1;
-            let (calm_dps, hot_dps) = (calm_game.dps_with(d, sp, &b).round(), calm_game.dps_with(d, sp, &hot).round());
-            // Damage while the skills are on, then the rest without them
-            let mut time = hp / hot_dps;
-            if time > on.max(0.0) {
-                hp -= hot_dps * on.max(0.0);
-                time = on.max(0.0) + hp / calm_dps;
+            let (dps, late) = (calm.dps_with(d, sp, &b).round(), calm.dps_with(d, sp, &b.at_the_end()).round());
+            // Damage before the last seconds, then the rest with the abilities that wake up there
+            let before = (timer - LATE).max(0.0);
+            let mut time = hp / dps;
+            if time > before {
+                hp -= dps * before;
+                time = before + hp / late;
             }
-            let time = time.max(APPEAR);
-            timer -= time;
+            timer -= time.max(APPEAR);
             if timer < 1e-6 {
                 return won;
             }
-            on -= time;
-            wait -= time;
-            on -= DEATH_TIME;
-            wait -= DEATH_TIME;
         }
         won += 1;
         if r == TOWER {
@@ -331,43 +295,24 @@ pub fn forecast(g: &Game, d: &Data, r: usize, who: usize, press: u8) -> usize {
     won
 }
 
-fn with_all_skills(g: &Game, mut b: Boosts) -> Boosts {
-    for t in (0..TYPES).filter(|&t| g.skill_unlocked(t)) {
-        b.by_type[t] *= g.skill_boost();
-        b.skills_on |= 1 << t;
-    }
-    if g.skill_unlocked(STELLAR) {
-        b.all *= g.skill_boost();
-    }
-    b
-}
-
-/// Ways to spread the skills over a league run (5 fights, at most 90 seconds each, 5 minutes to recharge).
-const LEAGUE_PRESSES: [u8; 7] = [0b11111, 0b10000, 0b11000, 0b10010, 0b10001, 0b00100, 0b01001];
-
-/// The trainer worth challenging now, and when to press the skills.
-fn worth_challenging(g: &Game, d: &Data, skills: bool) -> Option<(usize, usize, u8)> {
+/// The trainer worth challenging now.
+fn worth_challenging(g: &Game, d: &Data) -> Option<(usize, usize)> {
     if g.busy() {
         return None;
     }
     let r = d.region_of(g.highest);
-    let press = skills as u8;
-    if let Some(w) = (0..GYMS).find(|&w| g.can_challenge(d, r, w) && forecast(g, d, r, w, press) == 1) {
-        return Some((r, w, press));
+    let gyms = (0..=r).flat_map(|r| (0..GYMS).map(move |w| (r, w)));
+    if let Some(gym) = gyms.filter(|&(r, w)| g.can_challenge(d, r, w)).find(|&(r, w)| forecast(g, d, r, w) == 1) {
+        return Some(gym);
     }
     if g.can_challenge(d, r, GYMS) {
         // Worth it if anyone new gets beaten: their ribbon stays even if the run fails later.
         let have = (GYMS..TRAINERS).filter(|&w| g.has_badge(r, w)).count();
-        let ways: &[u8] = if skills { &LEAGUE_PRESSES } else { &[0] };
-        let (won, press) = ways.iter().map(|&p| (forecast(g, d, r, GYMS, p), p)).max_by_key(|x| (x.0, x.1.count_ones()))?;
-        if won > have {
-            return Some((r, GYMS, press));
+        if forecast(g, d, r, GYMS) > have {
+            return Some((r, GYMS));
         }
     }
-    if g.has_tower() && forecast(g, d, TOWER, 0, press) == 1 {
-        return Some((TOWER, 0, press));
-    }
-    None
+    (g.has_tower() && forecast(g, d, TOWER, 0) == 1).then_some((TOWER, 0))
 }
 
 /// What one player did, for the report.
@@ -380,7 +325,6 @@ pub struct Diary {
     pub kills: std::collections::BTreeMap<u32, f64>,
     /// Shinies in the order they were found: the family, when, and whether it was hunted on purpose.
     pub shinies: Vec<(u32, f64, bool)>,
-    pub skill_presses: [u32; SKILLS],
     /// Trainers beaten for the first time: region, who, and when.
     pub wins: Vec<(usize, usize, f64)>,
     /// Largest share of the damage each creature (by Pokédex number) ever did, in percent.
@@ -433,7 +377,7 @@ impl Watch {
             // Nobody gets past a region without its Champion, or a badge before its gym opens.
             let passed = g.highest > d.region_ends[r] * PER;
             self.that(!passed || g.has_badge(r, CHAMPION), || format!("zone {z} is open without beating the Champion of region {r}"));
-            self.that((0..GYMS).all(|w| !g.has_badge(r, w) || g.highest >= d.gym_zone(r, w)), || format!("a badge of region {r} came too early"));
+            self.that((0..GYMS).all(|w| !g.has_badge(r, w) || g.highest.max(g.best_ever) >= d.gym_zone(r, w)), || format!("a badge of region {r} came too early"));
         }
         if let Some(m) = &g.monster {
             self.that(m.hp.is_finite() && m.hp <= m.max && m.max.fract() == 0.0, || format!("a creature in zone {z} has {} HP", m.hp));
@@ -457,7 +401,7 @@ impl Watch {
         }
     }
 
-    /// At every Big creature beaten: slower checks of saving, buying and skills.
+    /// At every Big creature beaten: slower checks of saving and buying.
     fn check_deeply(&mut self, g: &Game, d: &Data) {
         let z = g.highest;
         let mut seen: Vec<u32> = g.heroes.iter().map(|h| h.number).collect();
@@ -471,8 +415,8 @@ impl Watch {
             Some(back) => {
                 let same = back.heroes == g.heroes
                     && (back.gold / g.gold.max(1.0) - g.gold / g.gold.max(1.0)).abs() < 1e-9
-                    && (back.zone, back.highest, back.kills, back.skills_unlocked) == (g.zone, g.highest, g.kills, g.skills_unlocked)
-                    && back.badges == g.badges
+                    && (back.zone, back.highest, back.kills) == (g.zone, g.highest, g.kills)
+                    && (back.badges, back.again, back.gyms_done) == (g.badges, g.again, g.gyms_done)
                     && back.battle == g.battle
                     && (back.roamer, back.roaming, back.found == g.found) == (g.roamer, g.roaming, true)
                     && (&back.megas, &back.jobs, back.gifts, back.weather, back.tower) == (&g.megas, &g.jobs, g.gifts, g.weather, g.tower)
@@ -509,24 +453,6 @@ impl Watch {
         for i in (0..g.heroes.len()).filter(|&i| !g.heroes[i].away) {
             let name = d.creature(g.heroes[i].number).map_or(TRAINER_NAME, |c| &c.name);
             self.that(g.next_level_gain(d, i) > 0.0, || format!("a level of {name} adds no damage at zone {z}"));
-        }
-
-        for t in (0..SKILLS).filter(|&t| g.skill_unlocked(t)) {
-            let mut s = g.clone();
-            s.skills = [Skill::default(); SKILLS];
-            // Only the ones it is for: next to the strongest monsters the rest can be lost to rounding
-            let counts = |h: &Hero| t == STELLAR || d.creature(h.number).is_some_and(|c| c.types.contains(&t));
-            let has = |s: &Game| (0..s.heroes.len()).filter(|&i| counts(&s.heroes[i])).map(|i| s.hero_dps(d, i)).sum::<f64>();
-            let mine = g.heroes.iter().any(|h| h.level > 0 && !h.away && (t == STELLAR || d.creature(h.number).is_some_and(|c| c.types.contains(&t))));
-            let calm = has(&s);
-            let name = TYPE_NAMES[t];
-            self.that(s.use_skill(t), || format!("the {name} skill does not start at zone {z}"));
-            self.that(!mine || has(&s) > calm, || format!("the {name} skill does nothing at zone {z}"));
-            self.that(!s.use_skill(t), || format!("the {name} skill can be pressed twice"));
-            s.pass_skill_time(SKILL_TIME);
-            self.that(has(&s) == calm, || format!("the {name} skill does not wear off"));
-            s.pass_skill_time(SKILL_RECHARGE);
-            self.that(s.use_skill(t), || format!("the {name} skill never recharges"));
         }
     }
 }
@@ -693,45 +619,20 @@ impl Run {
         }
     }
 
-    fn press_skills(&mut self) {
-        for t in 0..SKILLS {
-            if self.game.use_skill(t) {
-                self.diary.skill_presses[t] += 1;
-            }
-        }
-    }
-
-    /// Whether the Big creature at the best zone can be beaten now, with or without skills.
-    fn can_win(&self, d: &Data, skills: bool) -> bool {
+    /// Whether the Big creature at the best zone can be beaten now.
+    fn can_win(&self, d: &Data) -> bool {
         let mut g = self.game.clone();
-        if skills {
-            for t in 0..SKILLS {
-                g.use_skill(t);
-            }
-        }
-        // Boosts already running may end during the fight, so only count fresh ones, for as long as they last.
-        for s in &mut g.skills {
-            if s.on < SKILL_TIME {
-                s.on = 0.0;
-            }
-        }
-        let sp = d.dex_of(g.highest);
+        // Boosts already running may end during the fight.
         g.x_attack = 0.0;
         g.treats.iter_mut().filter(|t| **t < 120.0).for_each(|t| *t = 0.0);
-        let hot = g.dps_with(d, sp, &g.boosts(d).against_big()).round();
-        g.skills.iter_mut().for_each(|s| s.on = 0.0);
-        let calm = g.dps_with(d, sp, &g.boosts(d).against_big()).round();
-        let time = g.boss_time();
-        hot * time.min(SKILL_TIME) + calm * (time - SKILL_TIME).max(0.0) >= g.zone_hp(d, g.highest) * (1.0 + 1e-6)
+        let (sp, b) = (d.dex_of(g.highest), g.boosts(d));
+        let (dps, late) = (g.dps_with(d, sp, &b.against_big()).round(), g.dps_with(d, sp, &b.at_the_end()).round());
+        dps * (g.boss_time() - LATE) + late * LATE >= g.zone_hp(d, g.highest) * (1.0 + 1e-6)
     }
 
-    fn skills_ready(&self) -> bool {
-        (0..SKILLS).all(|t| !self.game.skill_unlocked(t) || self.game.skills[t].wait <= 0.0)
-    }
-
-    /// Challenge a trainer and fight it out, pressing the skills when the fights in `press` begin.
-    fn fight(&mut self, d: &Data, r: usize, who: usize, press: u8) {
-        let expected = if self.skills_ready() { forecast(&self.game, d, r, who, press) } else { 0 };
+    /// Challenge a trainer and fight it out.
+    fn fight(&mut self, d: &Data, r: usize, who: usize) {
+        let expected = forecast(&self.game, d, r, who);
         let before = if r == TOWER { 0 } else { self.game.badges[r] };
         let foes = trainer_targets(&self.game, d, r, who);
         pick_party(&mut self.game, d, &foes);
@@ -741,11 +642,7 @@ impl Run {
             self.game.challenge(d, r, who, &mut vec![]);
         }
         let mut won = 0;
-        while let Some(b) = self.game.battle {
-            let m = self.game.monster.as_ref().unwrap();
-            if b.mon == 0 && m.intro <= 0.0 && m.hp == m.max && m.appear == APPEAR && press >> (b.who - who) & 1 == 1 {
-                self.press_skills();
-            }
+        while self.game.battle.is_some() {
             let ev = self.step(d, self.game.next_moment(d));
             won += ev.iter().filter(|e| matches!(e, Event::BattleWon { .. } | Event::TowerWon { .. })).count();
         }
@@ -754,18 +651,14 @@ impl Run {
         });
     }
 
-    /// Fight the roaming legendary if one is near and the skills are ready. Even a lost fight is worth it: it stays hurt.
-    fn fight_roamer(&mut self, d: &Data, skills: bool) -> bool {
-        let Some(near) = self.game.roamer_near().filter(|_| !skills || self.skills_ready()) else { return false };
+    /// Fight the roaming legendary if one is near. Even a lost fight is worth it: it stays hurt.
+    fn fight_roamer(&mut self, d: &Data) -> bool {
+        let Some(near) = self.game.roamer_near() else { return false };
         pick_party(&mut self.game, d, &vec![(near.number as usize - 1, 1.0)]);
         self.game.fight_roamer(d, &mut vec![]);
         self.diary.roamers.0 += 1;
-        let (mut pressed, mut seconds) = (!skills, 0.0);
+        let mut seconds = 0.0;
         while self.game.roaming {
-            if !pressed && self.game.monster.as_ref().is_some_and(|m| m.intro <= 0.0) {
-                pressed = true;
-                self.press_skills();
-            }
             let dt = self.game.next_moment(d);
             seconds += dt;
             let ev = self.step(d, dt);
@@ -930,32 +823,16 @@ impl Run {
             if self.game.gold >= waiting_for {
                 waiting_for = self.shop(d, plan);
             }
-            // With a trainer to beat, keep the skills until they are all ready.
-            let mut hold = false;
-            if let Some((r, who, press)) = worth_challenging(&self.game, d, plan.skills != SkillUse::Never) {
-                if self.skills_ready() {
-                    self.fight(d, r, who, press);
-                } else {
-                    hold = true;
-                }
+            if let Some((r, who)) = worth_challenging(&self.game, d) {
+                self.fight(d, r, who);
             }
-            if !hold && self.fight_roamer(d, plan.skills != SkillUse::Never) {
+            if self.fight_roamer(d) {
                 waiting_for = 0.0; // shop again, which also puts the usual party back
                 continue;
             }
             let top = self.game.highest;
             let boss_next = is_boss(top) && self.game.at_league(d).is_none();
-            let zone = if !is_boss(top) || (boss_next && self.can_win(d, false)) {
-                top
-            } else if boss_next && !hold && plan.skills != SkillUse::Never && self.can_win(d, true) {
-                self.press_skills();
-                top
-            } else {
-                self.farm_zone()
-            };
-            if plan.skills == SkillUse::Always && !hold {
-                self.press_skills();
-            }
+            let zone = if !is_boss(top) || (boss_next && self.can_win(d)) { top } else { self.farm_zone() };
             self.game.auto_advance = false;
             self.game.go_zone(d, zone, &mut vec![]);
         }
@@ -964,7 +841,7 @@ impl Run {
     /// How strong this position would be with its gold spent.
     fn potential(&self, d: &Data, aims: &Targets) -> f64 {
         let mut r = Run { game: self.game.clone(), quick: true, ..Default::default() };
-        r.shop(d, Plan { think_ahead: false, save_up: false, skills: SkillUse::Never });
+        r.shop(d, Plan { think_ahead: false, save_up: false });
         strength(&r.game, d, aims)
     }
 
@@ -1004,13 +881,12 @@ impl Run {
     }
 
     /// Play until `done`, skipping ahead while farming. Stops early at `limit` seconds.
-    /// While farming, skills are counted as on for 30 seconds out of every 300.
     pub fn play_ahead(&mut self, d: &Data, done: impl Fn(&Game) -> bool, limit: f64) {
         self.game.auto_advance = false;
         while !done(&self.game) && self.seconds < limit {
             let (need, deal) = self.shop_ahead(d, false);
             let g = &self.game;
-            let fight = worth_challenging(g, d, true);
+            let fight = worth_challenging(g, d);
             let boss_next = is_boss(g.highest) && g.at_league(d).is_none();
             let calm = g.boosts(d);
             if fight.is_none() && !is_boss(g.highest) {
@@ -1020,20 +896,16 @@ impl Run {
                     continue;
                 }
             }
-            let ready = self.skills_ready();
-            if let (Some((r, who, press)), true) = (fight, ready) {
-                self.fight(d, r, who, press);
+            if let Some((r, who)) = fight {
+                self.fight(d, r, who);
                 continue;
             }
-            if fight.is_none() && self.fight_roamer(d, true) {
+            if self.fight_roamer(d) {
                 continue;
             }
-            if fight.is_none() && boss_next && self.can_win(d, ready) {
+            if boss_next && self.can_win(d) {
                 self.game.zone = self.game.highest;
                 self.game.monster = None;
-                if !self.can_win(d, false) {
-                    self.press_skills();
-                }
                 let before = self.game.heroes.len() + self.game.badges.len();
                 let top = self.game.highest;
                 while self.game.highest == top && self.game.at_league(d).is_none() {
@@ -1058,7 +930,6 @@ impl Run {
             }
             if self.every > 0.0 && self.seconds >= self.until {
                 let mut quiet = self.game.clone(); // what is running now is over long before the next session
-                quiet.skills.iter_mut().for_each(|s| s.on = 0.0);
                 (quiet.x_attack, quiet.treats) = (0.0, Default::default());
                 let rate = self.gold_rate(d, self.farm_zone(), &quiet.boosts(d));
                 self.game.earn(d, rate * self.every, self.every);
@@ -1068,14 +939,11 @@ impl Run {
                 self.collect(d);
                 continue;
             }
-            // Farm until the next purchase, or until the skills are back if only they are missing.
+            // Farm until the next purchase.
             let g = &self.game;
             let zone = self.farm_zone();
-            let rate = 0.9 * self.gold_rate(d, zone, &calm) + 0.1 * self.gold_rate(d, zone, &with_all_skills(g, calm));
-            let mut dt = ((need * (1.0 + 1e-9) - g.gold) / rate).max(1.0);
-            if !ready {
-                dt = dt.min(g.skills.iter().map(|s| s.wait).fold(1.0, f64::max));
-            }
+            let rate = self.gold_rate(d, zone, &calm);
+            let dt = ((need * (1.0 + 1e-9) - g.gold) / rate).max(1.0);
             let dt = dt.min(limit - self.seconds + 1.0);
             let dt = if self.every > 0.0 { dt.min((self.until - self.seconds).max(1.0)) } else { dt };
             // Hunt a shiny instead when that makes the team stronger faster than gold would.
@@ -1111,8 +979,8 @@ pub fn play_ascending(d: &Data, zone: u32, max_seconds: f64, ascend_at: f64) -> 
 /// The best player: every few minutes, tries every plan from its best positions and keeps the best results.
 /// `keep` is how many positions it keeps; more is slower to run and at best a little faster in the game.
 /// Plays until `max_zone` is beaten or `max_seconds` have passed.
-pub fn play_best(d: &Data, skills: &[SkillUse], keep: usize, max_zone: u32, max_seconds: f64) -> Run {
-    let plans = Plan::all(skills);
+pub fn play_best(d: &Data, keep: usize, max_zone: u32, max_seconds: f64) -> Run {
+    let plans = Plan::all();
     let mut field = vec![Run::default()];
     let mut problems: Vec<String> = vec![];
     let mut clock = 0.0f64;
@@ -1164,8 +1032,8 @@ pub fn play_best(d: &Data, skills: &[SkillUse], keep: usize, max_zone: u32, max_
     }
 }
 
-/// A casual player: looks at the game every `every` seconds, spends the gold, fights trainers it can beat,
-/// presses the skills that are ready, and turns Auto back on. In between, the game plays itself.
+/// A casual player: looks at the game every `every` seconds, spends the gold, fights trainers it can beat
+/// and turns Auto back on. In between, the game plays itself.
 pub fn play_casual(d: &Data, every: f64, max_zone: u32, max_seconds: f64) -> Run {
     let mut r = Run::default();
     let mut look = 0.0;
@@ -1174,14 +1042,10 @@ pub fn play_casual(d: &Data, every: f64, max_zone: u32, max_seconds: f64) -> Run
             look += every;
             r.collect(d);
             r.shop_ahead(d, true);
-            match worth_challenging(&r.game, d, true) {
-                Some((region, who, press)) if r.skills_ready() => r.fight(d, region, who, press),
-                Some(_) => {} // wait until all skills are ready for the fight
-                None => {
-                    r.fight_roamer(d, true);
-                    r.press_skills();
-                }
+            if let Some((region, who)) = worth_challenging(&r.game, d) {
+                r.fight(d, region, who);
             }
+            r.fight_roamer(d);
             r.game.auto_advance = true;
         }
         let dt = r.game.next_moment(d).min((look - r.seconds).max(1e-3));
@@ -1197,7 +1061,7 @@ mod tests {
     #[test]
     fn the_best_player_finds_no_problems_and_beats_a_casual_one() {
         let d = Data::load();
-        let best = play_best(&d, &[SkillUse::Bosses, SkillUse::Always], 2, 400, 24.0 * 3600.0);
+        let best = play_best(&d, 2, 400, 24.0 * 3600.0);
         assert_eq!(best.watch.problems, Vec::<String>::new());
         assert!(best.game.has_badge(0, 0), "Brock opens at zone 170");
         let casual = play_casual(&d, 120.0, 400, 96.0 * 3600.0);
@@ -1223,7 +1087,7 @@ mod tests {
     #[test]
     fn the_watch_notices_broken_games() {
         let d = Data::load();
-        let good = play_best(&d, &[SkillUse::Bosses], 2, 20, 4.0 * 3600.0).game;
+        let good = play_best(&d, 2, 20, 4.0 * 3600.0).game;
         let find = |change: fn(&mut Game)| {
             let mut bad = good.clone();
             change(&mut bad);
