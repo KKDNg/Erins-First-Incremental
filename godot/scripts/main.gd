@@ -27,7 +27,7 @@ const GREEN := Color("#4caf50")
 ## Place names for the scenery, by the creature's main type.
 ## Names of the Trainer's upgrades, one every 1,000 levels.
 const TRAINER_BOOSTS := ["Running Shoes", "Town Map", "Old Rod", "Bicycle", "Good Rod", "Exp. Share", "Super Rod", "Itemfinder", "Vs. Seeker", "Poké Flute", "Silph Scope", "Coin Case", "S.S. Ticket"]
-const ITEM_COLOURS := [Color("#b0427a"), Color("#c98a12"), Color("#7d8894"), Color("#4d9e57"), Color("#c2502e"), Color("#5a8f2e"), Color("#3f79c9"), Color("#8c3b2e"), Color("#5fa35a"), Color("#b58a2a"), Color("#8b8f98"), Color("#a8324a"), Color("#4f6fb0")]
+const ITEM_COLOURS := [Color("#b0427a"), Color("#c98a12"), Color("#7d8894"), Color("#4d9e57"), Color("#c2502e"), Color("#5a8f2e"), Color("#3f79c9"), Color("#8c3b2e"), Color("#5fa35a"), Color("#b58a2a"), Color("#8b8f98"), Color("#a8324a"), Color("#4f6fb0"), Color("#3a8fd0")]
 const Upgrades := preload("res://scripts/upgrades.gd")
 const PLACES := ["Meadow Road", "Cinder Flats", "Brine Shore", "Thunder Ridge", "Greenmeadow", "Frost Hollow",
 	"Dojo Steps", "Murk Bog", "Dune Sea", "Sky Ledge", "Dream Garden", "Hive Woods", "Grumble Caves",
@@ -706,13 +706,27 @@ func _build_row(i: int) -> Dictionary:
 	virus.mouse_filter = Control.MOUSE_FILTER_PASS
 	virus.tooltip_text = "Pokérus: +50% Damage Until You Ascend"
 	virus.visible = false
-	top.add_child(virus)
+	var egg := HBoxContainer.new()
+	egg.add_theme_constant_override("separation", 0)
+	egg.mouse_filter = Control.MOUSE_FILTER_PASS
+	egg.visible = false
+	egg.add_child(Icons.make("egg", 20))
+	var egg_times := _label("", 16, INK)
+	egg.add_child(egg_times)
+	_on_press(egg, func() -> void: _toast(egg.tooltip_text, 3.0))  # there is no hovering on a phone
 	var level_l := _label("", 24, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	level_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(level_l)
 	var detail := _label("", 17, SOFT_INK)
 	detail.clip_text = true  # long text must not push the panel wider
-	mid.add_child(detail)
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var low := HBoxContainer.new()
+	low.add_theme_constant_override("separation", 6)
+	low.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	low.add_child(detail)
+	low.add_child(egg)
+	low.add_child(virus)
+	mid.add_child(low)
 
 	# Its moves, as pictures. The names only show on mouse-over.
 	var types := game.hero_types(i)
@@ -769,7 +783,7 @@ func _build_row(i: int) -> Dictionary:
 	stand_in.size = Vector2(round_px, round_px)
 
 	return {"i": i, "number": number, "card": card, "buy": buy, "level": level_l, "detail": detail, "upgrades": upgrades,
-		"picture": picture, "stand_in": stand_in, "colour": colour, "party": party, "party_look": -1, "mega": mega, "mega_look": -1, "name": name_l, "virus": virus,
+		"picture": picture, "stand_in": stand_in, "colour": colour, "party": party, "party_look": -1, "mega": mega, "mega_look": -1, "name": name_l, "virus": virus, "egg": egg, "egg_times": egg_times, "eggs": 0,
 		"tag": shiny_tag, "box": cb}
 
 
@@ -2243,6 +2257,7 @@ func _names(items: PackedStringArray) -> String:
 func _handle_events() -> void:
 	var news := ""
 	var champion_news := ""
+	var points_news := ""  # on its own, or a new gym's message would replace it
 	var medal_news := ""
 	var hold := 4.0
 	var new_skills := PackedStringArray()
@@ -2272,7 +2287,7 @@ func _handle_events() -> void:
 				sounds.play("points")
 				var n := float(e["points"])
 				_float_text("+%s BP" % game.format_number(n), creature.position + creature.size * Vector2(0.5, 0.15), Color("#d9a6ff"), 34)
-				news = "It carried %s Battle Point%s!" % [game.format_number(n), "" if n == 1.0 else "s"]
+				points_news = "The Big one gave you %s Battle Point%s!" % [game.format_number(n), "" if n == 1.0 else "s"]
 			"roamer_near":
 				sounds.play("battle")
 			"roamer_fight":
@@ -2380,6 +2395,9 @@ func _handle_events() -> void:
 				sounds.play("evolve")
 			"doubled":
 				_toast("%s now does twice the damage!" % game.name_of(int(e["number"])))
+	if points_news != "":
+		news = points_news + ("" if news == "" else "\n" + news)
+		hold = maxf(hold, 5.0)
 	if news == "" and medal_news != "" and not toast_panel.visible:
 		_toast("%s  ·  +2%% Gold" % medal_news, 3.0)
 		sounds.play("points")
@@ -2470,6 +2488,13 @@ func _refresh_monster() -> void:
 		chip.add_child(ch)
 		ch.add_child(_type_icon(t, 24))
 		ch.add_child(_label(game.type_name(t), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3))
+		chips.add_child(chip)
+	var carried := game.monster_points()
+	if carried > 0.0:
+		var chip := PanelContainer.new()
+		chip.add_theme_stylebox_override("panel", _box(Color("#6a2c91"), 14, GOLD, 2))
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(_label("Carries %s Battle Point%s" % [game.format_number(carried), "" if carried == 1.0 else "s"], 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER, 3))
 		chips.add_child(chip)
 	_refresh_rows()
 
@@ -2622,6 +2647,12 @@ func _refresh_rows() -> void:
 			does = "Whole Team +1%/Lvl" if lvl == 0 else "Whole Team +%s%%  ·  %s DPS" % [game.format_number(roundf(game.trainer_boost())), game.format_number(game.hero_dps(i) * eff)]
 		r["detail"].text = does
 		r["virus"].visible = game.has_virus(i)
+		var eggs := game.eggs_of(r["number"]) if r["number"] > 0 else 0
+		if eggs != r["eggs"]:
+			r["eggs"] = eggs
+			r["egg"].visible = eggs > 0
+			r["egg"].tooltip_text = "Hatched x%d: +%d%% Damage" % [eggs, eggs * game.egg_percent()]
+			r["egg_times"].text = "x%d" % eggs if eggs > 1 else ""
 		var n := game.hero_levels_for(i, q)
 		var price := game.hero_price(i, q)
 		buy.text = "%s\n%s" % [("HIRE" if lvl == 0 else "LVL UP") + ("" if n == 1 else " x%d" % n), game.format_price(price)]

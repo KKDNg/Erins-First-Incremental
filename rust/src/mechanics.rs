@@ -552,20 +552,32 @@ impl Game {
         self.highest > JOB_ZONE || self.ascensions > 0
     }
 
+    /// How many jobs there are at a time.
+    pub fn job_slots(&self) -> usize {
+        JOBS + self.item(EXP_SHARE) as usize
+    }
+
+    fn fits_job(&self, data: &Data, i: usize, wants: usize) -> bool {
+        self.heroes.get(i).and_then(|h| data.creature(h.number)).is_some_and(|c| c.types.contains(&wants))
+    }
+
     /// Fill the board.
     fn offer_jobs(&mut self, data: &Data) {
-        if !self.has_jobs() || self.jobs.len() >= JOBS {
+        if !self.has_jobs() {
             return;
         }
-        while self.jobs.len() < JOBS {
+        while self.jobs.len() < self.job_slots() {
             let job = self.new_job(data);
             self.jobs.push(job);
         }
     }
 
     fn new_job(&mut self, data: &Data) -> Job {
-        // A type someone on your team has
-        let types: Vec<usize> = self.heroes.iter().filter_map(|h| data.creature(h.number)).flat_map(|c| c.types.iter().copied()).collect();
+        // A type someone outside the party has, as only those can go
+        let of = |all: bool| -> Vec<usize> {
+            self.heroes.iter().filter(|h| all || (h.level > 0 && !h.in_party && !h.mega)).filter_map(|h| data.creature(h.number)).flat_map(|c| c.types.iter().copied()).collect()
+        };
+        let types = Some(of(false)).filter(|t| !t.is_empty()).unwrap_or_else(|| of(true));
         let wants = if types.is_empty() { 0 } else { types[self.random() as usize % types.len()] };
         let length = self.random() as usize % JOB_HOURS.len();
         let egg = length + 1 == JOB_HOURS.len() && self.random() % EGG_ODDS == 0;
@@ -578,12 +590,11 @@ impl Game {
         i > 0 && self.heroes.get(i).is_some_and(|h| h.level > 0 && !h.in_party && !h.away && !h.mega) && !self.jobs.iter().any(|j| j.team.contains(&i))
     }
 
-    /// Everyone who could go: the ones with the right type first, and of those the ones you miss least.
+    /// Everyone who can go: only monsters of the right type (owner's wish, 2026-12-28), the ones you miss least first.
     pub fn job_candidates(&self, data: &Data, k: usize) -> Vec<usize> {
         let Some(j) = self.jobs.get(k).filter(|j| j.team.is_empty()) else { return vec![] };
-        let right = |i: usize| data.creature(self.heroes[i].number).is_some_and(|c| c.types.contains(&j.wants));
-        let mut all: Vec<usize> = (1..self.heroes.len()).filter(|&i| self.is_free(i)).collect();
-        all.sort_by(|&a, &b| right(b).cmp(&right(a)).then(self.heroes[a].raw().total_cmp(&self.heroes[b].raw())));
+        let mut all: Vec<usize> = (1..self.heroes.len()).filter(|&i| self.is_free(i) && self.fits_job(data, i, j.wants)).collect();
+        all.sort_by(|&a, &b| self.heroes[a].raw().total_cmp(&self.heroes[b].raw()));
         all
     }
 
@@ -594,11 +605,9 @@ impl Game {
         all
     }
 
-    /// How good this team is for the job, from 0 to 1. The right type counts double.
-    pub fn job_worth(&self, data: &Data, k: usize, team: &[usize]) -> f64 {
-        let wants = self.jobs[k].wants;
-        let points: usize = team.iter().map(|&i| if data.creature(self.heroes[i].number).is_some_and(|c| c.types.contains(&wants)) { 2 } else { 1 }).sum();
-        points as f64 / (2 * JOB_TEAM) as f64
+    /// How good this team is for the job: a third for each.
+    pub fn job_worth(&self, team: &[usize]) -> f64 {
+        team.len() as f64 / JOB_TEAM as f64
     }
 
     /// What a job brings with a team worth this much: gold or Battle Points (on average).
@@ -614,10 +623,10 @@ impl Game {
     /// Send these monsters (places in the list), one to three of them.
     pub fn send_job(&mut self, data: &Data, k: usize, team: &[usize]) -> bool {
         let twice = team.iter().enumerate().any(|(a, i)| team[..a].contains(i));
-        if self.jobs.get(k).is_none_or(|j| !j.team.is_empty()) || team.is_empty() || team.len() > JOB_TEAM || twice || !team.iter().all(|&i| self.is_free(i)) {
+        if self.jobs.get(k).is_none_or(|j| !j.team.is_empty()) || team.is_empty() || team.len() > JOB_TEAM || twice || !team.iter().all(|&i| self.is_free(i) && self.fits_job(data, i, self.jobs[k].wants)) {
             return false;
         }
-        let worth = self.job_worth(data, k, team);
+        let worth = self.job_worth(team);
         let j = &mut self.jobs[k];
         (j.team, j.worth, j.left) = (team.to_vec(), worth, JOB_HOURS[j.length] as f64 * 3600.0);
         self.show_party();
@@ -1208,7 +1217,7 @@ mod tests {
     #[test]
     fn jobs_send_the_ones_you_miss_least_and_pay_when_they_are_back() {
         let d = Data::load();
-        let mut g = after(&d, 40);
+        let mut g = after(&d, 60);
         run(&mut g, &d, 1.0);
         assert_eq!(g.jobs.len(), JOBS);
         g.toggle_party(1);
@@ -1220,13 +1229,20 @@ mod tests {
         assert_eq!(team.iter().filter(|&&i| fire(i)).count(), all_fire.min(3));
         assert!(!after(&d, 3).send_job(&d, 0, &[1]), "no jobs before zone {JOB_ZONE}");
         let dps = g.neutral_dps(&d, &g.boosts(&d));
-        for wrong in [vec![], vec![0], vec![1], vec![team[0], team[0]], vec![9999], g.job_candidates(&d, 0)[..4].to_vec()] {
-            assert!(!g.send_job(&d, 0, &wrong), "{wrong:?}: nobody, the Trainer, someone from the party, twice the same, not there, too many");
+        for wrong in [vec![], vec![0], vec![1], vec![team[0], team[0]], vec![9999], (1..g.heroes.len()).filter(|&i| g.is_free(i) && !fire(i)).take(1).collect()] {
+            assert!(!g.send_job(&d, 0, &wrong), "{wrong:?}: nobody, the Trainer, someone from the party, twice the same, not there, the wrong type");
         }
         assert!(g.send_job(&d, 0, &team) && !g.send_job(&d, 0, &team) && !g.send_job(&d, 1, &team), "nobody is at two places");
-        // Your own choice counts, right type or not
-        let mine: Vec<usize> = g.job_candidates(&d, 1).into_iter().rev().take(2).collect();
-        assert!(g.send_job(&d, 1, &mine) && g.jobs[1].team == mine && g.jobs[1].worth > 0.0);
+        // Your own choice counts, also just one
+        g.jobs[1].wants = 11;
+        let mine: Vec<usize> = g.job_candidates(&d, 1).into_iter().rev().take(1).collect();
+        assert!(g.send_job(&d, 1, &mine) && g.jobs[1].team == mine && (g.jobs[1].worth - 1.0 / 3.0).abs() < 1e-9);
+        // An Exp. Share brings one more job at once
+        g.bp = 124.0;
+        assert!(g.buy_item(EXP_SHARE, Qty::N(1)) && g.bp == 99.0 && !g.buy_item(EXP_SHARE, Qty::N(1)));
+        run(&mut g, &d, 1.0);
+        assert_eq!((g.jobs.len(), Game::from_json(&d, &g.to_json()).unwrap().jobs.len()), (JOBS + 1, JOBS + 1));
+        g.bp = 0.0; // points in hand raise the damage
         assert!(g.heroes[team[0]].away && g.hero_dps(&d, team[0]) == 0.0 && g.neutral_dps(&d, &g.boosts(&d)) < dps);
         assert!(!g.toggle_party(team[0]), "busy");
         assert!(g.finish_job(&d, 0).is_none());

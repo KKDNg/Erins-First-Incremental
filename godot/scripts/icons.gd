@@ -66,6 +66,15 @@ func _draw() -> void:
 		_berry(c + Vector2(0, -0.45) * r, r * 0.5, int(what.right(1)))
 		return
 	match what:
+		"egg":
+			var shell := PackedVector2Array()
+			for k in 25:
+				var a := TAU * k / 24.0
+				shell.append(c + Vector2(sin(a) * 0.68, -cos(a) * (0.92 if cos(a) > 0.0 else 0.76) + 0.1) * r)
+			draw_colored_polygon(shell.slice(0, 24), Color("#fff6dc"))
+			draw_polyline(shell, Color("#8a6a3c"), maxf(1.0, r * 0.14), true)
+			for spot in [Vector2(-0.24, -0.22), Vector2(0.26, 0.08), Vector2(-0.16, 0.42)]:
+				draw_circle(c + spot * r, r * 0.17, Color("#4faf5c"), true, -1.0, true)
 		"soil":
 			_soil(c, r)
 		"sprout":

@@ -1,5 +1,5 @@
 extends VBoxContainer
-## Poké Jobs: three jobs on offer. Choose opens a window to pick who goes (pick.gd).
+## Poké Jobs: three jobs on offer, more with an Exp. Share. Choose opens a window to pick who goes (pick.gd).
 
 const PURPLE := Color("#6a2c91")
 const GREEN := Color("#1e7e3e")
@@ -21,7 +21,7 @@ func setup(main: Control) -> void:
 	add_child(m._label("Poké Jobs", 24, PURPLE, HORIZONTAL_ALIGNMENT_CENTER))
 	add_child(m._wrapped("Send monsters from outside your party to work, also while the game is closed. They can't fight until they are back, and bring gold, Battle Points or an Egg.", 15))
 	var made: Array = m._scroll_list(self)
-	for k in 3:
+	for k in game.job_most():
 		cards.append(_card(made[1], k))
 
 
@@ -119,12 +119,11 @@ func refresh() -> void:
 		match state:
 			0:
 				var free := game.job_candidates(k)
-				var right := Array(free).filter(func(i: int) -> bool: return ty in Array(game.types_of(game.hero_number(i)))).size()
 				b.text = "Choose"
 				b.disabled = free.is_empty()
 				m._style_button(b, Color("#3aa0e8"), Color("#1d5f99"))
-				c["note"].text = "Nobody is free. Only monsters with a level and outside your party can go." if free.is_empty() \
-					else "Choose who goes. %s of your free monsters %s the right type." % ["None" if right == 0 else str(right), "has" if right == 1 else "have"]
+				c["note"].text = "No %s monster is free. It needs a level, and must be outside your party." % game.type_name(ty) if free.is_empty() \
+					else "%d %s Monster%s Can Go" % [free.size(), game.type_name(ty), "" if free.size() == 1 else "s"]
 			1:
 				var left: float = j["left"]
 				b.text = m._clock_long(left)
@@ -150,10 +149,29 @@ func _on_button(k: int) -> void:
 			return
 		if int(got["hatched"]) > 0:
 			m.sounds.play("join")
-			m._toast("The Egg hatched: %s! Its whole family does +%d%% damage for good." % [game.name_of(got["hatched"]), game.egg_percent()], 5.0)
+			show_hatched(got["hatched"])
 		elif float(got["points"]) > 0.0:
 			m._toast("They brought back %s Battle Point%s!" % [game.format_number(got["points"]), "" if float(got["points"]) == 1.0 else "s"], 4.0)
 		else:
 			m._toast("They brought back %s gold!" % game.format_number(got["gold"]), 4.0)
 	refresh()
 	m._count_jobs()
+
+
+## Who came out of the Egg, and what it does. It stays until it is pressed.
+func show_hatched(n: int) -> void:
+	var v: VBoxContainer = m._popup(480)
+	v.add_child(m._label("The Egg Hatched!", 28, PURPLE, HORIZONTAL_ALIGNMENT_CENTER))
+	var pic: Control = m._creature_picture(n, 200, game.is_shiny(n))
+	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(pic)
+	v.add_child(m._label(game.name_of(n), 28, m.INK, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(m._label("+%d%% Damage For Its Whole Family" % game.egg_percent(), 21, GREEN, HORIZONTAL_ALIGNMENT_CENTER))
+	var times := game.eggs_of(n)
+	if times > 1:
+		v.add_child(m._label("Hatched x%d: +%d%% Now" % [times, times * game.egg_percent()], 18, GREEN, HORIZONTAL_ALIGNMENT_CENTER))
+	var team := PackedStringArray(Array(game.family_on_team(n)).map(func(k: int) -> String: return game.name_of(k)))
+	var who := "Nobody from this family is on your team yet. The bonus waits for them." if team.is_empty() else "It helps %s on your team." % ", ".join(team)
+	v.add_child(m._wrapped(who + " You keep it for good, also when you ascend.", 17))
+	m._popup_button(v, "Close", Color("#6b4a2b"), m._close_popup)
+	m._close_on_press(v)

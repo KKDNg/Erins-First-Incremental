@@ -1,6 +1,6 @@
 # Roadmap
 
-Last updated: 2026-12-27. Status: **The whole journey is in: nine regions, gyms, leagues and moves. So are weather, abilities, Mega Evolution and the rest of the evening of 2026-12-26. Next: playing it, and changing what is not fun.**
+Last updated: 2026-12-28. Status: **The whole journey is in: nine regions, gyms, leagues and moves. So are weather, abilities, Mega Evolution and the rest of the evening of 2026-12-26. Next: playing it, and changing what is not fun.**
 
 The rule for every step: if it makes the game harder to explain, leave it out.
 
@@ -65,6 +65,7 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] Messages close with a press
 - [x] Natures and berries
 - [x] A Key Items tab
+- [x] Big ones show the Battle Points they carry; eggs on the rows and a hatch window; an Exp. Share for more jobs
 - [x] A pace that starts quick and slows down over the year
 - [x] Room for trainer pictures on gym cards and in battles
 - [x] Crowns on the heads of all 1,025 Big creatures

@@ -1,6 +1,6 @@
 # Erin's First Incremental TODO
 
-Last updated: 2026-12-27. Claude shows this list at the end of each finished task.
+Last updated: 2026-12-28. Claude shows this list at the end of each finished task.
 
 ## Done
 - [x] Owner's creature images: all 1,025 in the game and on the website (2026-12-25)
@@ -69,6 +69,10 @@ Last updated: 2026-12-27. Claude shows this list at the end of each finished tas
 - [x] Key Items tab (2026-12-27)
 - [x] Save codes removed (2026-12-27)
 - [x] Natures, and a berry patch (2026-12-27)
+- [x] Big ones show the Battle Points they carry, and how many they gave (2026-12-28)
+- [x] An egg on the row for the Egg bonus, and a window when one hatches (2026-12-28)
+- [x] Only monsters of the wanted type can go on a job (2026-12-28)
+- [x] Exp. Share: more jobs at a time (2026-12-28)
 
 ## Later (owner asked to be reminded)
 - [ ] Decide: how should the new mechanics change? (the owner likes them all, but wants to change how they work)

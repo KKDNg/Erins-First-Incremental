@@ -156,13 +156,15 @@ pub const LUCK_INCENSE: usize = 9;
 pub const QUICK_CLAW: usize = 10;
 pub const DESTINY_KNOT: usize = 11;
 pub const MACHO_BRACE: usize = 12;
-pub const ITEMS: usize = 13;
+/// One more Poké Job at a time. The owner asked for it, and for it to be expensive (2026-12-28).
+pub const EXP_SHARE: usize = 13;
+pub const ITEMS: usize = 14;
 /// What a level adds: damage, gold, critical damage, damage of one type, seconds on the timer, seconds off a skill's
 /// recharge, shiny chance, less HP for Big ones and trainers, lower prices, chance of 10 times the gold, fewer wins
 /// needed per zone, and (multiplied, not added) the chance and the number of points Big creatures carry.
-pub const ITEM_ADDS: [f64; ITEMS] = [0.10, 0.10, 0.10, 0.20, 1.0, 10.0, 0.25, 0.02, 0.02, 0.01, 1.0, 0.10, 0.10];
+pub const ITEM_ADDS: [f64; ITEMS] = [0.10, 0.10, 0.10, 0.20, 1.0, 10.0, 0.25, 0.02, 0.02, 0.01, 1.0, 0.10, 0.10, 1.0];
 /// The last level of an item, if it has one.
-pub const ITEM_MAX: [f64; ITEMS] = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::INFINITY, 30.0, 20.0, 20.0, 25.0, 25.0, 25.0, 8.0, 25.0, 25.0];
+pub const ITEM_MAX: [f64; ITEMS] = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::INFINITY, 30.0, 20.0, 20.0, 25.0, 25.0, 25.0, 8.0, 25.0, 25.0, 3.0];
 /// The Luck Incense's lucky wins pay this many times the gold.
 pub const LUCKY_GOLD: f64 = 10.0;
 
@@ -1085,6 +1087,10 @@ pub struct Game {
     /// Waiting points that Big creatures carried.
     #[serde(default)]
     pub bp_found: f64,
+    /// What the Big creature of this zone carries (0 = nothing). Decided once, when it first appears, so the screen can show
+    /// it and trying again never changes it.
+    #[serde(default)]
+    pub carries: Option<(u32, f64)>,
     /// Level of every held item, and the type the Plate is for.
     #[serde(default)]
     pub items: Vec<f64>,
@@ -1191,6 +1197,7 @@ impl Default for Game {
             bp: 0.0,
             bp_earned: 0.0,
             bp_found: 0.0,
+            carries: None,
             items: vec![0.0; ITEMS],
             plate: 0,
             ascensions: 0,
@@ -1350,16 +1357,47 @@ impl Game {
 
     /// A Big creature is beaten for the first time: it may carry Battle Points.
     fn look_for_points(&mut self, ev: &mut Vec<Event>) {
-        if self.zone < BP_ZONE as u32 || self.random() as f64 >= self.bp_chance() * (u32::MAX as f64 + 1.0) {
+        self.decide_points();
+        let n = self.points_here();
+        if n > 0.0 {
+            self.bp_found += n;
+            ev.push(Event::PointsFound(n));
+        }
+    }
+
+    fn decide_points(&mut self) {
+        let z = self.zone;
+        if z < BP_ZONE as u32 || self.carries.is_some_and(|c| c.0 == z) {
             return;
         }
-        let n = self.find_points(self.bp_carried(self.zone));
-        ev.push(Event::PointsFound(n));
+        let lucky = (self.random() as f64) < self.bp_chance() * (u32::MAX as f64 + 1.0);
+        let n = if lucky { self.round_points(self.bp_carried(z)) } else { 0.0 };
+        self.carries = Some((z, n));
+    }
+
+    /// A Big creature that was not beaten since the last ascension is on screen.
+    fn first_big(&self) -> bool {
+        self.battle.is_none() && !self.roaming && is_boss(self.zone) && self.zone == self.highest && self.kills == 0
+    }
+
+    /// Battle Points in this zone's Big creature.
+    fn points_here(&self) -> f64 {
+        self.carries.filter(|c| c.0 == self.zone).map_or(0.0, |c| c.1)
+    }
+
+    /// Battle Points the creature on screen carries.
+    pub fn points_on_show(&self) -> f64 {
+        if self.first_big() { self.points_here() } else { 0.0 }
+    }
+
+    /// 1.4 becomes 1, and 2 every now and then.
+    fn round_points(&mut self, average: f64) -> f64 {
+        (average + self.random() as f64 / (u32::MAX as f64 + 1.0)).floor()
     }
 
     /// Add this many points on average to the ones waiting. 1.4 means 1, and 2 every now and then.
     pub fn find_points(&mut self, average: f64) -> f64 {
-        let n = (average + self.random() as f64 / (u32::MAX as f64 + 1.0)).floor();
+        let n = self.round_points(average);
         self.bp_found += n;
         n
     }
@@ -1432,6 +1470,8 @@ impl Game {
             LIFE_ORB => n,
             // Level 1 costs 1, level 2 costs 2 and so on
             AMULET_COIN | SCOPE_LENS | PLATE => n * level + n * (n + 1.0) / 2.0,
+            // 25, 100, 400
+            EXP_SHARE => (0..n as u32).map(|k| 25.0 * 4f64.powf(level + k as f64)).sum(),
             _ => (0..n as u32).map(|k| (5.0 * 1.5f64.powf(level + k as f64)).ceil()).sum(),
         };
         let n = match q {
@@ -2047,6 +2087,9 @@ impl Game {
             None => (self.shiny_possible(data, z) && self.roll_shiny(1.0), 0.0),
         };
         let intro = if shiny { SHINY_INTRO } else { 0.0 };
+        if self.first_big() {
+            self.decide_points();
+        }
         self.monster = Some(Monster {
             hp: hp - carry,
             max: hp,
@@ -2382,7 +2425,7 @@ impl Game {
         g.party.retain(|&i| i > 0 && i < n);
         g.party.truncate(PARTY);
         g.jobs.retain(|j| j.wants < TYPES && j.length < JOB_HOURS.len() && j.team.iter().all(|&i| i > 0 && i < n));
-        g.jobs.truncate(JOBS);
+        g.jobs.truncate(g.job_slots());
         let one = g.mega.take();
         g.megas.extend(one);
         g.megas.retain(|&i| i > 0 && i < n);
@@ -2393,6 +2436,9 @@ impl Game {
         g.gifts = g.gifts.min(GIFTS);
         for p in &mut g.patch {
             p.berry = p.berry.filter(|&b| b < BERRIES.len());
+        }
+        if g.monster.is_some() && g.first_big() {
+            g.decide_points(); // saves from before it was shown
         }
         // Saves from before natures: everyone gets one now
         for i in 0..g.heroes.len() {
@@ -3035,10 +3081,19 @@ mod tests {
         g.auto_advance = true;
         run(&mut g, &d, |g| g.highest == 100);
         assert_eq!(g.bp_waiting(), 0.0);
+        // It shows beforehand, and neither trying again nor loading changes it
+        g.zone = 100;
+        g.spawn(&d, &mut vec![]);
+        assert_eq!(g.points_on_show(), 1.0);
+        let random = g.random;
+        g.spawn(&d, &mut vec![]);
+        assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().carries, Some((100, 1.0)));
+        assert_eq!((g.points_on_show(), g.random == random), (1.0, true));
         run(&mut g, &d, |g| g.highest == 101);
         assert_eq!(g.bp_waiting(), 2.0, "one for the zone, one carried");
         (g.zone, g.auto_advance) = (100, false);
         g.spawn(&d, &mut vec![]);
+        assert_eq!(g.points_on_show(), 0.0, "only the first time");
         let until = g.stats.seconds + 60.0;
         run(&mut g, &d, |g| g.stats.seconds > until);
         assert_eq!(g.bp_waiting(), 2.0);

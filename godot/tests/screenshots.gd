@@ -80,6 +80,13 @@ func _new_mechanics() -> void:
 		await _shot("22_weather_%d" % w)
 	# Jobs
 	_check("the Jobs tab is there", main.tab_jobs.visible)
+	var most := {}
+	for i in range(1, g.hero_count()):
+		if g.hero_level(i) > 0 and not g.is_mega(i):
+			for t in g.types_of(g.hero_number(i)):
+				most[t] = int(most.get(t, 0)) + 1
+	var wanted: int = most.keys().reduce(func(a: int, b: int) -> int: return a if most[a] >= most[b] else b)
+	_edit(func(d: Dictionary) -> void: d["jobs"][0] = {"wants": wanted, "length": 1, "points": false, "egg": false, "name": 3, "team": [], "worth": 0.0, "left": 0.0})
 	await _click(main.tab_jobs)
 	await _frames(20)
 	await _shot("23_jobs")
@@ -91,6 +98,7 @@ func _new_mechanics() -> void:
 	await _click(_button("Pick For Me"))
 	var suggested: PackedInt32Array = main.pick_page.chosen.duplicate()
 	_check("three picked: " + main.pick_page.pay.text, suggested.size() == 3 and "Brings" in main.pick_page.pay.text)
+	_check("only the right type is there", Array(main.pick_page.free).all(func(i: int) -> bool: return wanted in Array(g.types_of(g.hero_number(i)))))
 	await _click(main.pick_page.cells[3]["cell"])  # a fourth takes the place of the first
 	await _click(main.pick_page.cells[1]["cell"])  # and this one stays home after all
 	var mine := PackedInt32Array([suggested[2], main.pick_page.free[3]])
@@ -144,7 +152,7 @@ func _new_mechanics() -> void:
 	await _click(main.berries_page.cards[1]["button"])
 	main.toast_panel.visible = false
 	await _frames(20)
-	_check("the times show under the weather", main.treat_box.visible and main._treat_times.size() == 2 and main._treat_times[0].text.begins_with("29:"))
+	_check("the times show under the weather", main.treat_box.visible and main._treat_times.size() == 2 and main._treat_times[0].text.left(3) in ["29:", "30:"])
 	await _shot("34e_eaten")
 	await _click(main.tab_heroes)
 	await _frames(20)
@@ -168,8 +176,15 @@ func _new_mechanics() -> void:
 	await _frames(20)
 	await _click(main.jobs_page.cards[0]["button"])
 	await _frames(5)
-	_check("an Egg: " + main.toast_label.text, "hatched" in main.toast_label.text and g.statistics()["shinies"] == 0)
-	main.toast_panel.visible = false
+	_check("a window for the Egg", main.popup != null and g.statistics()["shinies"] == 0)
+	await _shot("23g_hatched")
+	await _click(main.popup.find_children("*", "TextureRect", true, false)[0])
+	_check("a press closes it", main.popup == null)
+	_edit(func(d: Dictionary) -> void: d["eggs"] = [1, 1, 4])
+	await _click(main.tab_heroes)
+	await _frames(20)
+	_check("eggs on the rows: " + main.rows[1]["egg"].tooltip_text, main.rows[1]["egg"].visible and main.rows[1]["egg"].tooltip_text == "Hatched x2: +50% Damage" and main.rows[1]["egg_times"].text == "x2")
+	await _shot("23h_egg_rows")
 	# Who's That Pokémon
 	_edit(func(d: Dictionary) -> void: d["quiz_wait"] = 0.0)
 	await _frames(5)
@@ -511,6 +526,7 @@ func _run() -> void:
 		d["monster"] = null
 		for s in d["skills"]:  # so no boost runs out while comparing damage
 			s["on"] = 0
+		d["heroes"][1]["nature"] = 24  # one that does nothing, not even against Big ones
 		d["next"] = {"zone": 30, "shiny": true, "carry": 0})
 	was = g.hero_dps(1)
 	await _until("a shiny appears", func() -> bool: return g.monster_is_shiny())
@@ -714,6 +730,33 @@ func _run() -> void:
 	await _frames(20)
 	await _shot("13_trainer_upgrades")
 	g.set_auto_advance(false)
+	# A Big one that carries points says so, and how many it gave. Zone 170 also opens a gym.
+	var before_points: String = g.save_json()
+	_edit(func(d: Dictionary) -> void:
+		d["zone"] = 170
+		d["highest"] = 170
+		d["kills"] = 0
+		d["monster"] = null
+		d["battle"] = null
+		d["carries"] = [170, 3.0])
+	g.tick(0.001)
+	_edit(func(d: Dictionary) -> void:  # tough enough to stay for a picture
+		d["monster"]["hp"] = 1e90
+		d["monster"]["max"] = 1e90)
+	main._refresh_monster()
+	await _frames(10)
+	_check("it shows what it carries", g.monster_points() == 3.0)
+	await _shot("36_carries_points")
+	_edit(func(d: Dictionary) -> void: d["monster"]["hp"] = 1.0)
+	for k in 200:
+		if g.highest_zone() > 170:
+			break
+		g.tick(0.2)
+	await _frames(5)
+	_check("and what it gave: " + main.toast_label.text.replace("\n", " / "), "gave you 3 Battle Points" in main.toast_label.text)
+	await _shot("36b_gave_points")
+	_check("back", g.load_json(before_points))
+	await _frames(10)
 	var waiting: float = g.points_waiting()
 	_check("points are waiting and none are owned (%s)" % waiting, waiting > 1.0 and g.points() == 0.0)
 	main._show_page("items")

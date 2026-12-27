@@ -340,6 +340,11 @@ impl IncrementalGame {
     fn monster_dex_number(&self) -> i64 {
         self.sp() as i64 + 1
     }
+    /// Battle Points the creature on screen carries.
+    #[func]
+    fn monster_points(&self) -> f64 {
+        self.game.points_on_show()
+    }
     #[func]
     fn monster_is_shiny(&self) -> bool {
         self.game.monster.as_ref().is_some_and(|m| m.shiny)
@@ -696,6 +701,7 @@ impl IncrementalGame {
             rules::LUCK_INCENSE => "Luck Incense",
             rules::QUICK_CLAW => "Quick Claw",
             rules::DESTINY_KNOT => "Destiny Knot",
+            rules::EXP_SHARE => "Exp. Share",
             _ => "Macho Brace",
         };
         GString::from(name)
@@ -717,6 +723,7 @@ impl IncrementalGame {
             rules::EXPERT_BELT => format!("-{percent}% HP For Big Ones And Trainers"),
             rules::LUCKY_EGG => format!("-{percent}% On All Gold Prices"),
             rules::LUCK_INCENSE => format!("{percent}% Chance Of x10 Gold"),
+            rules::EXP_SHARE => format!("+{x:.0} Poké Job{} At A Time", if x == 1.0 { "" } else { "s" }),
             rules::QUICK_CLAW => format!("{x:.0} Fewer Wins Per Zone"),
             _ => {
                 // These multiply with every level
@@ -1025,10 +1032,22 @@ impl IncrementalGame {
         d.set("best", self.game.job_pay(&self.data, k, 1.0));
         d
     }
-    /// Who could go, by their place in the list: the right type first, then the ones you miss least.
+    /// Who could go, by their place in the list: only the right type, the ones you miss least first.
     #[func]
     fn job_candidates(&self, k: i64) -> PackedInt32Array {
         usize::try_from(k).map_or_else(|_| PackedInt32Array::new(), |k| self.game.job_candidates(&self.data, k).iter().map(|&i| i as i32).collect())
+    }
+    /// The most jobs there can be at a time.
+    #[func]
+    fn job_most(&self) -> i64 {
+        mechanics::JOBS as i64 + rules::ITEM_MAX[rules::EXP_SHARE] as i64
+    }
+    /// Who on your team is from the same family (Pokédex numbers).
+    #[func]
+    fn family_on_team(&self, number: i64) -> PackedInt32Array {
+        let Some(n) = self.ok_number(number) else { return PackedInt32Array::new() };
+        let family = self.data.dex[n as usize - 1].family;
+        self.game.heroes.iter().filter(|h| self.data.creature(h.number).is_some_and(|c| c.family == family)).map(|h| h.number as i32).collect()
     }
     /// How many can go on one job.
     #[func]
@@ -1040,7 +1059,7 @@ impl IncrementalGame {
     fn job_pay(&self, k: i64, team: PackedInt32Array) -> f64 {
         let team = self.places(&team);
         match usize::try_from(k) {
-            Ok(k) if k < self.game.jobs.len() => self.game.job_pay(&self.data, k, self.game.job_worth(&self.data, k, &team)),
+            Ok(k) if k < self.game.jobs.len() => self.game.job_pay(&self.data, k, self.game.job_worth(&team)),
             _ => 0.0,
         }
     }

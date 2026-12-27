@@ -31,7 +31,7 @@ func open(k: int, title: String) -> void:
 	free = game.job_candidates(k)
 	var v: VBoxContainer = m._popup(600)
 	v.add_child(m._label(title, 27, PURPLE, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(m._wrapped("Pick up to %d monsters for %d hour%s. Every %s monster counts double. They can't fight until they are back." % [game.job_size(), j["hours"], "" if int(j["hours"]) == 1 else "s", game.type_name(type)], 16))
+	v.add_child(m._wrapped("Pick up to %d %s monsters for %d hour%s. The more go, the more they bring. They can't fight until they are back." % [game.job_size(), game.type_name(type), j["hours"], "" if int(j["hours"]) == 1 else "s"], 16))
 	scroll = ScrollContainer.new()
 	scroll.custom_minimum_size.y = minf(330.0, m.get_viewport_rect().size.y - 330.0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -46,7 +46,7 @@ func open(k: int, title: String) -> void:
 	for i in free:
 		cells.append(_cell(grid, i))
 	if free.is_empty():
-		v.add_child(m._wrapped("Nobody is free. Only monsters with a level and outside your party can go.", 17))
+		v.add_child(m._wrapped("Nobody is free. Only monsters of this type with a level and outside your party can go.", 17))
 	pay = m._label("", 18, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(pay)
 	var low := HBoxContainer.new()
