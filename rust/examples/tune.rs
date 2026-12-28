@@ -1,5 +1,5 @@
-//! Sets the HP in `data/balance.json` so that it takes a year from Bulbasaur to the last Champion for somebody who drops in
-//! twice a day (owner's decision, 2026-12-28) and then does everything right.
+//! Sets the HP in `data/balance.json` so that it takes a year from Bulbasaur to the last Champion for somebody who plays
+//! all day and night and does everything right (owner's decision, 2026-12-28).
 //! Run `cargo run --release --example tune` (half an hour) once all features are in: the owner wants one balance pass at the end.
 //!
 //! It plays LUCKS journeys with different random numbers side by side and looks at their average, because tuning for one
@@ -25,9 +25,9 @@ fn target(n: f64) -> f64 {
 }
 
 const LUCKS: u32 = 4;
-/// Who the year is for: somebody who plays for 15 minutes and is then away for this long. (A robot that never stops is
-/// done in a small part of the time.)
-const AWAY: f64 = 12.0 * 3600.0;
+/// Who the year is for: somebody who plays perfectly and never looks away (owner's decision, 2026-12-28; it was twice a
+/// day for a few hours before that). Anybody who is away for hours, plays 15 minutes and leaves again takes longer.
+const AWAY: f64 = 0.0;
 
 /// Let all of them play until `done`. One that is `patience` seconds past `limit` (or past where it started, if it is
 /// behind already) stops there.
@@ -54,7 +54,7 @@ fn average(all: &[Run]) -> f64 {
 fn largest(mut lo: f64, mut hi: f64, digits: i32, mut run: impl FnMut(f64) -> Option<Vec<Run>>) -> (f64, Vec<Run>) {
     let round = |x: f64| (x * 10f64.powi(digits)).round() / 10f64.powi(digits);
     let mut best = None;
-    while round(hi) - round(lo) > 1.5 * 10f64.powi(-digits) {
+    while round(hi) - round(lo) > 2.5 * 10f64.powi(-digits) {
         let mid = round((lo + hi) / 2.0);
         let clock = std::time::Instant::now();
         let result = run(mid);
@@ -95,7 +95,7 @@ fn main() {
                 d.balance.growth.last_mut().unwrap().1 = g;
                 d.apply_balance();
                 let done = |x: &Game| if s == end { x.at_league(&d) == Some(r) && x.badges[r] & 0xff == 0xff } else { x.highest > s * PER };
-                let all = play(&d, &at, done, limit, 2.0 * (limit - last));
+                let all = play(&d, &at, done, limit, limit - last);
                 (average(&all) < limit && all.iter().all(|x| done(&x.game))).then_some(all)
             });
             last = limit;
@@ -103,13 +103,15 @@ fn main() {
             d.apply_balance();
             at = run;
         }
-        let (h, run) = largest(1.0, 1e7, 0, |h| {
-            d.balance.league_hp[r] = h;
+        // Looks for its logarithm, a tenth at a time: 10% more HP is close enough for a wall
+        let (h, run) = largest(0.0, 16.0, 1, |x| {
+            d.balance.league_hp[r] = x.exp().round();
             let done = |x: &Game| x.has_badge(r, CHAMPION);
             let all = play(&d, &at, done, to, 0.5 * (to - from));
             (average(&all) < to && all.iter().all(|x| done(&x.game))).then_some(all)
         });
         last = to;
+        let h = h.exp().round();
         d.balance.league_hp[r] = h;
         let ready = average(&at);
         at = run;

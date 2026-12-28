@@ -20,7 +20,7 @@ fn main() {
                 let mut r = Run { quick: true, ascend_at: 1.0, ..Default::default() };
                 r.every = looks[k as usize % looks.len()] * 60.0;
                 r.game.random = (k / looks.len() as u32 + 1).wrapping_mul(0x9e37_79b9) | 1;
-                r.play_ahead(&d, |g| g.has_badge(REGIONS - 1, CHAMPION), 1100.0 * 86400.0);
+                r.play_ahead(&d, |g| g.has_badge(REGIONS - 1, CHAMPION), 6000.0 * 86400.0);
                 let days: Vec<String> = (0..REGIONS).map(|reg| r.diary.wins.iter().find(|w| w.0 == reg && w.1 == CHAMPION).map_or("-".into(), |w| format!("{:.1}", w.2 / 86400.0))).collect();
                 let (mut before, mut longest) = (0.0, (0.0, String::new()));
                 for s in &r.diary.stops {

@@ -84,7 +84,8 @@ Last updated: 2026-12-28. Claude shows this list at the end of each finished tas
 
 ## Later (owner asked to be reminded)
 - [ ] Decide: how should the new mechanics change? (the owner likes them all, but wants to change how they work)
-- [x] A year for somebody who looks twice a day: 338 to 387 days, depending on luck (2026-12-28)
+- [x] A year of perfect play 24/7: 364 days on average, 298 to 449 depending on luck (2026-12-28)
+- [x] The owner's ball pictures (2026-12-28)
 - [x] Decided: no rival (2026-12-28)
 - [x] Balls from gyms and Champions for one monster each, back when you ascend (2026-12-28)
 - [x] Messages have a place of their own and cover nothing (2026-12-28)

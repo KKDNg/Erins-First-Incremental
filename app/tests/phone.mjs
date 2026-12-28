@@ -161,6 +161,7 @@ if (job >= 0) {
   await shot('job_sent');
 }
 await tab('More');
+await ask(() => { const d = JSON.parse(erin.g.save_json()); d.patch.forEach((p) => { p.berry = null; p.left = 0; }); erin.g.load_json(JSON.stringify(d)); erin.refresh(); });
 await press('Berries', '.grid');
 await press('Plant');
 await press('Plant', '.window');

@@ -494,6 +494,19 @@ pub struct Run {
 
 pub const SESSION: f64 = 900.0;
 
+/// What `play_ahead` is saving for, its gain per gold, what was going on then, and the shiny it hunts meanwhile (with the
+/// seconds that still takes).
+struct Plans {
+    need: f64,
+    deal: f64,
+    state: (usize, u32, u32, usize, usize, usize),
+    hunt: Option<(u32, f64)>,
+}
+
+/// However long it saves up for something, it looks at the game this often: for roaming legendaries, new weather, and
+/// Big ones that have got tired enough.
+const LOOK_UP: f64 = 600.0;
+
 impl Run {
     /// When the last Big creature was beaten.
     fn last_stop(&self) -> f64 {
@@ -898,10 +911,18 @@ impl Run {
     /// Play until `done`, skipping ahead while farming. Stops early at `limit` seconds.
     pub fn play_ahead(&mut self, d: &Data, done: impl Fn(&Game) -> bool, limit: f64) {
         self.game.auto_advance = false;
+        // While it saves up and nothing else has changed, there is nothing new to think about: what it saves for, and
+        // which shiny it hunts, if any. That makes looking up often cheap.
+        let state = |g: &Game| (g.weather_now(), g.treat_bits(), g.highest, g.heroes.len(), g.eggs.len(), g.shinies.len());
+        let mut plan: Option<Plans> = None;
         while !done(&self.game) && self.seconds < limit {
-            let (need, deal) = self.shop_ahead(d, false);
+            let old = plan.take().filter(|p| self.game.gold < p.need && !self.game.can_buy_trainer_boost() && p.state == state(&self.game));
+            let (need, deal) = match &old {
+                Some(p) => (p.need, p.deal),
+                None => self.shop_ahead(d, false),
+            };
             let g = &self.game;
-            let fight = worth_challenging(g, d);
+            let fight = if old.is_some() { None } else { worth_challenging(g, d) };
             let boss_next = is_boss(g.highest) && g.at_league(d).is_none();
             let calm = g.boosts(d);
             if fight.is_none() && !is_boss(g.highest) {
@@ -956,25 +977,37 @@ impl Run {
             }
             // Farm until the next purchase.
             let g = &self.game;
+            let was = state(g);
             let zone = self.farm_zone();
             let rate = self.gold_rate(d, zone, &calm);
             let dt = ((need * (1.0 + 1e-9) - g.gold) / rate).max(1.0);
             let dt = dt.min(limit - self.seconds + 1.0);
-            let dt = if self.every > 0.0 { dt.min((self.until - self.seconds).max(1.0)) } else { dt };
+            let dt = if self.every > 0.0 { dt.min((self.until - self.seconds).max(1.0)) } else { dt }.min(LOOK_UP);
             // Hunt a shiny instead when that makes the team stronger faster than gold would.
             if dt > 60.0 {
-                if let Some((i, seconds, worth)) = self.best_hunt(d, &calm, deal) {
-                    if worth > deal * rate {
-                        let number = g.heroes[i].number;
+                let hunt = match &old {
+                    Some(p) => p.hunt,
+                    None => self.best_hunt(d, &calm, deal).filter(|h| h.2 > deal * rate).map(|h| (g.heroes[h.0].number, h.1)),
+                };
+                if let Some((number, seconds)) = hunt {
+                    {
                         let gold = self.gold_rate(d, zone, &calm) * (d.zone_gold(d.hunt_zone(number)) / d.zone_gold(zone));
-                        self.game.earn(d, gold * seconds, seconds);
-                        self.seconds += seconds;
-                        self.count_kills(d, number, SHINY_ODDS as f64, true);
+                        let part = seconds.min(LOOK_UP);
+                        let family = d.creature(number).unwrap().family;
+                        let kills = SHINY_ODDS as f64 / self.game.shiny_luck() - self.diary.kills.get(&family).copied().unwrap_or(0.0);
+                        self.game.earn(d, gold * part, part);
+                        self.seconds += part;
+                        self.count_kills(d, number, if part < seconds { kills * part / seconds } else { SHINY_ODDS as f64 }, true);
+                        self.collect(d);
+                        if part < seconds {
+                            plan = Some(Plans { need, deal, state: was, hunt: Some((number, seconds - part)) });
+                        }
                         continue;
                     }
                 }
             }
             self.farm(d, rate, dt);
+            plan = Some(Plans { need, deal, state: was, hunt: None });
         }
     }
 }

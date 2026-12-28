@@ -79,7 +79,7 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [ ] Hear from the owner which of the new things are fun, and which are too much
 - [x] Decided: no rival (owner, 2026-12-28)
 - [x] Poké, Great, Ultra and Master Balls: a non-luck version of shinies, one for a monster of your choice, all back when you ascend (owner, 2026-12-28)
-- [x] A year for somebody who looks twice a day (owner, 2026-12-28)
+- [x] A year of perfect play 24/7 (owner, 2026-12-28)
 - [ ] The owner likes all new mechanics but wants to change how they work: ask what. Idea: gifts, jobs and Who's That Pokémon also give berries and balls
 - [ ] Switch over: once the owner is happy with the new app on the iPhone, the old address leads to it and the Godot version goes
 - [x] Built 2026-12-28. The owner wants Rust with "an appropriate front-end" and asked for advice (2026-12-28). It must become a **personal app that works offline** (owner, same day). Claude's advice: keep the Rust rules, replace Godot by Svelte and TypeScript, packed with Tauri 2. **It will mostly be played on an iPhone, and there will be no desktop view** (owner, same day), so Claude suggests a Home Screen web app that works offline. The owner said yes to the rebuild
