@@ -676,7 +676,7 @@ impl Run {
     /// Open the gifts, collect from finished jobs and send monsters on new ones.
     fn collect(&mut self, d: &Data) {
         if self.game.partner.is_none() {
-            let water = self.game.starters(d)[2]; // the most common type
+            let water = self.game.starters(d)[3]; // the most common type
             self.game.choose_partner(d, water);
         }
         while let Some(gift) = self.game.open_gift(d, &mut vec![]) {
@@ -851,7 +851,7 @@ impl Run {
             self.reached = (self.game.highest, self.seconds);
         }
         let gain = self.game.bp_waiting();
-        if self.ascend_at <= 0.0 || gain < (self.ascend_at * self.game.bp_earned).max(1.0) || self.game.busy() {
+        if self.ascend_at <= 0.0 || gain < (self.ascend_at * self.game.bp_earned).max(1.0) || !self.game.can_ascend() {
             return false;
         }
         let more = (1.0 + PER as f64 / self.game.highest as f64).powf(BP_POWER) - 1.0;
@@ -861,12 +861,11 @@ impl Run {
     /// Spend all Battle Points: a little on the items with a last level, the rest on what raises damage and gold.
     fn spend_points(&mut self, d: &Data) {
         let g = &mut self.game;
-        for i in [DESTINY_KNOT, MACHO_BRACE, EXP_SHARE, QUICK_CLAW, EXPERT_BELT, LUCKY_EGG, LUCK_INCENSE, FOCUS_BAND, POWER_HERB, SHINY_CHARM] {
+        for i in [MAX_REPEL, DESTINY_KNOT, MACHO_BRACE, EXP_SHARE, QUICK_CLAW, EXPERT_BELT, LUCKY_EGG, LUCK_INCENSE, FOCUS_BAND, POWER_HERB, SHINY_CHARM] {
             while g.item_bulk(i, Qty::N(1)).0 >= 1.0 && g.item_bulk(i, Qty::N(1)).1 <= 0.1 * g.bp && g.buy_item(i, Qty::N(1)) {}
         }
-        g.plate = 2; // Water: the most common type
         let all = g.bp;
-        for (i, share) in [(AMULET_COIN, 0.3), (SCOPE_LENS, 0.1), (PLATE, 0.15)] {
+        for (i, share) in [(AMULET_COIN, 0.3), (SCOPE_LENS, 0.1)] {
             let keep = g.bp - all * share;
             while g.bp > keep {
                 let n = (((2.0 * g.items[i] + 1.0).powi(2) + 8.0 * (g.bp - keep)).sqrt() - 2.0 * g.items[i] - 1.0) / 2.0;
@@ -921,8 +920,8 @@ impl Run {
             if self.wants_to_ascend() {
                 self.diary.ascensions.push((self.seconds, self.game.highest, self.game.bp_waiting()));
                 let before = self.game.clone();
-                self.game.ascend();
-                self.watch.that(self.game.badges == before.badges && self.game.shinies == before.shinies && self.game.bp > before.bp && self.game.highest == 1, || "ascending lost something".into());
+                self.game.ascend(d);
+                self.watch.that(self.game.badges == before.badges && self.game.shinies == before.shinies && self.game.bp > before.bp && self.game.highest == before.start_zone(), || "ascending lost something".into());
                 self.spend_points(d);
                 self.started = self.seconds;
                 self.diary.kills.clear();

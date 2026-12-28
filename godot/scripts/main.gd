@@ -54,7 +54,6 @@ const CHAMPION := 12
 const ABILITY := -2  # stands for the ability in a row of upgrades
 const MASTER := -3  # and this for the boost at level 1000
 const NATURE := -4  # and this for its nature
-const PLATE := 3  # the held item that is for one type
 
 @onready var game: IncrementalGame = $Game
 
@@ -145,7 +144,6 @@ var points_hint: Label
 var waiting_label: Label
 var ascend_button: Button
 var item_rows: Array[Dictionary] = []
-var plate_buttons: Array[Button] = []
 var ask_box: Control  # the "are you sure" question
 var qty_buttons: Array[Button] = []
 var pages := {}  # "heroes", "gyms", "shiny" -> page control
@@ -1279,7 +1277,7 @@ func _build_item(i: int) -> Control:
 	var text := _label("", 16, SOFT_INK)
 	text.clip_text = true
 	mid.add_child(text)
-	var file := "res://items/%s.png" % Badge.file_key("Silk Scarf" if i == PLATE else game.item_name(i))
+	var file := "res://items/%s.png" % Badge.file_key(game.item_name(i))
 	if ResourceLoader.exists(file):
 		var pic := _picture(50)
 		pic.texture = load(file)
@@ -1288,26 +1286,6 @@ func _build_item(i: int) -> Control:
 		var letter := _letter_badge(game.item_name(i).left(1), ITEM_COLOURS[i], 46)
 		letter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(letter)
-	if i == PLATE:
-		# Pick the type it is for
-		var types := HFlowContainer.new()
-		types.add_theme_constant_override("h_separation", 3)
-		types.add_theme_constant_override("v_separation", 3)
-		all.add_child(types)
-		for ty in game.type_count():
-			var b := Button.new()
-			b.custom_minimum_size = Vector2(27, 27)
-			b.tooltip_text = game.type_name(ty)
-			var icon := _type_icon(ty, 23)
-			icon.position = Vector2(2, 2)
-			icon.size = Vector2(23, 23)
-			b.add_child(icon)
-			b.pressed.connect(func() -> void:
-				game.set_plate_type(ty)
-				_refresh_items()
-				_refresh_rows())
-			types.add_child(b)
-			plate_buttons.append(b)
 	item_rows.append({"buy": buy, "title": title, "level": level, "text": text})
 	return card
 
@@ -1320,8 +1298,8 @@ func _refresh_items() -> void:
 	points_note.text = "Unspent: +%s%% Damage" % game.format_number(own * game.point_percent()) if own > 0.0 else "Unspent: +%d%% Damage Each" % int(game.point_percent())
 	waiting_label.text = game.format_number(waiting)
 	(waiting_label.get_meta("note") as Label).text = "Next One After Zone %d" % game.points_next_zone()
-	ascend_button.disabled = waiting < 1.0 or game.in_battle()
-	ascend_button.text = "Ascend For %s Battle Point%s" % [game.format_number(waiting), "" if waiting == 1.0 else "s"] if waiting >= 1.0 else "Beat Zone %d To Ascend" % game.points_next_zone()
+	ascend_button.disabled = not game.can_ascend()
+	ascend_button.text = "Ascend For %s Battle Point%s" % [game.format_number(waiting), "" if waiting == 1.0 else "s"] if waiting >= 1.0 and game.highest_zone() > game.ascend_after() else "Beat Zone %d To Ascend" % maxi(game.ascend_after(), game.points_next_zone() if waiting < 1.0 else 0)
 	_style_button(ascend_button, Color("#7a3fb0"), GOLD)
 	for i in item_rows.size():
 		var r := item_rows[i]
@@ -1333,11 +1311,6 @@ func _refresh_items() -> void:
 		r["text"].text = game.item_text(i, false) if game.item_level(i) > 0.0 else "%s/Lvl" % game.item_text(i, true)
 		r["buy"].disabled = done or price > own
 		r["buy"].text = "MAX" if done else "LVL UP%s\n%s BP" % ["" if n == 1.0 else " x" + game.format_number(n), game.format_number(price)]
-	for ty in plate_buttons.size():
-		var on := ty == game.plate_type()
-		plate_buttons[ty].visible = game.type_visible(ty) or on
-		for look in ["normal", "hover", "pressed"]:
-			plate_buttons[ty].add_theme_stylebox_override(look, _box(GOLD if on else Color("#8a6a45"), 7, Color("#b8860b") if on else Color("#5c3612"), 2, 0))
 
 
 ## Make sure, because the journey starts again.
@@ -1360,7 +1333,7 @@ func _ask_ascend() -> void:
 	panel.add_child(v)
 	var n := game.points_waiting()
 	v.add_child(_label("Ascend For %s Battle Point%s?" % [game.format_number(n), "" if n == 1.0 else "s"], 26, Color("#6a2c91"), HORIZONTAL_ALIGNMENT_CENTER))
-	for line in ["You start again at zone 1 with only your Trainer. Gold, monsters, levels and upgrades are gone.",
+	for line in ["You start again at zone %d. Your gold, levels and upgrades are gone." % game.start_zone(),
 			"You keep your badges, key items, shinies, Pokédex, medals, tower floors, held items and Battle Points. Then you choose a new partner."]:
 		var l := _wrapped(line, 18)
 		l.custom_minimum_size.x = 480

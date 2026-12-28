@@ -136,7 +136,9 @@ pub const BP_HELD: f64 = 0.05;
 pub const LIFE_ORB: usize = 0;
 pub const AMULET_COIN: usize = 1;
 pub const SCOPE_LENS: usize = 2;
-pub const PLATE: usize = 3;
+/// Start further on after ascending. In this place was an item for one type (Silk Scarf, Flame Plate and so on) until
+/// 2026-12-28; the owner found it too complicated.
+pub const MAX_REPEL: usize = 3;
 pub const FOCUS_BAND: usize = 4;
 pub const POWER_HERB: usize = 5;
 pub const SHINY_CHARM: usize = 6;
@@ -149,12 +151,12 @@ pub const MACHO_BRACE: usize = 12;
 /// One more Poké Job at a time. The owner asked for it, and for it to be expensive (2026-12-28).
 pub const EXP_SHARE: usize = 13;
 pub const ITEMS: usize = 14;
-/// What a level adds: damage, gold, critical damage, damage of one type, seconds on the timer, less time for
+/// What a level adds: damage, gold, critical damage, zones to skip after ascending, seconds on the timer, less time for
 /// berries to ripen, shiny chance, less HP for Big ones and trainers, lower prices, chance of 10 times the gold, fewer wins
 /// needed per zone, and (multiplied, not added) the chance and the number of points Big creatures carry.
-pub const ITEM_ADDS: [f64; ITEMS] = [0.10, 0.10, 0.10, 0.20, 1.0, 0.03, 0.25, 0.02, 0.02, 0.01, 1.0, 0.10, 0.10, 1.0];
-/// The last level of an item, if it has one.
-pub const ITEM_MAX: [f64; ITEMS] = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::INFINITY, 30.0, 20.0, 20.0, 25.0, 25.0, 25.0, 8.0, 25.0, 25.0, 3.0];
+pub const ITEM_ADDS: [f64; ITEMS] = [0.10, 0.10, 0.10, 50.0, 1.0, 0.03, 0.25, 0.02, 0.02, 0.01, 1.0, 0.10, 0.10, 1.0];
+/// The last level of an item, if it has one. The Max Repel's depends on how far you have been, see `Game::item_max`.
+pub const ITEM_MAX: [f64; ITEMS] = [f64::INFINITY, f64::INFINITY, f64::INFINITY, 100.0, 30.0, 20.0, 20.0, 25.0, 25.0, 25.0, 8.0, 25.0, 25.0, 3.0];
 /// The Luck Incense's lucky wins pay this many times the gold.
 pub const LUCKY_GOLD: f64 = 10.0;
 
@@ -1082,11 +1084,15 @@ pub struct Game {
     /// it and trying again never changes it.
     #[serde(default)]
     pub carries: Option<(u32, f64)>,
-    /// Level of every held item, and the type the Plate is for.
+    /// Level of every held item.
     #[serde(default)]
     pub items: Vec<f64>,
+    /// Only in saves from when the fourth item was for one type.
+    #[serde(default, skip_serializing)]
+    pub plate: Option<usize>,
+    /// Zones the Max Repel skipped at the start of this journey.
     #[serde(default)]
-    pub plate: usize,
+    pub skipped: u32,
     #[serde(default)]
     pub ascensions: u32,
     /// Seconds until the next roll for critical hits, and the heroes (by place in the list) that have one now.
@@ -1192,7 +1198,8 @@ impl Default for Game {
             bp_found: 0.0,
             carries: None,
             items: vec![0.0; ITEMS],
-            plate: 0,
+            plate: None,
+            skipped: 0,
             ascensions: 0,
             critical_clock: 0.0,
             critical: vec![],
@@ -1408,8 +1415,8 @@ impl Game {
     }
 
     /// Start the journey again for Battle Points. Badges, shinies, held items and Battle Points stay.
-    pub fn ascend(&mut self) -> bool {
-        if self.bp_waiting() <= 0.0 || self.busy() {
+    pub fn ascend(&mut self, data: &Data) -> bool {
+        if !self.can_ascend() {
             return false;
         }
         // Points that monsters have brought back from a job are not lost
@@ -1422,7 +1429,6 @@ impl Game {
             bp: old.bp + gain,
             bp_earned: old.bp_earned + gain,
             items: old.items,
-            plate: old.plate,
             ascensions: old.ascensions + 1,
             badges: old.badges,
             again: old.again,
@@ -1444,7 +1450,47 @@ impl Game {
             treats: old.treats,
             ..Game::default()
         };
+        self.skip_ahead(data);
         true
+    }
+
+    /// The Max Repel's start: the creatures of the first zones join at once, with a fair amount of gold to train them.
+    fn skip_ahead(&mut self, data: &Data) {
+        self.skipped = self.item(MAX_REPEL) as u32;
+        if self.skipped == 0 {
+            return;
+        }
+        for number in 1..=(self.skipped / PER).min(data.dex.len() as u32) {
+            self.recruit(data, number, &mut vec![]);
+        }
+        self.gold = ((1..=self.skipped).map(|z| data.gold_level(z)).sum::<f64>() * START_GOLD).round();
+        self.highest = self.skipped + 1;
+        self.zone = self.highest;
+        self.hp_note = Some((self.highest, data.gold_level(self.highest)));
+    }
+
+    /// The first zone that has to be beaten before ascending, whatever is waiting. Without this, starting far ahead and
+    /// ascending again at once would give the points of the skipped zones over and over.
+    pub fn ascend_after(&self) -> u32 {
+        2 * self.skipped
+    }
+
+    pub fn can_ascend(&self) -> bool {
+        self.bp_waiting() >= 1.0 && self.highest > self.ascend_after() && !self.busy()
+    }
+
+    /// The zone a journey would start in now.
+    pub fn start_zone(&self) -> u32 {
+        self.item(MAX_REPEL) as u32 + 1
+    }
+
+    /// The last level of an item. The Max Repel goes up to half your best zone.
+    pub fn item_max(&self, i: usize) -> f64 {
+        if i == MAX_REPEL {
+            let half = (self.best_ever.max(self.highest) - 1) as f64 / 2.0;
+            return (half / ITEM_ADDS[MAX_REPEL]).floor().min(ITEM_MAX[i]);
+        }
+        ITEM_MAX[i]
     }
 
     /// What an item adds in all.
@@ -1461,11 +1507,11 @@ impl Game {
     /// item gives 0.
     pub fn item_bulk(&self, i: usize, q: Qty) -> (f64, f64) {
         let level = self.items[i];
-        let left = ITEM_MAX[i] - level;
+        let left = (self.item_max(i) - level).max(0.0);
         let price = |n: f64| match i {
             LIFE_ORB => n,
             // Level 1 costs 1, level 2 costs 2 and so on
-            AMULET_COIN | SCOPE_LENS | PLATE => n * level + n * (n + 1.0) / 2.0,
+            AMULET_COIN | SCOPE_LENS | MAX_REPEL => n * level + n * (n + 1.0) / 2.0,
             // 25, 100, 400
             EXP_SHARE => (0..n as u32).map(|k| 25.0 * 4f64.powf(level + k as f64)).sum(),
             _ => (0..n as u32).map(|k| (5.0 * 1.5f64.powf(level + k as f64)).ceil()).sum(),
@@ -1898,7 +1944,6 @@ impl Game {
     pub fn boosts(&self, data: &Data) -> Boosts {
         let mut b = self.badge_boosts(data);
         b.all *= self.trainer_mult() * TRAINER_BOOST.powi(self.trainer_boosts as i32) * self.bp_mult();
-        b.by_type[self.plate] *= 1.0 + self.item(PLATE);
         b.all *= SHINY_TEAM.powi(self.shiny_families() as i32);
         b.all *= TEAM_MOVE.powi(self.on_team().map(|h| h.team_moves).sum());
         b.all *= TEAM_ABILITY.powi(self.on_team().filter(|h| h.ability == Some(AbilityKind::Team)).count() as i32);
@@ -2399,6 +2444,11 @@ impl Game {
             g.bp += g.item_bulk(POWER_HERB, Qty::N(level as u32)).1 * (level >= 1.0) as u32 as f64;
             g.herb_refunded = true;
         }
+        if g.plate.take().is_some() {
+            // The item for one type is gone: its points come back
+            let level = std::mem::take(&mut g.items[MAX_REPEL]);
+            g.bp += level * (level + 1.0) / 2.0;
+        }
         if !g.gyms_again {
             // On the first journey every badge is from this one. Later nobody can tell, so all gyms are open again.
             if g.ascensions == 0 {
@@ -2435,7 +2485,6 @@ impl Game {
         let champions = (0..REGIONS).filter(|&r| g.badges[r] >> CHAMPION & 1 == 1).map(|r| data.region_ends[r] * PER + 1).max().unwrap_or(1);
         g.best_ever = g.best_ever.max(g.highest).max(champions);
         g.show_party();
-        g.plate = g.plate.min(TYPES - 1);
         for h in &mut g.heroes {
             h.eggs = data.creature(h.number).map_or(0, |c| g.eggs.iter().filter(|&&f| f == c.family).count() as u32);
             h.shiny = data.creature(h.number).map_or(0, |c| g.shinies.iter().filter(|&&f| f == c.family).count() as u32);
@@ -2498,6 +2547,8 @@ impl Game {
 }
 
 const OLD_SAVE_GOLD: f64 = 2.0;
+/// Gold to start with after a Max Repel, as a share of what all prices in the skipped zones are based on.
+const START_GOLD: f64 = 2.0;
 
 /// HP in the first hours of version 4 (2026-12-26), whose saves have no `hp_note`.
 fn first_balance_hp(zone: u32) -> f64 {
@@ -3159,7 +3210,7 @@ mod tests {
         let mut ev = vec![];
         assert!(g.fight_roamer(&d, &mut ev) && ev.contains(&Event::RoamerFight(g.roamer.unwrap().number)));
         assert!(g.busy() && g.roamer_near().is_none() && !g.fight_roamer(&d, &mut vec![]));
-        assert!(!g.toggle_party(1) && !g.ascend() && !g.can_challenge(&d, 0, 0));
+        assert!(!g.toggle_party(1) && !g.ascend(&d) && !g.can_challenge(&d, 0, 0));
         let number = g.roamer.unwrap().number;
         assert_eq!(g.monster.as_ref().unwrap().sp as u32 + 1, number);
         g.go_zone(&d, 5, &mut vec![]);
@@ -3231,7 +3282,7 @@ mod tests {
         assert!(back.found.is_empty() && back.shinies == g.shinies && back.catch_shiny(&d, 3));
         assert_eq!(back.times_shiny(d.dex[2].family), 2);
         assert_eq!(Game::from_json(&d, &back.to_json()).unwrap().found, back.found, "only once");
-        assert!(g.ascend() && g.found.is_empty() && g.catch_shiny(&d, 3));
+        assert!(g.ascend(&d) && g.found.is_empty() && g.catch_shiny(&d, 3));
     }
 
     #[test]
@@ -3255,7 +3306,7 @@ mod tests {
         g.recruit(&d, 2, &mut vec![]);
         assert!(g.heroes[1].in_party && g.heroes[1].number == 2);
         (g.highest, g.zone) = (200, 200);
-        assert!(g.ascend() && g.party.is_empty());
+        assert!(g.ascend(&d) && g.party.is_empty());
     }
 
     #[test]
@@ -3413,15 +3464,15 @@ mod tests {
     fn ascending_starts_again_and_keeps_what_is_for_good() {
         let d = data();
         let mut g = after(&d, 9);
-        assert!(g.bp_waiting() == 0.0 && g.bp_next_zone() == 100 && !g.ascend());
+        assert!(g.bp_waiting() == 0.0 && g.bp_next_zone() == 100 && !g.ascend(&d));
         let mut g = after(&d, 10);
         assert!(g.bp_waiting() == 1.0 && g.bp_mult() == 1.0, "waiting points do nothing yet");
-        assert!(g.ascend() && g.bp == 1.0 && g.bp_mult() == 1.0 + BP_HELD);
+        assert!(g.ascend(&d) && g.bp == 1.0 && g.bp_mult() == 1.0 + BP_HELD);
         let mut g = after(&d, 151);
         (g.gold, g.badges[0], g.shinies) = (1e50, 0xff, vec![1]);
         let gain = g.bp_waiting();
         assert!((30.0..500.0).contains(&gain), "{gain}");
-        assert!(g.ascend());
+        assert!(g.ascend(&d));
         assert_eq!((g.highest, g.zone, g.gold, numbers(&g), g.kills), (1, 1, 0.0, vec![0], 0));
         assert_eq!((g.bp, g.bp_earned, g.ascensions, g.badges[0], g.shinies.clone()), (gain, gain, 1, 0xff, vec![1]));
         assert_eq!(g.gyms_done, [0; REGIONS]);
@@ -3440,6 +3491,35 @@ mod tests {
             old.as_object_mut().unwrap().remove(k);
         }
         assert_eq!(Game::from_json(&d, &old.to_string()).unwrap().items, vec![0.0; ITEMS]);
+    }
+
+    #[test]
+    fn a_max_repel_starts_further_on() {
+        let d = data();
+        let mut g = after(&d, 60); // zone 601
+        (g.bp, g.badges[0]) = (1e4, 0xff);
+        assert_eq!((g.item_max(MAX_REPEL), g.start_zone()), (6.0, 1), "half of the best zone");
+        assert!(g.buy_item(MAX_REPEL, Qty::N(100)) && g.bp == 1e4 - 21.0 && !g.buy_item(MAX_REPEL, Qty::N(1)) && g.start_zone() == 301);
+        assert!(g.ascend(&d));
+        assert_eq!((g.highest, g.zone, g.skipped, g.kills), (301, 301, 300, 0));
+        assert_eq!(numbers(&g), numbers(&after(&d, 30)));
+        assert!(g.heroes.iter().all(|h| h.level == 0) && g.gold > 0.0);
+        // The skipped zones count again once twice as many are beaten, so it can't be done over and over
+        assert!(g.bp_waiting() == 5.0 && !g.can_ascend() && !g.ascend(&d));
+        (g.highest, g.zone) = (601, 601);
+        assert!(g.can_ascend());
+        let back = Game::from_json(&d, &g.to_json()).unwrap();
+        assert_eq!((back.skipped, back.items.clone(), back.gold), (300, g.items.clone(), g.gold));
+        // Ascending, saving and loading right away does not change the gold
+        assert!(g.ascend(&d));
+        assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().gold, g.gold);
+        // The points of the item that was here before come back
+        let mut old: serde_json::Value = serde_json::from_str(&g.to_json()).unwrap();
+        old["plate"] = 2.into();
+        old["items"][MAX_REPEL] = 10.0.into();
+        let back = Game::from_json(&d, &old.to_string()).unwrap();
+        assert_eq!((back.items[MAX_REPEL], back.bp), (0.0, g.bp + 55.0));
+        assert!(!back.to_json().contains("plate"));
     }
 
     #[test]
@@ -3486,10 +3566,6 @@ mod tests {
         assert!(g.buy_item(AMULET_COIN, Qty::N(10)) && (g.gold_mult() / gold - 2.0).abs() < 1e-9);
         assert_eq!(g.bp, 1e6 - 55.0);
         assert!(g.neutral_dps(&d, &g.boosts(&d)) < dps, "points in hand count, too");
-        g.plate = 1; // Fire, for Charizard
-        let i = g.heroes.iter().position(|h| h.number == 6).unwrap();
-        let (fire, all) = (g.hero_dps(&d, i), g.bp_mult());
-        assert!(g.buy_item(PLATE, Qty::N(5)) && (g.hero_dps(&d, i) / g.bp_mult() / (fire / all) - 2.0).abs() < 1e-9);
         assert!(g.buy_item(SCOPE_LENS, Qty::N(5)) && (g.critical_mult() - 2.5).abs() < 1e-9);
         assert!(g.buy_item(FOCUS_BAND, Qty::Max) && g.boss_time() > 40.0 && g.boss_time() <= 60.0);
         g.bp = 1e9;
@@ -3501,7 +3577,7 @@ mod tests {
         // Max never costs more than there is, however large the numbers
         for bp in [1.0, 2.0, 3.0, 1e3, 1e9, 1e15, 1e19] {
             for i in 0..ITEMS {
-                let mut g = Game { bp, ..Game::default() };
+                let mut g = Game { bp, best_ever: 9000, ..Game::default() };
                 let (n, price) = g.item_bulk(i, Qty::Max);
                 assert!(n >= 1.0 && (price <= bp || n == 1.0));
                 assert_eq!(g.buy_item(i, Qty::Max), price <= bp);
@@ -3670,7 +3746,7 @@ mod tests {
         assert!(win(&mut g) && g.times_won(0, 0) == 1 && !g.can_challenge(&d, 0, 0), "once per journey");
         let one = g.badge_boosts(&d);
         assert_eq!((one.all, one.by_type[12]), (1.25, 2.0));
-        assert!(g.ascend() && g.has_badge(0, 0) && !g.can_challenge(&d, 0, 0), "not before its zone is reached again");
+        assert!(g.ascend(&d) && g.has_badge(0, 0) && !g.can_challenge(&d, 0, 0), "not before its zone is reached again");
         let mut g = Game { badges: g.badges, again: g.again, ascensions: 1, ..strong(&d, 40) };
         assert!(!win(&mut g) && g.times_won(0, 0) == 2 && !g.can_challenge(&d, 0, 0));
         let two = g.badge_boosts(&d);

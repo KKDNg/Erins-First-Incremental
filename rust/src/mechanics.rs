@@ -772,10 +772,10 @@ impl Game {
 
     // ----- the partner -----
 
-    /// Who you can choose from: the starters of the furthest region you have ever been to, and Pikachu.
+    /// Who you can choose from: the starters of the furthest region you have ever been to, after Pikachu, who is always first (owner's wish).
     pub fn starters(&self, data: &Data) -> [u32; 4] {
         let [a, b, c] = STARTERS[data.region_of(self.best_ever.max(self.highest))];
-        [a, b, c, PIKACHU]
+        [PIKACHU, a, b, c]
     }
 
     /// Choose one for this journey. It stays until you ascend.
@@ -1252,7 +1252,7 @@ mod tests {
         g.highest = 401;
         g.jobs[1] = Job { wants: 1, length: 2, points: true, egg: false, name: 0, team: vec![2], worth: 1.0, left: 0.0 };
         let waiting = g.bp_waiting();
-        assert!(g.ascend() && g.bp >= waiting + 1.0 && g.jobs.is_empty() && g.megas.is_empty());
+        assert!(g.ascend(&d) && g.bp >= waiting + 1.0 && g.jobs.is_empty() && g.megas.is_empty());
     }
 
     #[test]
@@ -1367,7 +1367,7 @@ mod tests {
         // The patch goes on growing after ascending
         g.plant(1, DRY);
         g.highest = 401;
-        assert!(g.ascend() && g.patch[1].berry == Some(DRY) && g.has_patch());
+        assert!(g.ascend(&d) && g.patch[1].berry == Some(DRY) && g.has_patch());
     }
 
     fn run_for(g: &mut Game, d: &Data, seconds: f64, ev: &mut Vec<Event>) {
@@ -1388,7 +1388,7 @@ mod tests {
         assert!(!g.choose_partner(&d, 26) && !g.choose_partner(&d, 155), "a starter, from the region you are in");
         // Further on it is that region's starters, also after ascending, and always Pikachu
         let mut far = Game { best_ever: 1511, ..g.clone() };
-        assert_eq!((g.starters(&d), far.starters(&d)), ([1, 4, 7, PIKACHU], [152, 155, 158, PIKACHU]));
+        assert_eq!((g.starters(&d), far.starters(&d)), ([PIKACHU, 1, 4, 7], [PIKACHU, 152, 155, 158]));
         assert!(!far.choose_partner(&d, 4) && far.choose_partner(&d, PIKACHU));
         assert_eq!((far.partner_type(&d), Game { highest: 400, ..far.clone() }.partner_now()), (Some(3), Some(PIKACHU)));
         assert_eq!(Game::from_json(&d, &far.to_json()).unwrap().partner, Some(PIKACHU));
@@ -1398,7 +1398,7 @@ mod tests {
         assert!(g.hero_dps(&d, venusaur) == was.0 && (g.hero_dps(&d, charizard) / was.1 - PARTNER_BOOST).abs() < 1e-9);
         assert_eq!((g.partner_now(), Game { highest: 161, ..g.clone() }.partner_now(), Game { highest: 361, ..g.clone() }.partner_now()), (Some(5), Some(5), Some(6)));
         assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().partner, Some(4));
-        g.ascend();
+        g.ascend(&d);
         assert!(g.partner.is_none());
         for s in STARTERS.iter().flatten() {
             assert!(d.dex[*s as usize].evolves_from == *s && d.dex[*s as usize + 1].evolves_from == s + 1, "{s}");
@@ -1515,7 +1515,7 @@ mod tests {
         assert!(ev.contains(&Event::Medal { kind: 0, level: 2 }) && ev.contains(&Event::Medal { kind: 12, level: 1 }), "{ev:?}");
         assert!((g.gold_mult() / plain - 1.0 - MEDAL_GOLD * g.medal_count() as f64).abs() < 1e-9);
         let n = g.medal_count();
-        g.ascend();
+        g.ascend(&d);
         ev.clear();
         g.look_for_medals(&mut ev);
         assert!(g.medals[12] == 1 && g.medal_count() == n + 1 && ev == [Event::Medal { kind: 5, level: 1 }], "the first ascension");
@@ -1564,7 +1564,7 @@ mod tests {
             assert!((g.hero_dps(&d, i) / was[i] - if same { 1.25 } else { 1.0 }).abs() < 1e-9);
         }
         assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().heroes, g.heroes);
-        g.ascend();
+        g.ascend(&d);
         assert_eq!(g.eggs.len(), 1, "for good");
         for n in 1..=9 {
             g.recruit(&d, n, &mut vec![]);
@@ -1626,7 +1626,7 @@ mod tests {
         let d = Data::load();
         let mut g = after(&d, 40);
         assert!(g.registered(&d) == 40 && (g.dex_mult(&d) - 1.4).abs() < 1e-9);
-        g.ascend();
+        g.ascend(&d);
         assert!(g.highest == 1 && g.registered(&d) == 40);
         assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().registered(&d), 40);
         // Saves from before: the badges say how far you have been
@@ -1690,7 +1690,7 @@ mod tests {
             g.step(&d, g.next_moment(&d), &mut ev);
         }
         assert!(g.tower == 1 && ev.contains(&Event::BattleLost { region: TOWER, who: 0 }));
-        g.ascend();
+        g.ascend(&d);
         assert_eq!(g.tower, 1, "for good");
     }
 }

@@ -67,6 +67,7 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] Big ones show the Battle Points they carry; eggs on the rows and a hatch window; an Exp. Share for more jobs
 - [x] Type skills taken out, and what used them does something else (owner, 2026-12-28)
 - [x] Gyms can be won again once per ascension, for a stronger badge (owner, 2026-12-28)
+- [x] Max Repel to start further on after ascending; the item for one type is out (owner, 2026-12-28)
 - [x] The iPhone app: new screens in Svelte with the same Rust rules, works offline, on a test address beside the old game (owner said yes, 2026-12-28)
 - [x] A pace that starts quick and slows down over the year
 - [x] Room for trainer pictures on gym cards and in battles

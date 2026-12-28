@@ -78,6 +78,9 @@ Last updated: 2026-12-28. Claude shows this list at the end of each finished tas
 - [x] Type skills and Max Elixir removed (2026-12-28)
 - [x] Gyms can be won again once per ascension (2026-12-28)
 - [x] The screens rebuilt as an iPhone app that works offline, on a test address (2026-12-28)
+- [x] Pikachu is always the first partner to choose from (2026-12-28)
+- [x] The type item (Silk Scarf and so on) removed, its points given back (2026-12-28)
+- [x] Max Repel: start further on after ascending (2026-12-28)
 
 ## Later (owner asked to be reminded)
 - [ ] Decide: how should the new mechanics change? (the owner likes them all, but wants to change how they work)

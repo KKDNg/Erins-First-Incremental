@@ -39,12 +39,6 @@ fn qty(q: i64) -> Qty {
     }
 }
 
-/// The Plate's real name for every type.
-const PLATE_NAMES: [&str; rules::TYPES] = [
-    "Silk Scarf", "Flame Plate", "Splash Plate", "Zap Plate", "Meadow Plate", "Icicle Plate", "Fist Plate", "Toxic Plate", "Earth Plate",
-    "Sky Plate", "Mind Plate", "Insect Plate", "Stone Plate", "Spooky Plate", "Draco Plate", "Dread Plate", "Iron Plate", "Pixie Plate",
-];
-
 fn ok_item(i: i64) -> Option<usize> {
     usize::try_from(i).ok().filter(|&i| i < rules::ITEMS)
 }
@@ -645,10 +639,24 @@ impl IncrementalGame {
     fn ascensions(&self) -> i64 {
         self.game.ascensions as i64
     }
-    /// Start again from zone 1 and own the waiting points. False if there are none, or during a battle.
+    /// Beat this zone first, whatever is waiting (0 = no matter): twice what the Max Repel skipped.
+    #[func]
+    fn ascend_after(&self) -> i64 {
+        self.game.ascend_after() as i64
+    }
+    #[func]
+    fn can_ascend(&self) -> bool {
+        self.game.can_ascend()
+    }
+    /// Where the next journey starts.
+    #[func]
+    fn start_zone(&self) -> i64 {
+        self.game.start_zone() as i64
+    }
+    /// Start again and own the waiting points. False if there are none, or during a battle.
     #[func]
     fn ascend(&mut self) -> bool {
-        let ok = self.game.ascend();
+        let ok = self.game.ascend(&self.data);
         if ok {
             self.events.clear();
         }
@@ -664,7 +672,7 @@ impl IncrementalGame {
             rules::LIFE_ORB => "Life Orb",
             rules::AMULET_COIN => "Amulet Coin",
             rules::SCOPE_LENS => "Scope Lens",
-            rules::PLATE => PLATE_NAMES[self.game.plate],
+            rules::MAX_REPEL => "Max Repel",
             rules::FOCUS_BAND => "Focus Band",
             rules::POWER_HERB => "Power Herb",
             rules::SHINY_CHARM => "Shiny Charm",
@@ -688,7 +696,8 @@ impl IncrementalGame {
             rules::LIFE_ORB => format!("+{percent}% Damage"),
             rules::AMULET_COIN => format!("+{percent}% Gold"),
             rules::SCOPE_LENS => format!("+{percent}% Critical Damage"),
-            rules::PLATE => format!("+{percent}% {} Damage", rules::TYPE_NAMES[self.game.plate]),
+            rules::MAX_REPEL if each => format!("Start {x:.0} Zones Further On"),
+            rules::MAX_REPEL => format!("Start At Zone {} After Ascending", self.game.start_zone()),
             rules::FOCUS_BAND => format!("+{x:.0}s To Beat Big Ones And Trainers"),
             rules::POWER_HERB => format!("Berries Ripen {percent}% Sooner"),
             rules::SHINY_CHARM => format!("+{percent}% Shiny Chance"),
@@ -712,7 +721,7 @@ impl IncrementalGame {
     }
     #[func]
     fn item_is_done(&self, i: i64) -> bool {
-        ok_item(i).is_some_and(|i| self.game.items[i] >= rules::ITEM_MAX[i])
+        ok_item(i).is_some_and(|i| self.game.items[i] >= self.game.item_max(i))
     }
     #[func]
     fn item_levels_for(&self, i: i64, q: i64) -> f64 {
@@ -725,17 +734,6 @@ impl IncrementalGame {
     #[func]
     fn buy_item(&mut self, i: i64, q: i64) -> bool {
         ok_item(i).is_some_and(|i| self.game.buy_item(i, qty(q)))
-    }
-    /// The type the Plate is for.
-    #[func]
-    fn plate_type(&self) -> i64 {
-        self.game.plate as i64
-    }
-    #[func]
-    fn set_plate_type(&mut self, t: i64) {
-        if (0..rules::TYPES as i64).contains(&t) {
-            self.game.plate = t as usize;
-        }
     }
 
     // ----- weather and abilities -----

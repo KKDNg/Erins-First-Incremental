@@ -257,10 +257,10 @@ func _new_mechanics() -> void:
 	main.partner_page.open()
 	await _frames(20)
 	await _shot("29b_choose_partner")
-	await _click(main.popup.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.custom_minimum_size.y == 230.0)[2])
+	await _click(main.popup.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.custom_minimum_size.y == 230.0)[3])
 	await _frames(10)
 	_check("a partner: " + main.toast_label.text, g.partner() in [158, 159, 160] and main.popup == null)
-	_check("the starters of the furthest region, and Pikachu", g.starters() == PackedInt32Array([152, 155, 158, 25]))
+	_check("the starters of the furthest region, and Pikachu", g.starters() == PackedInt32Array([25, 152, 155, 158]))
 	main.toast_panel.visible = false
 	for hour in [12.0, 18.0, 0.0]:
 		main.scenery.time_of_day = hour
@@ -764,7 +764,6 @@ func _run() -> void:
 	_check("ascended to zone 1 with the points", g.highest_zone() <= 2 and g.points() == waiting and main.rows.size() == 1 and g.has_badge(0, 0))
 	for i in g.item_count():
 		g.buy_item(i, 1)
-	g.set_plate_type(2)
 	g.buy_item(0, 0)
 	await _frames(20)
 	_check("all points spent", g.points() == 0.0)
