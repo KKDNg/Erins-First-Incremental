@@ -29,6 +29,7 @@
 </script>
 
 <div class="page">
+<div class="scroll all">
 <h2>Balls</h2>
 <p class="note">A ball stays with its monster until you ascend, then it comes back.</p>
 <div class="kinds">
@@ -36,23 +37,26 @@
     <button class:in={kind === b.k} disabled={b.free === 0} onclick={() => { kind = b.k; play('click'); }}><Ball kind={b.k} size={32} /><b>x{b.x}</b><span>{b.all ? `${b.free} Of ${b.all}` : FROM[b.k]}</span></button>
   {/each}
 </div>
-<div class="scroll grid">
+<div class="grid">
   {#each team as i (i)}
     {@const n = g.hero_number(i)}
     {@const has = live(() => g.hero_ball(i))}
     <button class:in={chosen === i} aria-pressed={chosen === i} onclick={() => { chosen = chosen === i ? 0 : i; play('click'); }}><span class="pic"><Pic {n} size={50} />{#if has >= 0}<span class="has"><Ball kind={has} size={20} /></span>{/if}</span><span class="cut">{g.name_of(n)}</span><small class="cut">{live(() => num(g.hero_dps(i)))}</small><span class="line">{#each list(g.types_of(n)) as t}<Type {t} size={16} />{/each}</span></button>
   {/each}
 </div>
+</div>
 <p class="says" class:good={ok}>{says}</p>
 <button class="go give" disabled={!ok} onclick={give}>Give The Ball</button>
 </div>
 
 <style>
+  .all { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+  .grid { flex: none; }
   .kinds { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
   .kinds button { min-width: 0; padding: 5px 2px; display: flex; flex-direction: column; align-items: center; gap: 1px; background: var(--row); border-color: var(--row-edge); color: var(--ink); font-size: 13px; }
   h2 { flex: none; } .note { flex: none; }
   b { font-size: 15px; font-weight: 800; }
-  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; flex: 1; min-height: 0; align-content: start; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; align-content: start; }
   .grid button { min-width: 0; height: 110px; padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--row); border-color: var(--row-edge); color: var(--ink); font-size: 13px; content-visibility: auto; contain-intrinsic-size: 80px 110px; }
   button.in { background: #ffdf7e !important; border-color: #d99a00 !important; box-shadow: inset 0 0 0 2px #d99a00; }
   .cut { max-width: 100%; } small { font-size: 12px; color: var(--soft); } .line { gap: 3px; }
