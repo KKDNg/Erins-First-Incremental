@@ -5,25 +5,9 @@ edition = "2021"
 description = "Game rules for Erin's First Incremental"
 publish = false
 
-[lib]
-# cdylib is the library Godot loads; rlib lets `cargo test` run the rules without Godot.
-crate-type = ["cdylib", "rlib"]
-
-[features]
-default = ["godot"]
-# The screens in Godot. The iPhone app (app/wasm) uses the rules without it.
-godot = ["dep:godot"]
-
 [dependencies]
-# Pinned: 0.5.1+ has a 32-bit Variant alignment bug that breaks the web (wasm32) build.
-godot = { version = "=0.5.0", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }  # saves load exactly as they were
-
-# Web build (wasm32-unknown-emscripten): Godot's web export without threads, so it runs on
-# GitHub Pages, which cannot send the headers that threaded web games need.
-[target.'cfg(target_family = "wasm")'.dependencies]
-godot = { version = "=0.5.0", optional = true, features = ["experimental-wasm", "experimental-wasm-nothreads", "lazy-function-tables"] }
 
 [profile.release]
 opt-level = 3

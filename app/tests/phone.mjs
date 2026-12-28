@@ -283,7 +283,7 @@ await page.waitForFunction(() => window.erin);
 check('the save survives closing', (await state(() => erin.g.highest_zone())) >= 330);
 const old = readFileSync(new URL('./saves/z4000.json', import.meta.url), 'utf8');
 await ask(async (game) => {
-  // What Godot leaves behind in the browser
+  // What the first version of the game left behind in the browser
   await new Promise((ok, no) => {
     const r = indexedDB.open('/userfs', 21);
     r.onupgradeneeded = () => r.result.createObjectStore('FILE_DATA').createIndex('timestamp', 'timestamp', { unique: false });
@@ -304,6 +304,18 @@ await page.waitForFunction(() => window.erin, { timeout: 20000 });
 await wait(500);
 check(`the old game's save comes over (zone ${await state(() => erin.g.highest_zone())}, ${await state(() => erin.s.name)})`, await state(() => erin.g.highest_zone() >= 4000 && erin.s.name === 'Kevin'));
 await shot('moved');
+// Someone who played on in the old game after this one started: asked once, and the choice can be undone
+await ask(() => { localStorage.removeItem('erin.old.seen'); const d = JSON.parse(erin.g.save_json()); d.highest = d.zone = 41; d.best_ever = 41; d.battle = null; d.monster = null; erin.g.load_json(JSON.stringify(d)); erin.save(); });
+await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => window.erin?.s.window?.kind === 'twosaves', { timeout: 20000 }).catch(() => note('it does not ask about two saves'));
+await shot('w_two_saves');
+await press('Play This One', '.window .old');
+await wait(300);
+check('the old save was chosen', await state(() => erin.g.highest_zone() >= 4000));
+await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => window.erin, { timeout: 20000 });
+await wait(800);
+check('and it is not asked again', await state(() => erin.s.window?.kind !== 'twosaves' && erin.g.highest_zone() >= 4000));
 if (await state(() => 'serviceWorker' in navigator)) {
   await page.waitForFunction(() => navigator.serviceWorker.controller || navigator.serviceWorker.ready.then(() => true), { timeout: 20000 });
   await wait(1500);

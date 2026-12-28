@@ -28,6 +28,14 @@ async function picture(request) {
   const c = await caches.open(PICS);
   const kept = await c.match(request);
   if (kept) return kept;
+  // Until 2026-12-28 the pictures were one folder further up: move what is on the phone already
+  const old = request.url.replace(/\/app\/((pics|shiny)\/)/, '/$1');
+  const moved = old !== request.url && (await c.match(old));
+  if (moved) {
+    await c.put(request, moved.clone());
+    await c.delete(old);
+    return moved;
+  }
   const got = await fetch(request);
   if (got.ok) {
     // An older version of the same picture is not needed any more

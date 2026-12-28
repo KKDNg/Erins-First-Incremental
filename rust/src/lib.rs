@@ -1,11 +1,8 @@
 //! Erin's First Incremental: the rules (`rules.rs`, `mechanics.rs`) and the bot that tests them.
-//! The iPhone app talks to them through `app/wasm`. The first version of the screens, in Godot, uses `node.rs`, which is
-//! only compiled with the `godot` feature.
+//! The app talks to them through `app/wasm`.
 
 pub mod bot;
 pub mod mechanics;
-#[cfg(feature = "godot")]
-mod node;
 pub mod rules;
 
 /// Number for display, rounded down.

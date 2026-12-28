@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Erin's First Incremental</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The game lives in app/, and Home Screens keep that address. This page only leads there. -->
+    <script>location.replace('app/' + location.search + location.hash);</script>
+    <meta http-equiv="refresh" content="0; url=app/" />
+    <style>body { margin: 0; height: 100vh; display: grid; place-items: center; background: #160e08; font: 700 20px system-ui; } a { color: #fbe7b8; }</style>
+  </head>
+  <body><a href="app/">Open Erin's First Incremental</a></body>
+</html>

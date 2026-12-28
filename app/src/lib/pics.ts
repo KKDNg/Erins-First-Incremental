@@ -1,12 +1,10 @@
 import have from '../pictures.json';
 
-/** Where the creature pictures are: next to the app, or one folder up while it lives beside the old game. */
-const AT = import.meta.env.VITE_PICTURES ?? './';
 const pad = (n: number) => String(n).padStart(4, '0');
 
 export const creature = (n: number, shiny = false) => {
   const marks = shiny ? have.shiny : have.pics;
-  return `${AT}${shiny ? 'shiny' : 'pics'}/${pad(n)}.webp?v=${marks.slice(n * 4 - 4, n * 4)}`;
+  return `./${shiny ? 'shiny' : 'pics'}/${pad(n)}.webp?v=${marks.slice(n * 4 - 4, n * 4)}`;
 };
 
 /** "Lt. Surge" is ltsurge.webp, and "Boulder Badge" is boulder.webp. */

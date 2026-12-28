@@ -1,22 +1,21 @@
 # Erin's First Incremental
 
-A Clicker Heroes style incremental game built with **Godot 4.7** and **Rust**.
+A Clicker Heroes style incremental game with real Pokémon mechanics, for the iPhone. It plays by itself and works offline.
 
-**Play it: https://kkdng.github.io/Erins-First-Incremental/** (works on computers and phones)
+**Play it: https://kkdng.github.io/Erins-First-Incremental/app/** (Safari, Share, Add to Home Screen)
 
-1,025 creatures arrive in Pokédex order, one per 10 zones, with a Big timed version on every 10th zone. Beat the Big one and it joins you as a monster; beat its evolution and your monster evolves. Monsters learn real moves. Every generation is a region with 8 gyms, whose badges boost your team, and an Elite Four and Champion at the end.
+1,025 creatures arrive in Pokédex order, one per 10 zones, with a Big timed version on every 10th zone. Beat the Big one and it joins you; beat its evolution and yours evolves. Every generation is a region with 8 gyms, an Elite Four and a Champion.
 
 Personal project, not for public release.
 
 ## Folders
 
-- `images/`: every picture in the game: creatures, type icons and other art (see `images/README.md`)
-- `rust/`: game rules in Rust (GDExtension via [godot-rust](https://godot-rust.github.io)), with tests and a bot that plays the game (its latest report: `docs/BOT_REPORT.md`)
-- `godot/`: the Godot project: screens, animation, touch, saving to the phone
-- `data/`: creature list (real names), type chart, the original made-up names
-- `docs/`: building, handover and roadmap
-- `web/`: the earlier single-file web version, kept as a reference for features still to port
+- `app/`: the app (Svelte and TypeScript), its tests, and `app/wasm`, which lets it use the rules
+- `rust/`: the rules, with tests and a bot that plays the game (its latest report: `docs/BOT_REPORT.md`)
+- `data/`: creatures, moves, abilities, regions and the balance
+- `images/`: every picture (see `images/README.md`)
+- `site/`: the page at the short address, which leads to the app
+- `tools/`: makes the data, the pictures and the sounds
+- `docs/`: handover, roadmap, TODO, building
 
-## How it gets to the website
-
-Every push to `main` runs the **Website** workflow: it builds the Rust rules for the web, exports the Godot project, and publishes it to GitHub Pages. Phone apps can still be built by hand (Actions → Build → Run workflow). See [docs/BUILDING.md](docs/BUILDING.md).
+Every push to `main` tests the game and publishes it. See [docs/BUILDING.md](docs/BUILDING.md).

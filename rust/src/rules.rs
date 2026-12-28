@@ -1,4 +1,4 @@
-//! Erin's First Incremental game rules, with no Godot code in them, so they can be tested with `cargo test`.
+//! Erin's First Incremental game rules, without anything about screens, so they can be tested with `cargo test`.
 //!
 //! - Monster HP grows by a fixed factor per zone, set for each stretch of the Pokédex in `data/balance.json`.
 //!   The Big creature on every 10th zone has 10x HP and a 30 second timer.
@@ -2567,7 +2567,7 @@ fn first_balance_hp(zone: u32) -> f64 {
     first_zones_hp(zone.min(PER)) * 1.2357f64.powi(past(10, 170)) * 1.0648f64.powi(past(170, 670)) * 1.0238f64.powi(past(670, 1510))
 }
 
-/// Godot's JSON writes every number as a float ("40.0"). Turn whole floats back into integers
+/// The first version of the screens (in Godot) wrote every number as a float ("40.0"). Turn whole floats back into integers
 /// so saves edited or rebuilt in GDScript still load. Gold stays a float either way.
 fn whole_floats_to_ints(v: &mut serde_json::Value) {
     match v {
@@ -3950,9 +3950,9 @@ mod tests {
         let back = Game::from_json(&d, &g.to_json()).unwrap();
         assert_eq!((back.gold, &back.heroes, back.zone, back.refunded), (42.0, &g.heroes, 41, false));
         assert_eq!((back.badges, back.battle), (g.badges, g.battle));
-        // Godot writes whole numbers as floats
-        let godot = g.to_json().replace("\"highest\":41", "\"highest\":41.0");
-        assert_eq!(Game::from_json(&d, &godot).unwrap().highest, 41);
+        // The first version wrote whole numbers as floats
+        let floats = g.to_json().replace("\"highest\":41", "\"highest\":41.0");
+        assert_eq!(Game::from_json(&d, &floats).unwrap().highest, 41);
         assert!(Game::from_json(&d, "nonsense").is_none());
     }
 
@@ -3985,7 +3985,7 @@ mod tests {
         let g = Game::from_json(&d, v2).unwrap();
         assert_eq!((numbers(&g), g.zone, g.highest, g.refunded, g.stats.kills), (vec![0, 3, 4], 48, 49, true, 5.0));
         assert!(g.gold > d.hp_base(48));
-        // Version 3, written by Godot, with levels that would be far too strong now
+        // Version 3, with levels that would be far too strong now
         let v3 = r#"{"version":3.0,"zone":131.0,"highest":131.0,"kills":0.0,"gold":5e25,"heroes":[{"number":0,"level":300,"upgrades":0},{"number":3,"level":600,"upgrades":127}],"skills_unlocked":144,"skills":[{"on":0.0,"wait":3.0}],"auto_advance":false,"monster":null,"stats":{"kills":5,"bosses":4,"gold_earned":1.0,"seconds":2.0}}"#;
         let g = Game::from_json(&d, v3).unwrap();
         assert_eq!((g.zone, g.highest, g.auto_advance, g.heroes.len()), (131, 131, false, after(&d, 13).heroes.len()));

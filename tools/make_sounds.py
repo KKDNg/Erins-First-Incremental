@@ -1,4 +1,4 @@
-"""Makes the game's sound effects (godot/sounds/*.wav) from scratch: short, soft, chip-like tones. Needs numpy.
+"""Makes the game's sound effects (app/public/sounds/*.wav) from scratch: short, soft, chip-like tones. Needs numpy.
 
     python3 tools/make_sounds.py
 """
@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 RATE = 32000
-OUT = Path(__file__).resolve().parent.parent / "godot" / "sounds"
+OUT = Path(__file__).resolve().parent.parent / "app" / "public" / "sounds"
 A4 = 440.0
 note = lambda semitones: A4 * 2 ** (semitones / 12)  # from A4
 

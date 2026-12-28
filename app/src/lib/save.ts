@@ -88,16 +88,55 @@ async function oldGame(): Promise<string | null> {
   }
 }
 
+/** What to tell two saves apart by. */
+export type Facts = { zone: number; monsters: number; ascensions: number; seconds: number };
+const facts = (d: Save): Facts => {
+  const x = JSON.parse(d.game);
+  return { zone: Math.max(Number(x.best_ever ?? 1), Number(x.highest ?? 1)), monsters: x.heroes?.length ?? 1, ascensions: Number(x.ascensions ?? 0), seconds: Number(x.stats?.seconds ?? 0) };
+};
+const SEEN = 'erin.old.seen';
+export let other: { text: string; facts: Facts } | null = null;
+
+/** Someone who played on in the old game after trying this one: ask once which of the two to keep. */
+async function lookForOther() {
+  const text = await oldGame();
+  const old = text && read(text);
+  if (!old || localStorage.getItem(SEEN) === String(old.saved_at)) return;
+  const [there, here] = [facts(old), facts(read(saveText())!)];
+  if (there.zone > here.zone || there.ascensions > here.ascensions || there.seconds > here.seconds) {
+    other = { text, facts: there };
+    s.window = { kind: 'twosaves' };
+  } else localStorage.setItem(SEEN, String(old.saved_at));
+}
+/** The answer. The game that was here can still be brought back in Options. */
+export function choose(theOther: boolean) {
+  if (!other) return;
+  const { text } = other;
+  other = null;
+  localStorage.setItem(SEEN, String(read(text)!.saved_at));
+  s.window = null;
+  if (!theOther) return;
+  localStorage.setItem(UNDO, saveText());
+  loadText(text);
+  save();
+  toast('Your game from the old version is here now. Options can undo this once.', 5);
+}
+export const hereFacts = () => facts(read(saveText())!);
+
 export async function load() {
   const copies = [localStorage.getItem(KEY), await store('readonly', (o) => o.get(KEY)).catch(() => null)].filter(Boolean) as string[];
   const best = copies.map((text) => ({ text, d: read(text) })).filter((x) => x.d).sort((a, b) => Number(b.d!.saved_at) - Number(a.d!.saved_at));
-  for (const { text } of best) if (loadText(text)) return after();
+  for (const { text } of best) if (loadText(text)) {
+    after();
+    return lookForOther();
+  }
   if (copies.length) {
     // Something is there that this version cannot read. Put it aside instead of writing over it.
     try { localStorage.setItem('erin.save.unreadable', copies[0]); } catch { broken = true; }
   }
   const old = await oldGame();
   if (old && loadText(old)) {
+    localStorage.setItem(SEEN, String(read(old)!.saved_at));
     toast('Your game came over from the old version. Welcome to the new screen!', 7);
     save();
   }

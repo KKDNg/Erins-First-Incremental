@@ -9,7 +9,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-erins_first_incremental = { path = "../../rust", default-features = false }
+erins_first_incremental = { path = "../../rust" }
 js-sys = "0.3"
 # The wasm-bindgen program that turns the build into JavaScript must have exactly this version (see app/build-wasm.sh).
 wasm-bindgen = "=0.2.131"

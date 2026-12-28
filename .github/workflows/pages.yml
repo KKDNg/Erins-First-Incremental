@@ -1,7 +1,7 @@
 name: Website
 
-# Builds the Godot + Rust game for the web and publishes it to GitHub Pages:
-# https://kkdng.github.io/Erins-First-Incremental/
+# Tests the game, builds it and publishes it to GitHub Pages: https://kkdng.github.io/Erins-First-Incremental/app/
+# That address must stay, because Home Screens keep it. The one above it only leads there.
 
 on:
   push:
@@ -18,9 +18,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GODOT_VERSION: 4.7.1
-  # Must match the Emscripten version Godot's own web build uses (godot/.github/workflows/web_builds.yml).
-  EM_VERSION: 4.0.11
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -42,110 +39,32 @@ jobs:
           cargo run --release --example bot | tee -a "$GITHUB_STEP_SUMMARY"
 
   build:
-    name: Build web version
+    name: Build and test the app
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: emscripten-core/setup-emsdk@v16
-        with:
-          version: ${{ env.EM_VERSION }}
-
-      - name: Rust nightly for the web
-        run: |
-          rustup toolchain install nightly --profile minimal --component rust-src
-          rustup target add wasm32-unknown-emscripten --toolchain nightly
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-          key: web
-
-      - name: Build Rust library (web and Linux)
-        working-directory: rust
-        run: |
-          cargo +nightly build -Zbuild-std=std,panic_abort --release --target wasm32-unknown-emscripten
-          cargo build --release
-          mkdir -p ../godot/bin
-          cp target/wasm32-unknown-emscripten/release/erins_first_incremental.wasm ../godot/bin/erins_first_incremental.web.wasm
-          cp target/release/liberins_first_incremental.so ../godot/bin/liberins_first_incremental.linux.x86_64.so
-          ls -la ../godot/bin
-          # Godot's web player has no WebAssembly exception support: fail early if the library needs it.
-          if strings ../godot/bin/erins_first_incremental.web.wasm | grep -q "__cpp_exception"; then echo "wasm imports __cpp_exception"; exit 1; fi
-
-      - name: Cache Godot and export templates
-        id: godot-cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/godot
-            ~/.local/share/godot/export_templates
-          key: godot-${{ env.GODOT_VERSION }}
-
-      - name: Download Godot and export templates
-        if: steps.godot-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p ~/godot ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
-          cd ~/godot
-          curl -sL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
-          unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot && rm godot.zip
-          curl -sL -o t.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
-          unzip -q t.tpz && mv templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/ && rm -r t.tpz templates
-
-      - name: Copy pictures from images/ into the game
-        run: |
-          python3 -m pip install --quiet --break-system-packages pillow
-          python3 tools/sync_images.py
-
-      - name: Smoke test (game starts, no script errors)
-        working-directory: godot
-        run: |
-          ~/godot/godot --headless --path . --import 2>&1 | tail -3
-          ~/godot/godot --headless --path . --quit-after 300 2>&1 | tee run.log
-          ! grep -E "SCRIPT ERROR|Parse Error" run.log
-
-      - name: Export for web
-        working-directory: godot
-        run: |
-          mkdir -p ../export/web
-          ~/godot/godot --headless --path . --export-release "Web" ../export/web/index.html 2>&1 | tail -20
-          test -s ../export/web/index.html
-          ls -la ../export/web
-          ls ../export/web | grep -q "erins_first_incremental.web.wasm"
-
-      - name: Add creature pictures (downloaded by the game as needed)
-        run: |
-          python3 tools/web_pics.py godot/pics export/web/pics
-          python3 tools/web_pics.py godot/shiny export/web/shiny
-          cp web-app/* export/web/   # so a phone can put it on its home screen
-
-      - name: Play the finished website in Chrome (stops here if it is broken)
-        run: |
-          npm install --no-save --silent puppeteer-core@24
-          node tools/web_check.mjs export/web
-
-      # The iPhone app: https://kkdng.github.io/Erins-First-Incremental/app/ (this address must stay, Home Screens keep it)
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/wasm
           key: app
-      - name: Build the iPhone app
+      - name: Build the app
         run: |
           rustup target add wasm32-unknown-unknown
           V=0.2.131   # the same as in app/wasm/Cargo.lock
           curl -sfL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$V/wasm-bindgen-$V-x86_64-unknown-linux-musl.tar.gz" | tar xz -C /tmp
           export PATH="/tmp/wasm-bindgen-$V-x86_64-unknown-linux-musl:$PATH"
+          python3 -m pip install --quiet --break-system-packages pillow
           python3 tools/app_pics.py
           sh app/build-wasm.sh
           cd app
           npm ci --silent
           npm run check
-          VITE_PICTURES=../ npx vite build   # the creature pictures are shared with the old game
-          rm -r dist/pics dist/shiny
-          cp -r dist ../export/web/app
-      - name: Play the iPhone app like a finger would (stops here if anything is wrong)
+          npx vite build
+          cp -r dist ../site/app
+      - name: Play it like a finger would (stops here if anything is wrong)
         working-directory: app
-        run: START=/app/ node tests/phone.mjs ../export/web /tmp/phone
+        run: START=/app/ node tests/phone.mjs ../site /tmp/phone
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -154,7 +73,7 @@ jobs:
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: export/web
+          path: site
 
   deploy:
     name: Publish to GitHub Pages

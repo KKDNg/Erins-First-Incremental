@@ -1,12 +1,12 @@
 # Roadmap
 
-Last updated: 2026-12-28. Status: **The whole journey is in: nine regions, gyms, leagues and moves. So are weather, abilities, Mega Evolution and the rest of the evening of 2026-12-26. The new iPhone app is ready to try. Next: playing it, and changing what is not fun.**
+Last updated: 2026-12-28. Status: **There is one game now, an iPhone app that works offline, with the whole journey of nine regions in it. Next: playing it on a real iPhone, and changing what is not fun.**
 
 The rule for every step: if it makes the game harder to explain, leave it out.
 
 ## Done: phone version core loop
 
-- [x] Godot 4.7 project with game rules in Rust (godot-rust), tested with `cargo test`
+- [x] Game rules in Rust, tested with `cargo test`
 - [x] Fully idle combat (flat 1 DPS plus the monsters, no tapping), coins flying to the gold counter
 - [x] Creatures as monsters: beat a Big creature and it joins; evolutions replace it and keep its level
 - [x] A Trainer to start with; each monster has its own price and x1/x10/x25/x100/Max buying
@@ -16,7 +16,7 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] Saves on the phone
 - [x] Placeholder creatures drawn by type and family; the owner's own pictures from `images/`
 - [x] A bot that plays the game well and checks the rules on every push; a problem stops the website update
-- [x] GitHub Actions: tests, Android debug APK, iOS Rust library
+- [x] GitHub tests everything before it publishes
 
 ## Done: the journey (2026-12-26)
 
@@ -81,8 +81,8 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [x] Poké, Great, Ultra and Master Balls: a non-luck version of shinies, one for a monster of your choice, all back when you ascend (owner, 2026-12-28)
 - [x] A year of perfect play 24/7 (owner, 2026-12-28)
 - [ ] The owner likes all new mechanics but wants to change how they work: ask what. Idea: gifts, jobs and Who's That Pokémon also give berries and balls
-- [ ] Switch over: once the owner is happy with the new app on the iPhone, the old address leads to it and the Godot version goes
-- [x] Built 2026-12-28. The owner wants Rust with "an appropriate front-end" and asked for advice (2026-12-28). It must become a **personal app that works offline** (owner, same day). Claude's advice: keep the Rust rules, replace Godot by Svelte and TypeScript, packed with Tauri 2. **It will mostly be played on an iPhone, and there will be no desktop view** (owner, same day), so Claude suggests a Home Screen web app that works offline. The owner said yes to the rebuild
+- [x] One game: the old address leads to the app, and the Godot version is gone (owner, 2026-12-28)
+- [x] The front-end the owner asked for: Svelte and TypeScript on top of the Rust rules, as a Home Screen app that works offline (2026-12-28)
 - [ ] Later, says the owner: pictures and music
 
 ## Then: feel like a phone game
@@ -90,7 +90,6 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 - [ ] Haptics
 - [ ] Splash screen (the app icon is there)
 - [ ] Handle notches and very tall or short screens (test on real phones)
-- [ ] Release signing for Android; iPhone via Xcode
 
 ## Later ideas
 

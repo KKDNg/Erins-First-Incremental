@@ -81,6 +81,7 @@ Last updated: 2026-12-28. Claude shows this list at the end of each finished tas
 - [x] Pikachu is always the first partner to choose from (2026-12-28)
 - [x] The type item (Silk Scarf and so on) removed, its points given back (2026-12-28)
 - [x] Max Repel: start further on after ascending (2026-12-28)
+- [x] One game: the old link opens the app, and the old version is gone (2026-12-28)
 
 ## Later (owner asked to be reminded)
 - [ ] Decide: how should the new mechanics change? (the owner likes them all, but wants to change how they work)
@@ -92,7 +93,6 @@ Last updated: 2026-12-28. Claude shows this list at the end of each finished tas
 - [x] Messages have a place of their own and cover nothing (2026-12-28)
 - [ ] Say what to move on the iPhone screen, also on the grid: https://claude.ai/artifact/8NfeduSmcxXtiU8cXfePgG
 - [ ] Try the new app on the iPhone: https://kkdng.github.io/Erins-First-Incremental/app/ , and say what to change
-- [ ] Decide: when does the new app replace the old game?
 - [ ] Last balance pass, once all features are in
 - [ ] Later: pictures and music
 
@@ -101,5 +101,4 @@ Last updated: 2026-12-28. Claude shows this list at the end of each finished tas
 
 ## Known issues to fix at some point
 - [ ] The new app is only tested in Chrome that acts like an iPhone, not on a real one
-- [ ] Move off godot-rust 0.5.0 once a newer version builds for the web
 - [ ] The game data spreadsheet still describes the old rules (types as monsters)
