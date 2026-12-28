@@ -154,9 +154,6 @@ export function handleEvents() {
         play('evolve');
         toast(`${name(e.number)} reached Level ${num(g.master_level())}: x${g.master_boost()} damage!`, 4);
         break;
-      case 'doubled':
-        toast(`${name(e.number)} now does twice the damage!`);
-        break;
     }
   }
   if (points) {

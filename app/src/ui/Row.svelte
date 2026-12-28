@@ -49,9 +49,20 @@
   });
   const types = $derived(n > 0 ? list(g.types_of(n)) : []);
 
+  // Damage doubles every 14 levels (DOUBLE in the rules). It happens so often that only the row itself says so, for a moment.
+  const DOUBLE = 14;
+  let grew = $state(0);
+  let timer = 0;
   function buy() {
+    const was = g.hero_level(i);
     if (!g.buy(i, QTYS[s.qty])) return;
     play('click');
+    const times = Math.floor(g.hero_level(i) / DOUBLE) - Math.floor(was / DOUBLE);
+    if (n > 0 && times > 0) {
+      grew = 2 ** times;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => (grew = 0), 1600);
+    }
     el?.animate([{ filter: 'brightness(1.15)' }, { filter: 'none' }], 300);
     handleEvents();
     refresh();
@@ -82,7 +93,7 @@
       <button class="blue buy" class:long={r.times >= 100} disabled={r.poor} onclick={buy}><span>{r.level === 0 ? 'HIRE' : 'LVL UP'}{r.times === 1 ? '' : ` x${num(r.times)}`}</span><span>{r.price}</span></button>
       <div class="mid">
         <div class="line top"><b class="cut" class:m={r.mega}>{r.mega ? 'Mega ' : ''}{g.name_of(n)}</b>{#each types as t}<Type {t} size={17} />{/each}<span class="lvl">Lvl {num(r.level)}</span></div>
-        <div class="line does"><span class="much">{r.does}</span>
+        <div class="line does"><span class="much" class:grew={grew > 0}>{grew > 0 ? `x${num(grew)} Damage!` : r.does}</span>
           {#if r.virus}<button class="tag" style="color:#b01a68" onclick={() => toast('Pokérus: +50% Damage Until You Ascend', 3)}>PKRS</button>{/if}
           {#if r.eggs > 0}<button class="tag" onclick={() => toast(`Hatched x${r!.eggs}: +${r!.eggs * g.egg_percent()}% Damage`, 3)}><Icon name="egg" size={16} />{r.eggs > 1 ? `x${r.eggs}` : ''}</button>{/if}
           {#if r.shiny > 0}<button class="tag star" onclick={() => toast(`Found Shiny ${r!.shiny === 1 ? 'Once' : `${r!.shiny} Times`}\nx${r!.shiny + 1} Damage`, 3)}><Icon name="sparkle" size={11} />x{r.shiny}</button>{/if}
@@ -115,6 +126,7 @@
   .lvl { margin-left: auto; font-size: 14px; white-space: nowrap; }
   .does { min-height: 19px; flex-wrap: wrap; row-gap: 1px; font-size: 13px; color: var(--soft); gap: 4px; }
   .much { margin-right: auto; white-space: nowrap; }
+  .grew { color: var(--green); font-weight: 800; font-size: 14px; }
   .tag { position: relative; min-height: 0; height: 18px; padding: 0 2px; border: 0; background: none; color: var(--ink); font-size: 12px; font-weight: 800; display: flex; align-items: center; }
   .tag::after { content: ''; position: absolute; inset: -7px -3px; }
   .star { background: #8a3a00; color: #fff; border-radius: 8px; padding: 0 5px; gap: 2px; }

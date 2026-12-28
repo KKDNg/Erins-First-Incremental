@@ -49,7 +49,7 @@ async function look(name) {
       const box = b.closest('.scroll')?.getBoundingClientRect();
       if (y < 0 || y > h || (box && (y < box.top || y > box.bottom)) || b.className.includes?.('about')) continue;
       const hit = document.elementFromPoint(x, y);
-      if (hit && !b.contains(hit) && !hit.closest('.toast') && !hit.contains(b)) out.push(`something lies over "${label}": ${hit.className || hit.tagName}`);
+      if (hit && !b.contains(hit) && !hit.contains(b)) out.push(`something lies over "${label}": ${hit.className || hit.tagName}`);
       if (b.scrollWidth > b.clientWidth + 2 && b.textContent.trim() && !b.querySelector('.cut') && !b.matches('.tag, .gem') && !b.classList.contains('all')) out.push(`"${label}" does not fit its button (${b.scrollWidth} of ${b.clientWidth})`);
     }
     for (const e of (top ?? document).querySelectorAll('span, b, small, p, div')) {
@@ -169,7 +169,17 @@ await shot('berry_grows');
 await ask(() => { const d = JSON.parse(erin.g.save_json()); d.gifts = 2; d.quiz_wait = 0; d.roamer = { number: 150, left: 1, max: 0 }; d.roam_wait = 0; d.patch[0].left = 0; erin.g.load_json(JSON.stringify(d)); erin.s.hints = ['gift', 'quiz', 'roamer', 'berries', 'party', 'nature', 'weather', 'jobs', 'ascend', 'tired', 'tower', 'mega']; erin.s.monster++; erin.refresh(); });
 await tab('Monsters');
 await wait(500);
+await ask(() => { const r = document.querySelectorAll('article .buy')[1]; r.scrollIntoView({ block: 'center' }); });
+await wait(200);
+await ask(() => { erin.g.add_gold(1e60); erin.refresh(); });
+await wait(100);
+await ask(() => { const b = document.querySelectorAll('article .buy')[1]; b.click(); b.click(); });
+await wait(100);
+check('a row says when its damage doubled', await state(() => !!document.querySelector('.grew')));
+await shot('doubled');
+await press('Learn');
 await shot('stage_full');
+check('a message covers nothing', await state(() => { const t = document.querySelector('.toast')?.getBoundingClientRect(); return !!t && document.querySelector('main').getBoundingClientRect().bottom <= t.top && t.bottom <= document.querySelector('nav').getBoundingClientRect().top + 1; }));
 await press('2 Gifts');
 check('one gift left', (await state(() => erin.g.gifts())) === 1);
 await press("?Who's That?");

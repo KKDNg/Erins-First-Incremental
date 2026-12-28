@@ -22,7 +22,7 @@
   <Gold />
   <Stage />
   <main><Page /></main>
-  <div class="low"><Toast /></div>
+  <Toast />
   <Tabs />
   <Windows />
 </div>
@@ -33,7 +33,6 @@
     display: flex; flex-direction: column; padding: max(6px, env(safe-area-inset-top)) 0 max(6px, calc(env(safe-area-inset-bottom) - 8px));
   }
   main { flex: 1; min-height: 0; margin: 5px 4px 0; background: var(--paper); border: 2.5px solid var(--edge); border-radius: 13px; display: flex; flex-direction: column; overflow: hidden; }
-  .low { position: relative; flex: none; height: 0; }
   /* On a computer it keeps the shape of a phone */
   @media (min-width: 500px) and (min-height: 700px) { .phone { border-radius: 26px; box-shadow: 0 0 0 9px #0b0704, 0 0 60px #000; max-height: min(932px, calc(100% - 24px)); padding-top: 12px; } }
 </style>
