@@ -65,6 +65,9 @@ jobs:
       - name: Play it like a finger would (stops here if anything is wrong)
         working-directory: app
         run: START=/app/ node tests/phone.mjs ../site /tmp/phone
+      - name: Press random buttons all through the journey
+        working-directory: app
+        run: node tests/monkey.mjs dist 200 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

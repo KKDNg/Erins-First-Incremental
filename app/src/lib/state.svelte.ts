@@ -8,12 +8,16 @@ export const g = new Bridge();
 
 export type Page = 'monsters' | 'gyms' | 'jobs' | 'ascend' | 'more' | 'berries' | 'dex' | 'shiny' | 'keys' | 'balls';
 export type Window =
-  | { kind: 'partner' | 'quiz' | 'options' | 'help' | 'card' | 'medals' | 'hall' | 'ascend' | 'rename' | 'offline' | 'twosaves' }
+  | { kind: 'partner' | 'quiz' | 'options' | 'help' | 'card' | 'medals' | 'hall' | 'ascend' | 'rename' | 'offline' | 'twosaves' | 'days' | 'finale' }
+  | { kind: 'welcome'; away: Away }
   | { kind: 'ready'; region: number; who: number }
   | { kind: 'pick'; job: number; title: string }
   | { kind: 'plant'; plot: number }
   | { kind: 'hatched'; number: number }
   | { kind: 'entry'; number: number };
+
+/** What happened while the game was closed. */
+export type Away = { seconds: number; gold: number; zones: number; points: number; joined: number[]; shinies: number[] };
 
 export const QTYS = [1, 10, 25, 100, 0]; // 0 = Max
 export const GYMS = 8;

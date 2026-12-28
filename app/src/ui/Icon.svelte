@@ -6,7 +6,7 @@
 </script>
 
 {#snippet leaves(x: number, y: number, k: number)}
-  <path d="M{x} {y}l{-4 * k} {-4 * k}l{-5 * k} {0.5 * k}l{4 * k} {4 * k}z" fill="#4f9a3c" /><path d="M{x} {y}l{4 * k} {-4 * k}l{5 * k} {0.5 * k}l{-4 * k} {4 * k}z" fill="#66b54c" />
+  <path d="M{x} {y}l{-4 * k} {-4 * k}l{-5 * k} {0.5 * k}l{4 * k} {4 * k}z" fill="#4f9a3c" stroke="none" /><path d="M{x} {y}l{4 * k} {-4 * k}l{5 * k} {0.5 * k}l{-4 * k} {4 * k}z" fill="#66b54c" stroke="none" />
 {/snippet}
 {#snippet fruit(x: number, y: number, r: number)}
   <circle cx={x} cy={y} {r} fill={berry} stroke="#0004" stroke-width="1.2" /><circle cx={x - r * 0.33} cy={y - r * 0.35} r={r * 0.26} fill="#fff9" />{@render leaves(x, y - r * 0.8, r / 9)}

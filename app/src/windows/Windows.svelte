@@ -2,7 +2,9 @@
   import { s } from '../lib/state.svelte';
   import Ascend from './AskAscend.svelte';
   import Card from './Card.svelte';
+  import Days from './Days.svelte';
   import Entry from './Entry.svelte';
+  import Finale from './Finale.svelte';
   import Hall from './Hall.svelte';
   import Hatched from './Hatched.svelte';
   import Help from './Help.svelte';
@@ -15,8 +17,9 @@
   import Quiz from './Quiz.svelte';
   import Ready from './Ready.svelte';
   import TwoSaves from './TwoSaves.svelte';
+  import Welcome from './Welcome.svelte';
   import Rename from './Rename.svelte';
-  const all: Record<string, any> = { ascend: Ascend, card: Card, entry: Entry, hall: Hall, hatched: Hatched, help: Help, medals: Medals, offline: Offline, options: Options, partner: Partner, pick: Pick, plant: Plant, quiz: Quiz, ready: Ready, rename: Rename, twosaves: TwoSaves };
+  const all: Record<string, any> = { ascend: Ascend, card: Card, entry: Entry, hall: Hall, hatched: Hatched, help: Help, medals: Medals, offline: Offline, options: Options, partner: Partner, pick: Pick, plant: Plant, quiz: Quiz, ready: Ready, rename: Rename, twosaves: TwoSaves, days: Days, finale: Finale, welcome: Welcome };
   const What = $derived(s.window ? all[s.window.kind] : null);
   let shown = $state(0); // a press that opened the window does not close it again
   $effect(() => { if (s.window) shown = performance.now(); });

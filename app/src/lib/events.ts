@@ -113,6 +113,7 @@ export function handleEvents() {
           const ball = g.ball_from(e.who);
           news = `You beat ${g.trainer_name(e.region, e.who)} and won the ${g.trainer_prize(e.region, e.who)}!\n${g.prize_text(e.region, e.who)}${ball >= 0 ? `\nPlus ${ball === 2 ? 'an' : 'a'} ${g.ball_name(ball)}: x${g.ball_boost(ball)} damage for one monster!` : ''}`;
           hold = ball >= 0 ? 7 : 5;
+          if (e.who === CHAMPION && e.region === g.region_count() - 1) s.window = { kind: 'finale' };
           if (e.who === CHAMPION) champion = `\nYou also got the ${g.key_item_name(e.region)}: ${g.key_item_text(e.region)}\nPlus a ${g.ball_name(3)}: x${g.ball_boost(3)} damage for one monster!`;
         } else if (e.who < GYMS) {
           news = `You beat ${g.trainer_name(e.region, e.who)} again! ${g.trainer_prize(e.region, e.who)} x${g.times_won(e.region, e.who)}\n${g.prize_text(e.region, e.who)}`;
@@ -185,7 +186,12 @@ export function timeAway(seconds: number) {
   const shinies = list(got.shinies).map(name);
   if (seconds < 60 && !shinies.length) return;
   const here = Array.from({ length: g.hero_count() }, (_, i) => g.hero_number(i));
-  let joined = here.filter((n) => list(got.joined).includes(n)).map(name);
+  const fresh = here.filter((n) => list(got.joined).includes(n));
+  if (seconds >= 600 && (!s.window || s.window.kind === 'welcome')) {
+    s.window = { kind: 'welcome', away: { seconds, gold: got.gold, zones: got.zones, points: got.points, joined: fresh, shinies: list(got.shinies) } };
+    return;
+  }
+  let joined = fresh.map(name);
   if (joined.length > 3) joined = [...joined.slice(-2), `${joined.length - 2} More`];
   const lines = [`Welcome back! Your team kept going for ${longTime(seconds)}.`];
   if (got.gold > 0) lines.push(`Gold: +${num(got.gold)}`);
@@ -212,7 +218,7 @@ const HINTS: Record<string, [string, () => boolean]> = {
   balls: ['A ball! Press the ball at the bottom, and give it to the monster you like best.', () => [0, 1, 2, 3].some((k) => g.balls_free(k) > 0)],
   tower: ['The Battle Tower is open! You find it under Gyms. Every floor pays Battle Points once.', () => g.has_tower()],
   quiz: ["Who's That Pokémon? Press the question mark and name the shadow. Right answers pay gold.", () => g.quiz().length > 0],
-  tired: ['Stuck? A Big one loses 1% of its HP for every hour it stands in your way. Try again later!', () => g.tired_percent() >= 1],
+  tired: ['Stuck? Whoever stands in your way loses 2% of its HP every hour. Try again later!', () => g.tired_percent() >= 2 || g.trainers_tired_percent(g.at_league()) >= 2],
 };
 
 export function lookForHints() {

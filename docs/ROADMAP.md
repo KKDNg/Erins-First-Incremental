@@ -88,12 +88,13 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 ## Then: feel like a phone game
 
 - [ ] Haptics
-- [ ] Splash screen (the app icon is there)
+- [x] App icon and opening pictures (2026-12-28)
+- [x] Welcome Back window, a finale, and daily copies of the save (2026-12-28)
+- [x] Walls get tired everywhere, so nobody waits for months (2026-12-28)
 - [ ] Handle notches and very tall or short screens (test on real phones)
 
 ## Later ideas
 
-- [ ] Port the game data spreadsheet so creatures and rules can be edited without code
 - [ ] Try it: keep 1 of 3 random perks after each restart
 - [ ] A daily challenge that is the same for everyone
 

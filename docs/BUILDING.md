@@ -29,3 +29,12 @@ cargo run --release --example dump ../app/tests/saves   # new test saves, after 
 ```
 
 `tools/data/make_data.py` makes most of `data/` from the PokeAPI CSV files and the lists beside it. `tools/make_sounds.py` makes the sounds. `tools/flat_balls.py` made the ball pictures flat.
+
+## The game data spreadsheet
+
+```sh
+node tools/game_data.mjs > /tmp/game.json                    # the built rules tell about themselves (after app/build-wasm.sh)
+python3 tools/game_data.py /tmp/game.json "Game Data.xlsx"   # needs openpyxl
+```
+
+Bring the file into the [Sheet](https://claude.ai/artifact/Akvsm3kgqujyBGkieRDoUS) and delete the tabs it replaces. When the owner changed yellow cells there, read those first and put them into `data/` or the rules. The Journey tab's days are typed into `tools/game_data.py`.

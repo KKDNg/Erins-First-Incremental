@@ -31,6 +31,45 @@ export function save() {
   const text = saveText();
   try { localStorage.setItem(KEY, text); } catch { /* full or not allowed: the second copy has it */ }
   store('readwrite', (o) => o.put(text, KEY)).catch(() => {});
+  keepDay(text);
+}
+
+// ----- one copy a day, for when something goes wrong -----
+
+const DAY = 'day.';
+const DAYS = 7;
+const today = () => { const d = new Date(); return `${DAY}${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+let kept = '';
+/** The first save of every day stays for a week. */
+function keepDay(text: string) {
+  const key = today();
+  if (kept === key) return;
+  kept = key;
+  store('readonly', (o) => o.getAllKeys()).then((all) => {
+    const days = all.map(String).filter((k) => k.startsWith(DAY)).sort();
+    if (days.includes(key)) return;
+    days.slice(0, Math.max(0, days.length + 1 - DAYS)).forEach((k) => store('readwrite', (o) => o.delete(k)).catch(() => {}));
+    return store('readwrite', (o) => o.put(text, key));
+  }).catch(() => {});
+}
+export async function days(): Promise<{ day: string; text: string; facts: Facts }[]> {
+  const all = (await store('readonly', (o) => o.getAllKeys())).map(String).filter((k) => k.startsWith(DAY)).sort().reverse();
+  const out = [];
+  for (const key of all) {
+    const text = String(await store('readonly', (o) => o.get(key)));
+    const d = read(text);
+    if (d) out.push({ day: key.slice(DAY.length), text, facts: facts(d) });
+  }
+  return out;
+}
+export function goBackTo(text: string) {
+  localStorage.setItem(UNDO, saveText());
+  // The time since then is not played again
+  const d = read(text)!;
+  if (!loadText(JSON.stringify({ ...d, saved_at: seconds() }))) return toast('That day could not be loaded.', 4);
+  save();
+  s.window = null;
+  toast('Your game is back to that day. Options can undo this once.', 5);
 }
 
 type Save = { game: string; saved_at?: number; name?: string; hints?: string[] };
@@ -127,6 +166,7 @@ export async function load() {
   const copies = [localStorage.getItem(KEY), await store('readonly', (o) => o.get(KEY)).catch(() => null)].filter(Boolean) as string[];
   const best = copies.map((text) => ({ text, d: read(text) })).filter((x) => x.d).sort((a, b) => Number(b.d!.saved_at) - Number(a.d!.saved_at));
   for (const { text } of best) if (loadText(text)) {
+    keepDay(text);
     after();
     return lookForOther();
   }

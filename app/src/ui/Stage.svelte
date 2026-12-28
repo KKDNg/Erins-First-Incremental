@@ -95,7 +95,7 @@
 
   {#if gifts > 0}<button class="pop left one" style="background:#2f7a45" onclick={act(() => g.open_gift())}><Icon name="gift" size={36} />{gifts === 1 ? 'Gift' : `${gifts} Gifts`}</button>{/if}
   {#if quiz}<button class="pop left two" style="background:#2355b8" onclick={() => (s.window = { kind: 'quiz' })}><i>?</i>Who's That?</button>{/if}
-  {#if roamer > 0}<button class="pop right one glow" style="background:#4e2a85" onclick={() => (s.window = { kind: 'ready', region: ROAMER, who: 0 })}><img src={creature(roamer)} alt="" />{live(() => g.roamer_left()) >= 100 ? 'Legendary' : `${live(() => g.roamer_left())}% HP`}</button>{/if}
+  {#if roamer > 0}<button class="pop right one glow" style="background:#4e2a85" onclick={() => (s.window = { kind: 'ready', region: ROAMER, who: 0 })}><img src={creature(roamer)} alt="" />{live(() => g.roamer_left()) >= 100 ? 'Legendary' : `${live(() => g.roamer_left())}% HP`}{#if live(() => g.roamers()) > 1}<em>{live(() => g.roamers())}</em>{/if}</button>{/if}
 
   <div class="hp">
     <div class="line"><span class="cut" class:shiny>{name}</span>{#each types as t}<Type {t} size={17} />{/each}<span class="grow"></span>{#if tired > 0}<small>-{tired}%</small>{/if}<b>{hp} HP</b><em>{state}</em></div>
@@ -130,6 +130,7 @@
   .pop i { font: 800 30px/1 Nunito, sans-serif; color: #ffd34d; }
   .pop :global(svg) { max-height: 60%; }
   .left { left: 6px; } .right { right: 6px; } .one { top: 51px; } .two { top: calc(51px + (100% - 106px) / 2 + 4px); }
+  .pop em { position: absolute; left: -5px; top: -5px; min-width: 20px; padding: 0 4px; border-radius: 10px; background: #cc3527; font: 800 12.5px/20px Nunito, sans-serif; }
   .glow { animation: glow 2.2s ease-in-out infinite; }
   @keyframes glow { 50% { filter: brightness(1.22); } }
   .about { position: absolute; left: 118px; right: 118px; top: 104px; bottom: 50px; background: none; border: 0; min-height: 0; }

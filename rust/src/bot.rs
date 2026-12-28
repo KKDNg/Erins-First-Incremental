@@ -507,6 +507,9 @@ struct Plans {
 /// Big ones that have got tired enough.
 const LOOK_UP: f64 = 600.0;
 
+/// The best zone pays most, so even slow wins there are worth it; but not so slow that it forgets to look around.
+const SLOW_WIN: f64 = 300.0;
+
 impl Run {
     /// When the last Big creature was beaten.
     fn last_stop(&self) -> f64 {
@@ -908,6 +911,48 @@ impl Run {
         self.watch.that(ok, || "the Battle Points could not all be spent".into());
     }
 
+    /// Fight the Big creature in the way, knowing that the team is strong enough.
+    fn beat_big_one(&mut self, d: &Data) {
+        self.game.zone = self.game.highest;
+        self.game.monster = None;
+        let before = self.game.heroes.len() + self.game.badges.len();
+        let top = self.game.highest;
+        while self.game.highest == top && self.game.at_league(d).is_none() {
+            let ev = self.step(d, self.game.next_moment(d));
+            if ev.iter().any(|e| matches!(e, Event::BossFailed { .. })) {
+                self.watch.that(false, || format!("the bot had enough damage for zone {top} but still lost ({before})"));
+                break;
+            }
+        }
+        self.step(d, DEATH_TIME);
+    }
+
+    /// The game goes on while nobody looks, with Auto on: zone after zone until a Big one is too strong.
+    fn go_on_alone(&mut self, d: &Data) {
+        let back = self.seconds + self.every;
+        while self.seconds < back {
+            let g = &self.game;
+            let b = g.boosts(d);
+            if !is_boss(g.highest) {
+                if self.seconds + g.farm_with(d, g.highest, &b).1 * g.kills_needed() as f64 > back {
+                    break;
+                }
+                self.seconds += self.game.sweep_zone(d, &b, &mut vec![]);
+            } else if g.at_league(d).is_none() && self.can_win(d) {
+                self.beat_big_one(d);
+            } else {
+                break;
+            }
+        }
+        let rest = (back - self.seconds).max(0.0);
+        let mut quiet = self.game.clone(); // what is running now is over long before the next session
+        (quiet.x_attack, quiet.treats) = (0.0, Default::default());
+        let rate = self.gold_rate(d, self.farm_zone(), &quiet.boosts(d));
+        self.game.earn(d, rate * rest, rest);
+        self.game.look_for_virus(self.every / (APPEAR + DEATH_TIME), &mut vec![]);
+        self.seconds += rest;
+    }
+
     /// Play until `done`, skipping ahead while farming. Stops early at `limit` seconds.
     pub fn play_ahead(&mut self, d: &Data, done: impl Fn(&Game) -> bool, limit: f64) {
         self.game.auto_advance = false;
@@ -926,7 +971,7 @@ impl Run {
             let boss_next = is_boss(g.highest) && g.at_league(d).is_none();
             let calm = g.boosts(d);
             if fight.is_none() && !is_boss(g.highest) {
-                if g.farm_with(d, g.highest, &calm).1 < 60.0 {
+                if g.farm_with(d, g.highest, &calm).1 < SLOW_WIN {
                     let mut ev = vec![];
                     self.seconds += self.game.sweep_zone(d, &calm, &mut ev);
                     continue;
@@ -940,18 +985,7 @@ impl Run {
                 continue;
             }
             if boss_next && self.can_win(d) {
-                self.game.zone = self.game.highest;
-                self.game.monster = None;
-                let before = self.game.heroes.len() + self.game.badges.len();
-                let top = self.game.highest;
-                while self.game.highest == top && self.game.at_league(d).is_none() {
-                    let ev = self.step(d, self.game.next_moment(d));
-                    if ev.iter().any(|e| matches!(e, Event::BossFailed { .. })) {
-                        self.watch.that(false, || format!("the bot had enough damage for zone {top} but still lost ({before})"));
-                        break;
-                    }
-                }
-                self.step(d, DEATH_TIME);
+                self.beat_big_one(d);
                 continue;
             }
             if self.wants_to_ascend() {
@@ -965,12 +999,7 @@ impl Run {
                 continue;
             }
             if self.every > 0.0 && self.seconds >= self.until {
-                let mut quiet = self.game.clone(); // what is running now is over long before the next session
-                (quiet.x_attack, quiet.treats) = (0.0, Default::default());
-                let rate = self.gold_rate(d, self.farm_zone(), &quiet.boosts(d));
-                self.game.earn(d, rate * self.every, self.every);
-                self.game.look_for_virus(self.every / (APPEAR + DEATH_TIME), &mut vec![]);
-                self.seconds += self.every;
+                self.go_on_alone(d);
                 self.until = self.seconds + SESSION;
                 self.collect(d);
                 continue;

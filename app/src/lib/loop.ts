@@ -11,6 +11,7 @@ function frame() {
   requestAnimationFrame(frame);
   const t = Date.now() / 1000;
   const dt = t - last;
+  if (dt >= 0 && dt < 0.028) return; // 30 times a second is smooth enough, and easier on the battery
   last = t;
   // A hidden page or a sleeping phone stops the game: make up for the time it missed.
   if (dt > 5) timeAway(dt);

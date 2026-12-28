@@ -16,6 +16,9 @@ const LEAGUE_SHARE: f64 = 0.1;
 /// keep a wall (a legendary, or types the team is bad against) from taking weeks, because the rest makes up for it.
 const KANTO: [u32; 5] = [17, 42, 67, 109, 151];
 const STRETCH: u32 = 36;
+/// The first Pokémon take about as long whatever their HP does, because creatures need a moment to appear. So keep the
+/// numbers small there: without this they reached 1e35 in the first 12 minutes.
+const FIRST_GROWTH: f64 = 1.25;
 
 /// When the first `n` Pokémon should be beaten. Nearly the third power, so Pokémon number n takes about 0.09 n^2
 /// seconds; the small straight part keeps the very first ones from flying by.
@@ -91,7 +94,7 @@ fn main() {
         for &s in &stretches {
             let limit = target(s as f64) - league_time * (target(s as f64) - from) / (to - from);
             d.balance.growth.push((s, 1.0));
-            let (g, run) = largest(1.0, if s <= 17 { 1.8 } else { 1.2 }, 4, |g| {
+            let (g, run) = largest(1.0, if s <= 17 { FIRST_GROWTH } else { 1.2 }, 4, |g| {
                 d.balance.growth.last_mut().unwrap().1 = g;
                 d.apply_balance();
                 let done = |x: &Game| if s == end { x.at_league(&d) == Some(r) && x.badges[r] & 0xff == 0xff } else { x.highest > s * PER };

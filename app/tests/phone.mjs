@@ -218,6 +218,24 @@ check('Brock is beaten', await state(() => erin.g.has_badge(0, 0)));
 await wait(300);
 await shot('badge');
 
+// ----- three roaming legendaries can wait
+await load(1600);
+await ask(() => { const d = JSON.parse(erin.g.save_json()); d.roamer = { number: 150, left: 1, max: 0 }; d.roam_wait = 0; d.roamers_behind = 2; erin.g.load_json(JSON.stringify(d)); erin.refresh(); });
+await wait(200);
+check('three legendaries wait', await state(() => erin.g.roamers() === 3));
+
+// ----- coming back after a night
+await ask((g) => { erin.s.window = null; return erin.loadText(JSON.stringify({ game: g, saved_at: Date.now() / 1000 - 9 * 3600, name: 'Erin', hints: [] })); }, readFileSync(new URL('./saves/z1600.json', import.meta.url), 'utf8'));
+await wait(900);
+await shot('w_welcome');
+check('it says what happened while away', await state(() => erin.s.window?.kind === 'welcome' && document.querySelector('.window').textContent.includes('9 hours')));
+await press('Go On', '.window');
+check('and goes on', (await state(() => erin.s.window)) === null);
+await ask(() => (erin.s.window = { kind: 'finale' }));
+await wait(200);
+await shot('w_finale');
+await press('Keep Playing', '.window');
+
 // ----- balls
 await load(1600);
 await ask(() => { const d = JSON.parse(erin.g.save_json()); d.heroes.forEach((h) => delete h.ball); erin.g.load_json(JSON.stringify(d)); erin.refresh(); });
@@ -281,6 +299,14 @@ await ask(() => erin.save());
 await page.reload({ waitUntil: 'load' });
 await page.waitForFunction(() => window.erin);
 check('the save survives closing', (await state(() => erin.g.highest_zone())) >= 330);
+await wait(300);
+await ask(() => (erin.s.window = { kind: 'days' }));
+await wait(400);
+await shot('w_days');
+await ask(() => { erin.g.add_gold(1e300); erin.refresh(); });
+await press('Go Back', '.window .card');
+await press('Sure?', '.window .card');
+check('an earlier day comes back', await state(() => erin.g.gold() < 1e299 && erin.s.window === null));
 const old = readFileSync(new URL('./saves/z4000.json', import.meta.url), 'utf8');
 await ask(async (game) => {
   // What the first version of the game left behind in the browser

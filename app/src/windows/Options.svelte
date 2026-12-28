@@ -19,6 +19,7 @@
   <h3>Backup</h3>
   <p class="note">Your game is saved on this device only. Keep a backup file now and then, or use one to move to another device.</p>
   <div class="foot"><button onclick={backUp}>Save A Backup</button><button onclick={() => file?.click()}>Load A Backup</button></div>
+  <button onclick={() => (s.window = { kind: 'days' })}>Go Back To An Earlier Day</button>
   <input bind:this={file} type="file" accept=".json,application/json" hidden onchange={() => file?.files?.[0] && restore(file.files[0])} />
   <h3>Statistics</h3>
   <dl>{#each facts as [k, v]}<div><dt>{k}</dt><dd>{v}</dd></div>{/each}</dl>

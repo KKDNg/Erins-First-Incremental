@@ -606,7 +606,7 @@ impl Bridge {
             rules::AMULET_COIN => format!("+{percent}% Gold"),
             rules::SCOPE_LENS => format!("+{percent}% Critical Damage"),
             rules::MAX_REPEL if each => format!("Start {x:.0} Zones Further On"),
-            rules::MAX_REPEL => format!("Start At Zone {} After Ascending", self.game.start_zone()),
+            rules::MAX_REPEL => format!("Start At Zone {} After Ascending", format_number(self.game.start_zone() as f64)),
             rules::FOCUS_BAND => format!("+{x:.0}s To Beat Big Ones And Trainers"),
             rules::POWER_HERB => format!("Berries Ripen {percent}% Sooner"),
             rules::SHINY_CHARM => format!("+{percent}% Shiny Chance"),
@@ -614,7 +614,7 @@ impl Bridge {
             rules::LUCKY_EGG => format!("-{percent}% On All Gold Prices"),
             rules::LUCK_INCENSE => format!("{percent}% Chance Of x10 Gold"),
             rules::EXP_SHARE => format!("+{x:.0} Poké Job{} At A Time", if x == 1.0 { "" } else { "s" }),
-            rules::QUICK_CLAW => format!("{x:.0} Fewer Wins Per Zone"),
+            rules::QUICK_CLAW => format!("{x:.0} Win{} Fewer Per Zone", if x == 1.0 { "" } else { "s" }),
             _ => {
                 // These multiply with every level
                 let times = (1.0 + rules::ITEM_ADDS[i]).powf(if each { 1.0 } else { self.game.items[i] });
@@ -961,6 +961,10 @@ impl Bridge {
     pub fn tired_percent(&self) -> i32 {
         (self.game.tired() * 100.0).floor() as i32
     }
+    /// The same for a region's gym leaders and Elite Four.
+    pub fn trainers_tired_percent(&self, r: i32) -> i32 {
+        (self.game.tired_trainers(&self.data, r.max(0) as usize) * 100.0).floor() as i32
+    }
     /// How many jobs are done and wait to be collected.
     pub fn jobs_done(&self) -> i32 {
         self.game.jobs.iter().filter(|j| !j.team.is_empty() && j.left <= 0.0).count() as i32
@@ -1291,6 +1295,10 @@ impl Bridge {
     /// How much of its HP it has left, in percent (rounded up).
     pub fn roamer_left(&self) -> i32 {
         self.game.roamer.map_or(100, |r| (r.left * 100.0 - 1e-6).ceil() as i32)
+    }
+    /// How many wait for you: the one that is near, and the ones behind it.
+    pub fn roamers(&self) -> i32 {
+        self.game.roamer_near().map_or(0, |_| 1 + self.game.roamers_behind as i32)
     }
     pub fn fight_roamer(&mut self) -> bool {
         self.game.fight_roamer(&self.data, &mut self.events)

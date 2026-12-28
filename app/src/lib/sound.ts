@@ -16,6 +16,8 @@ export function setVolume(v: number) {
 /** Phones only allow sound after the first press. */
 export async function wake() {
   if (!context) {
+    // Next to your own music, not instead of it, and quiet when the phone is
+    if ('audioSession' in navigator) (navigator as any).audioSession.type = 'ambient';
     context = new AudioContext();
     for (const n of NAMES) {
       fetch(`./sounds/${n}.wav`).then((r) => r.arrayBuffer()).then((b) => context!.decodeAudioData(b)).then((b) => buffers.set(n, b)).catch(() => {});

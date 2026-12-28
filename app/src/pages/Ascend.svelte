@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { item } from '../lib/pics';
   import { g, live, num, QTYS, refresh, s } from '../lib/state.svelte';
   import { play } from '../lib/sound';
   import { s_ } from '../lib/text';
+  import Glyph from '../ui/Glyph.svelte';
   const COLOURS = ['#b0427a', '#b97d08', '#66727d', '#3f8a49', '#c2502e', '#4d7f26', '#3f79c9', '#8c3b2e', '#478a42', '#9a7220', '#73777f', '#a8324a', '#4f6fb0', '#2c78b2'];
   const own = $derived(live(() => g.points()));
   const waiting = $derived(live(() => g.points_waiting()));
@@ -32,12 +32,11 @@
   <div class="scroll stack">
     <p class="note">From zone 100 on, Big ones have a {Math.round(live(() => g.points_chance()))}% chance to carry more points, and roaming legendaries bring some too. Held items are yours for good.</p>
     {#each items as x, i (i)}
-      {@const pic = item(x.name)}
       <div class="card item">
         <div class="line">
           <button class="blue" disabled={x.done || x.poor} onclick={() => buy(i)}>{#if x.done}MAX{:else}LVL UP{x.times === 1 ? '' : ` x${num(x.times)}`}<br />{num(x.price)} BP{/if}</button>
           <div class="grow"><div class="line name"><b class="cut">{x.name}</b><span>Lvl {num(x.level)}</span></div><div class="text">{x.text}</div></div>
-          {#if pic}<img src={pic} alt="" width="42" height="42" />{:else}<i style="background:{COLOURS[i]}">{x.name[0]}</i>{/if}
+          <Glyph name={x.name} colour={COLOURS[i]} />
         </div>
       </div>
     {/each}
@@ -54,6 +53,4 @@
   .item .blue { flex: 0 0 92px; height: 52px; padding: 0 2px; font-size: 14px; font-weight: 800; }
   .name { font-size: 16.5px; } .name b { flex: 1; color: var(--purple); font-weight: 800; } .name span { font-size: 14px; }
   .text { font-size: 13.5px; color: var(--soft); }
-  i { flex: 0 0 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; color: #fff; font: 800 20px Nunito, sans-serif; border: 3px solid #0004; }
-  img { object-fit: contain; }
 </style>

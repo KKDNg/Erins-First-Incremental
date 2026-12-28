@@ -22,10 +22,10 @@
     ['Balls', 'The 1st, 4th and 8th gym of every region and its Champion each give you a ball, once. Press the ball at the bottom and give one to a monster: it does x1.25, x1.5, x2 or x3 damage. One ball for each monster. They all come back to you when you ascend.', list([0, 1, 2, 3]).some((k) => g.balls(k) > 0)],
     ['Key Items', "Every region's Champion gives you one, and you keep it for good. It works by itself: there is nothing to switch on.", g.has_key_items()],
     ['Mega Evolution', `The Key Stone lets one monster Mega Evolve for x${g.mega_boost()} damage. Press the round M on its picture. Only the ones that can in the games have it.`, g.has_key_stone()],
-    ['Roaming Legendaries', 'One comes near every hour or two and waits until you fight it. If it gets away it stays hurt, so try again later.', zone > 100 || again],
+    ['Roaming Legendaries', 'One comes near every hour or two. Up to three wait until you fight them. If it gets away it stays hurt, so try again later.', zone > 100 || again],
     ['Pokérus', 'A rare and friendly virus: 1 win in 21,845 gives it to a monster in your party, which then does +50% damage until you ascend. For four hours it can spread to the others in the party. Look for PKRS on the row.', zone > 100 || again],
     ['Battle Tower', 'One floor after another, under Gyms. Every floor pays Battle Points once.', g.has_tower()],
-    ['Stuck?', 'The Big one in your way loses 1% of its HP every hour, up to 80%. The game goes on while it is closed, so come back later.', true],
+    ['Stuck?', 'Whoever stands in your way gets tired: the Big one, or the gym leaders and the Elite Four at the end of a region, loses 2% of its HP every hour, also while the game is closed. The one at your best zone stays tired when you ascend. So come back later.', true],
     ['Ascending', 'You start again at zone 1, but the Battle Points you found become yours. Spend them on held items: that always beats keeping them. Badges, shinies, key items and the Pokédex stay. A Max Repel lets you start further on.', zone > 60 || again],
   ] as [string, string, boolean][]).filter((t) => t[2]);
 </script>

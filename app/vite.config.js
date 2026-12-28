@@ -13,7 +13,7 @@ function offline() {
     configResolved(c) { out = join(c.root, c.build.outDir); },
     closeBundle() {
       const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
-      const files = walk(out).map((f) => relative(out, f).replaceAll('\\', '/')).filter((f) => !/^(pics|shiny)\/|^sw\.js$/.test(f)).sort();
+      const files = walk(out).map((f) => relative(out, f).replaceAll('\\', '/')).filter((f) => !/^(pics|shiny|open)\/|^sw\.js$/.test(f)).sort();
       const hash = createHash('sha256');
       files.forEach((f) => hash.update(f).update(readFileSync(join(out, f))));
       const text = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8');

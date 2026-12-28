@@ -3,6 +3,7 @@
   import { trainer } from '../lib/pics';
   import { g, GYMS, list, live, refresh, ROAMER, s, TOWER, TRAINERS } from '../lib/state.svelte';
   import { play } from '../lib/sound';
+  import { s_ } from '../lib/text';
   import Pic from '../ui/Pic.svelte';
   import Type from '../ui/Type.svelte';
   let { region, who }: { region: number; who: number } = $props();
@@ -19,8 +20,8 @@
   const party = $derived(live(() => list(g.party()).map((i) => g.hero_number(i))));
   const guess = $derived(live(() => (league ? Array.from({ length: TRAINERS - GYMS }, (_, k) => GYMS + k) : [who]).map((w) => {
     const [takes, have] = list(g.estimate(region, w));
-    const time = takes > 3600 ? 'Over An Hour' : `${Math.ceil(takes)} Of ${Math.round(have)} Seconds`;
-    return { ok: takes <= have, text: league ? `${g.trainer_name(region, w)}: ${time}` : takes > 3600 ? `Takes Over An Hour, You Have ${Math.round(have)} Seconds` : `Takes About ${time}` };
+    const long = (t: number) => (t > 3600 ? 'Over An Hour' : t > 180 ? `${Math.ceil(t / 60)} Minutes` : `${Math.max(1, Math.ceil(t))} Second${s_(Math.max(1, Math.ceil(t)))}`);
+    return { ok: takes <= have, text: league ? `${g.trainer_name(region, w)}: ${long(takes)} Of ${Math.round(have)}` : `Takes About ${long(takes)}, You Have ${Math.round(have)}`.replace('About Over', 'Over') };
   })));
   if (g.in_battle()) s.window = null;
   function best() {

@@ -82,10 +82,16 @@ Last updated: 2026-12-28. Claude shows this list at the end of each finished tas
 - [x] The type item (Silk Scarf and so on) removed, its points given back (2026-12-28)
 - [x] Max Repel: start further on after ascending (2026-12-28)
 - [x] One game: the old link opens the app, and the old version is gone (2026-12-28)
+- [x] The game data spreadsheet, made from the game itself (2026-12-28)
+- [x] Much shorter walls for people who look once or twice a day: gym leaders and the Elite Four get tired too, and three legendaries can wait (2026-12-28)
+- [x] A calmer, quicker start; the year of perfect play tuned again: 341 to 401 days (2026-12-28)
+- [x] Welcome Back window, a finale after the last Champion, a copy of every day for a week (2026-12-28)
+- [x] Symbols instead of letters for held items and key items, a new app icon and opening pictures (2026-12-28)
+- [x] The next gym at the top of the Gyms tab (2026-12-28)
+- [x] Tested on Safari's engine, and with thousands of random presses (2026-12-28)
 
 ## Later (owner asked to be reminded)
 - [ ] Decide: how should the new mechanics change? (the owner likes them all, but wants to change how they work)
-- [x] A year of perfect play 24/7: 364 days on average, 298 to 449 depending on luck (2026-12-28)
 - [x] The owner's ball pictures, made flat (2026-12-28)
 - [x] Balls have their own tab, and the tabs are icons (2026-12-28)
 - [x] Decided: no rival (2026-12-28)
@@ -100,5 +106,4 @@ Last updated: 2026-12-28. Claude shows this list at the end of each finished tas
 - [ ] Optional, see images/NAMES.md: balls, berries, key items and held items (images/items), Z-Crystals and trophies (images/badges), the Trainer (images/other). The Elite Four's ribbons are not needed
 
 ## Known issues to fix at some point
-- [ ] The new app is only tested in Chrome that acts like an iPhone, not on a real one
-- [ ] The game data spreadsheet still describes the old rules (types as monsters)
+- [ ] The app is tested in Chrome and in Safari's engine, not on a real iPhone

@@ -15,6 +15,7 @@
   const tower = $derived(live(() => (g.has_tower() ? { floor: g.tower_floors() + 1, points: g.tower_points(), tycoon: g.tower_tycoon(), team: list(g.tower_team()) } : null)));
   const fighting = $derived(live(() => g.in_battle()));
   const champion = $derived(live(() => g.has_badge(r, CHAMPION)));
+  const tired = $derived(live(() => (g.at_league() === r ? g.trainers_tired_percent(r) : 0)));
   const league = $derived(live(() => (champion ? `${g.region_name(r)} Champion!` : g.can_challenge(r, GYMS) ? 'Challenge The Elite Four' : g.at_league() !== r ? `Opens After Zone ${num(g.region_last_zone(r))}`
     : have === GYMS ? 'Battle Going On' : `Needs ${GYMS - have} More Badge${s_(GYMS - have)}`)));
   function look(w: number) {
@@ -25,6 +26,15 @@
     const state = w >= GYMS ? (times ? 'Earned' : '') : times && g.gym_done(r, w) ? 'Earned' : here ? 'Battle Going On' : times ? `Again At Zone ${num(zone)}` : `Zone ${num(zone)}`;
     return { times, can, state, prize: g.prize_text(r, w).replace('Everyone', 'Team') };
   }
+  /** The first badge or ribbon this region still has to give, and where it waits. */
+  const next = $derived(live(() => {
+    const w = Array.from({ length: TRAINERS }, (_, w) => w).find((w) => !g.has_badge(r, w));
+    if (w === undefined) return null;
+    if (w >= GYMS) return { w, text: `Next: The Elite Four${g.highest_zone() > g.region_last_zone(r) ? '' : `, After Zone ${num(g.region_last_zone(r))}`}` };
+    const zone = g.gym_zone(r, w);
+    return { w, text: `Next: ${g.trainer_name(r, w)}${g.highest_zone() >= zone ? '' : ` At Zone ${num(zone)}`}` };
+  }));
+  const toNext = () => list_?.querySelectorAll('.gym, .league')[next!.w > GYMS ? GYMS : next!.w]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   let list_ = $state<HTMLElement>();
   $effect(() => { void r; list_?.scrollTo(0, 0); });
 </script>
@@ -48,6 +58,8 @@
 
 <div class="page">
   <Turn title="{g.region_name(r)}  ·  Badges {have}/8" />
+  {#if next}<button class="next" onclick={toNext}>{next.text}</button>{/if}
+  {#if tired > 0}<p class="note">Everyone here is tired of waiting: -{tired}% HP</p>{/if}
   <div class="scroll stack" bind:this={list_}>
     {#if tower}
       <div class="tower"><div class="grow"><b>Battle Tower, Floor {num(tower.floor)}</b><div class="good">{tower.tycoon ? 'Tower Tycoon: ' : '+'}{num(tower.points)} Battle Point{s_(tower.points)}</div></div>
@@ -58,7 +70,7 @@
     {#each Array(GYMS) as _, w}{@render card(w)}{/each}
     <h2>Elite Four And Champion</h2>
     <p class="note">One team after another. Lose, and you start again from the first, but every ribbon you have won stays.</p>
-    <button class={champion ? 'violet' : 'fight'} disabled={!live(() => g.can_challenge(r, GYMS))} onclick={() => (s.window = { kind: 'ready', region: r, who: GYMS })}>{league}</button>
+    <button class="league {champion ? 'violet' : 'fight'}" disabled={!live(() => g.can_challenge(r, GYMS))} onclick={() => (s.window = { kind: 'ready', region: r, who: GYMS })}>{league}</button>
     {#each Array(TRAINERS - GYMS) as _, k}{@render card(GYMS + k)}{/each}
     <button class="card key" class:won={champion} onclick={() => (s.page = 'keys')}><small>{champion ? 'Your Key Item' : 'Key Item From The Champion'}</small><b>{g.key_item_name(r)}</b><span class="good">{g.key_item_text(r)}</span></button>
   </div>
@@ -79,6 +91,7 @@
   .tower { flex: none; display: flex; align-items: center; gap: 3px; padding: 6px 7px; background: #dccbf2; border: 2px solid #7a3fb0; border-radius: 11px; font-size: 13.5px; }
   .tower b { font-size: 15px; color: #4a1f73; }
   .tower button { margin-left: 3px; }
+  .next { flex: none; min-height: 0; padding: 5px; background: none; border: none; box-shadow: none; color: var(--purple); font-size: 15px; font-weight: 800; }
   .key { flex: none; padding: 8px 10px; display: flex; flex-direction: column; text-align: left; color: var(--ink); font-size: 14px; }
   .key b { font-size: 17px; color: var(--purple); }
   .key small { font-size: 13px; }

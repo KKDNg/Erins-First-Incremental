@@ -75,7 +75,7 @@ pub const CRITICAL: f64 = 2.0;
 /// Every creature rolls for a critical hit once in this many seconds.
 pub const CRITICAL_TIME: f64 = 1.0;
 /// At least this many seconds of time away are played out (see `come_back`).
-const PLAYED_OUT: f64 = 3600.0;
+const PLAYED_OUT: f64 = 600.0;
 /// A shiny family's damage: this much more every time it is found (x2, x3, x4...). It can be found once per
 /// ascension. And the whole team's bonus for every family that is shiny at all.
 pub const SHINY_BOOST: f64 = 1.0;
@@ -170,6 +170,9 @@ pub const LEGENDARY_DAMAGE: f64 = 5.0;
 pub const ROAM_ZONE: u32 = 100;
 pub const ROAM_FIRST: f64 = 600.0;
 pub const ROAM_WAIT: f64 = 3600.0;
+/// At most this many wait for you, one behind the other, and seconds until the one behind steps up.
+pub const ROAMERS: u32 = 3;
+pub const ROAM_SOON: f64 = 3.0;
 /// One that got away is back after this many seconds, still hurt.
 pub const ROAM_BACK: f64 = 900.0;
 /// Seconds to beat it, and its HP in seconds of your damage without a party or good types. A party alone
@@ -1022,6 +1025,11 @@ pub struct Game {
     pub roamer: Option<Roamer>,
     #[serde(default = "first_roamer")]
     pub roam_wait: f64,
+    /// Others that wait behind it, and seconds until the next one joins them (0 = the clock starts when one is near).
+    #[serde(default)]
+    pub roamers_behind: u32,
+    #[serde(default)]
+    pub roam_next: f64,
     /// Fighting it now.
     #[serde(default)]
     pub roaming: bool,
@@ -1069,6 +1077,9 @@ pub struct Game {
     /// Seconds since you came to the Big creature that stands in the way now.
     #[serde(default)]
     pub stuck: f64,
+    /// Seconds since you came to your best zone ever: that wall stays tired when you ascend.
+    #[serde(default)]
+    pub stuck_at_best: f64,
     /// Highest zone ever reached, in all ascensions.
     #[serde(default)]
     pub best_ever: u32,
@@ -1181,6 +1192,8 @@ impl Default for Game {
             found_right: true,
             roamer: None,
             roam_wait: ROAM_FIRST,
+            roamers_behind: 0,
+            roam_next: 0.0,
             roaming: false,
             weather: 0,
             weather_left: WEATHER_TIME,
@@ -1199,6 +1212,7 @@ impl Default for Game {
             eggs: vec![],
             quiz_wait: first_quiz(),
             stuck: 0.0,
+            stuck_at_best: 0.0,
             best_ever: 1,
             virus_left: 0.0,
             tower: 0,
@@ -1446,6 +1460,7 @@ impl Game {
             random: old.random,
             stats: old.stats,
             best_ever: old.best_ever.max(old.highest),
+            stuck_at_best: old.stuck_at_best,
             tower: old.tower,
             medals: old.medals,
             hall: old.hall,
@@ -1584,7 +1599,8 @@ impl Game {
     }
 
     pub fn team_hp(&self, data: &Data, r: usize, who: usize) -> Vec<f64> {
-        data.team_hp(r, who).into_iter().map(|hp| (hp * self.big_mult()).ceil()).collect()
+        let mult = self.big_mult() * (1.0 - self.tired_trainers(data, r));
+        data.team_hp(r, who).into_iter().map(|hp| (hp * mult).ceil()).collect()
     }
 
     /// All prices in gold, compared with no Lucky Egg.
@@ -1599,7 +1615,8 @@ impl Game {
 
     /// Wins needed to open the next zone.
     pub fn kills_needed(&self) -> u32 {
-        KILLS_NEEDED - self.item(QUICK_CLAW) as u32
+        // A new journey starts quickly: zone 1 takes one win, zone 2 two, up to ten
+        (KILLS_NEEDED - self.item(QUICK_CLAW) as u32).min(self.zone.max(1) as u32)
     }
 
     fn kills_left(&self) -> f64 {
@@ -1690,7 +1707,29 @@ impl Game {
         self.roamer.filter(|_| !self.roaming && self.roam_wait <= 0.0)
     }
 
-    /// Whether the clock for the next one is running. It waits for you, and there is only one at a time.
+    /// Seconds between one legendary and the next.
+    fn roam_pause(&mut self) -> f64 {
+        ROAM_WAIT * (1.0 + self.random() as f64 / (u32::MAX as f64 + 1.0)) * if self.has_key_item(1) { 0.5 } else { 1.0 }
+    }
+
+    /// While one waits for you, more come: up to ROAMERS in all, so somebody who looks in twice a day misses less.
+    pub fn pass_time_behind(&mut self, dt: f64) {
+        let mut left = dt;
+        while self.roamer.is_some() && self.roamers_behind + 1 < ROAMERS && left > 0.0 {
+            if self.roam_next <= 0.0 {
+                self.roam_next = self.roam_pause();
+            }
+            let part = left.min(self.roam_next);
+            self.roam_next -= part;
+            left -= part;
+            if self.roam_next <= 1e-9 {
+                self.roam_next = 0.0;
+                self.roamers_behind += 1;
+            }
+        }
+    }
+
+    /// Whether the clock for the next one is running.
     pub fn roam_clock_runs(&self) -> bool {
         self.highest > ROAM_ZONE && !self.roaming && self.roam_wait > 0.0
     }
@@ -1761,7 +1800,14 @@ impl Game {
         self.stats.kills += 1.0;
         let points = self.find_points(bp_ahead(self.highest) * ROAM_POINTS);
         self.stats.roamers += 1;
-        self.roam_wait = ROAM_WAIT * (1.0 + self.random() as f64 / (u32::MAX as f64 + 1.0)) * if self.has_key_item(1) { 0.5 } else { 1.0 };
+        self.roam_wait = if self.roamers_behind > 0 {
+            self.roamers_behind -= 1;
+            ROAM_SOON
+        } else if self.roam_next > 0.0 {
+            std::mem::take(&mut self.roam_next)
+        } else {
+            self.roam_pause()
+        };
         ev.push(Event::Killed { gold, boss: true, count: 1.0, lucky: false });
         ev.push(Event::RoamerBeaten { number, points });
     }
@@ -2207,7 +2253,10 @@ impl Game {
 
     fn open_next_zone(&mut self, data: &Data, ev: &mut Vec<Event>) {
         self.highest += 1;
-        self.best_ever = self.best_ever.max(self.highest);
+        if self.highest > self.best_ever {
+            self.best_ever = self.highest;
+            self.stuck_at_best = 0.0;
+        }
         self.kills = 0;
         self.stuck = 0.0;
         ev.push(Event::ZoneOpened(self.highest));
@@ -2846,7 +2895,7 @@ mod tests {
         let d = data();
         let mut g = with_dps(&d, 9, 9, d.hp_base(9).ceil() * 1e3);
         g.auto_advance = true;
-        g.kills = 7;
+        g.kills = 6;
         assert_eq!(next_kill(&mut g, &d).0, 3.0, "only 3 were left in the zone");
         assert_eq!((g.highest, g.kills), (10, 0));
         while g.monster.as_ref().unwrap().dead > 0.0 {
@@ -3189,9 +3238,17 @@ mod tests {
         let mut g = with_roamer(&d, 30);
         let near = g.roamer_near().unwrap();
         assert!([144, 145, 146, 150, 151].contains(&near.number), "one from Kanto: {near:?}");
-        // It waits as long as it takes, also while the game is closed, and there is only one
+        // It waits as long as it takes, also while the game is closed, and others line up behind it
         g.come_back(&d, 30.0 * 86400.0);
-        assert_eq!(g.roamer_near(), Some(near));
+        assert!(g.roamer_near() == Some(near) && g.roamers_behind == ROAMERS - 1);
+        let mut line = g.clone();
+        line.heroes.iter_mut().for_each(|h| h.level = 500);
+        for behind in [1, 0] {
+            assert!(line.fight_roamer(&d, &mut vec![]));
+            line.monster.as_mut().unwrap().hp = 1.0;
+            run(&mut line, &d, |g| !g.roaming && g.roamer_near().is_some());
+            assert_eq!(line.roamers_behind, behind);
+        }
         assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().roamer_near(), Some(near));
         // The clock also runs while the game is closed
         let mut g = after(&d, 30);
@@ -3740,6 +3797,12 @@ mod tests {
         assert!(g.has_badge(0, GYMS) && !g.has_badge(0, GYMS + 1), "Lorelei's Ribbon stays");
         assert!(g.can_challenge(&d, 0, GYMS) && !g.can_challenge(&d, 0, GYMS + 1), "but the run starts over");
         assert_eq!((g.zone, g.highest), (1500, 1510));
+        // It gets tired as long as it is what keeps you from going on; other regions do not
+        g.stuck = 0.0;
+        let fresh = g.team_hp(&d, 0, CHAMPION)[0];
+        g.come_back(&d, 86400.0);
+        assert!((g.team_hp(&d, 0, CHAMPION)[0] / fresh - 0.98f64.powi(24)).abs() < 1e-3);
+        assert!(g.team_hp(&d, 0, 0)[0] < d.team_hp(0, 0)[0] && g.team_hp(&d, 1, 0) == d.team_hp(1, 0));
     }
 
     #[test]
@@ -3878,7 +3941,7 @@ mod tests {
     }
 
     #[test]
-    fn ten_kills_open_next_zone() {
+    fn a_journey_starts_quickly() {
         let d = data();
         let mut g = Game::default();
         let mut ev = vec![];
@@ -3889,7 +3952,9 @@ mod tests {
             }
         }
         assert!(ev.contains(&Event::ZoneOpened(2)));
-        assert_eq!(g.gold, 10.0);
+        assert_eq!(g.gold, 1.0);
+        let needed: Vec<u32> = [2, 9, 10, 500].map(|zone| Game { zone, ..Game::default() }.kills_needed()).to_vec();
+        assert_eq!(needed, [2, 9, 10, 10]);
     }
 
     #[test]

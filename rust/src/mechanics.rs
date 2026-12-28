@@ -12,7 +12,8 @@
 //! - Eggs: some long jobs bring one instead. It hatches into the family of a creature you know, which does 25% more
 //!   damage for good.
 //! - Who's That Pokémon: every now and then a shadow to name. Right answers pay gold, more the longer the streak.
-//! - Tired Big ones: a Big creature you are stuck at loses 1% of its HP every hour, up to 80%, so no wall lasts for weeks.
+//! - Tired walls: a Big creature you are stuck at loses 2% of its HP every hour, and so do a region's gym leaders and
+//!   Elite Four while the way on is through them. The one at your best zone ever stays tired when you ascend.
 //! - Pokédex: every creature whose Big version you ever beat gives the whole team 1% more damage, for good.
 //! - Pokérus: one win in 21,845 (as in the games) gives a party member 50% more damage until you ascend.
 //! - Partner: a starter you choose for every journey. All monsters of its type do 50% more damage until you ascend.
@@ -194,9 +195,9 @@ pub struct Plot {
     pub left: f64,
 }
 
-/// How much of its HP a Big creature loses per hour you are stuck at it, and the most it can lose.
-pub const TIRED: f64 = 0.01;
-pub const TIRED_MOST: f64 = 0.8;
+/// How much of the HP it still has a wall loses per hour you are stuck at it. There is no limit, so nothing stands in
+/// anybody's way for months, however seldom they look.
+pub const TIRED: f64 = 0.02;
 
 /// Every registered creature adds this to the whole team's damage. They add up.
 pub const DEX_BONUS: f64 = 0.01;
@@ -383,6 +384,7 @@ impl Game {
                 ev.push(Event::BerryRipe(k));
             }
         }
+        self.pass_time_behind(dt);
         if self.pass_roam_time(data, dt) {
             ev.push(Event::RoamerNear(self.roamer.unwrap().number));
         }
@@ -406,7 +408,8 @@ impl Game {
                 ev.push(Event::QuizNear);
             }
         }
-        if is_boss(self.highest) && self.kills == 0 {
+        self.stuck_at_best += dt;
+        if is_boss(self.highest) {
             self.stuck += dt;
         }
         self.offer_jobs(data);
@@ -792,11 +795,21 @@ impl Game {
         Some((true, gold))
     }
 
-    // ----- tired Big ones -----
+    // ----- tired walls -----
 
-    /// How much of its HP the Big creature you have not beaten yet has lost, from 0 to TIRED_MOST.
+    fn tired_now(&self) -> f64 {
+        let seconds = if self.highest >= self.best_ever { self.stuck_at_best.max(self.stuck) } else { self.stuck };
+        1.0 - (1.0 - TIRED).powf(seconds / 3600.0)
+    }
+
+    /// How much of its HP the Big creature you have not beaten yet has lost, from 0 to nearly 1.
     pub fn tired(&self) -> f64 {
-        if is_boss(self.highest) && self.kills == 0 { (self.stuck / 3600.0 * TIRED).min(TIRED_MOST) } else { 0.0 }
+        if is_boss(self.highest) && self.kills == 0 { self.tired_now() } else { 0.0 }
+    }
+
+    /// The same for the trainers of region `r`, while its league is what keeps you from going on.
+    pub fn tired_trainers(&self, data: &Data, r: usize) -> f64 {
+        if self.at_league(data) == Some(r) { self.tired_now() } else { 0.0 }
     }
 
     // ----- Pokédex -----
@@ -1648,10 +1661,15 @@ mod tests {
         (g.highest, g.zone, g.kills) = (100, 99, 0);
         let full = g.zone_hp(&d, 100);
         run(&mut g, &d, 10.0 * 3600.0);
-        assert!((g.tired() - 0.1).abs() < 1e-6 && (g.zone_hp(&d, 100) / full - 0.9).abs() < 1e-6);
-        g.come_back(&d, 30.0 * 86400.0);
-        assert!((g.zone_hp(&d, 100) / full - 1.0 + TIRED_MOST).abs() < 1e-6, "not more than that");
+        let left = 0.98f64.powi(10);
+        assert!((1.0 - g.tired() - left).abs() < 1e-6 && (g.zone_hp(&d, 100) / full - left).abs() < 1e-3);
+        g.come_back(&d, 4.0 * 86400.0);
+        assert!((g.zone_hp(&d, 100) / full - 0.98f64.powi(106)).abs() < 1e-3);
         assert_eq!(g.zone_hp(&d, 90), (d.hp_base(90) * BOSS_HP).ceil(), "only that one");
+        // It stays tired when you ascend, the ones before it do not
+        let far = Game { highest: 100, best_ever: 100, stuck_at_best: 36000.0, ..Game::default() };
+        let near = Game { highest: 90, ..far.clone() };
+        assert!((1.0 - far.tired() - left).abs() < 1e-6 && near.tired() == 0.0);
         // The next one is fresh
         g.heroes[0].level = 1;
         g.heroes[0].damage = 1e30;
