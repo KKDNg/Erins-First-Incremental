@@ -124,6 +124,34 @@ jobs:
           npm install --no-save --silent puppeteer-core@24
           node tools/web_check.mjs export/web
 
+      # The iPhone app: https://kkdng.github.io/Erins-First-Incremental/app/ (this address must stay, Home Screens keep it)
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/wasm
+          key: app
+      - name: Build the iPhone app
+        run: |
+          rustup target add wasm32-unknown-unknown
+          V=0.2.131   # the same as in app/wasm/Cargo.lock
+          curl -sfL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$V/wasm-bindgen-$V-x86_64-unknown-linux-musl.tar.gz" | tar xz -C /tmp
+          export PATH="/tmp/wasm-bindgen-$V-x86_64-unknown-linux-musl:$PATH"
+          python3 tools/app_pics.py
+          sh app/build-wasm.sh
+          cd app
+          npm ci --silent
+          npm run check
+          VITE_PICTURES=../ npx vite build   # the creature pictures are shared with the old game
+          rm -r dist/pics dist/shiny
+          cp -r dist ../export/web/app
+      - name: Play the iPhone app like a finger would (stops here if anything is wrong)
+        working-directory: app
+        run: START=/app/ node tests/phone.mjs ../export/web /tmp/phone
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-screenshots
+          path: /tmp/phone
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: export/web

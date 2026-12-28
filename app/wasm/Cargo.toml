@@ -1,0 +1,22 @@
+[package]
+name = "erin_web"
+version = "0.1.0"
+edition = "2021"
+description = "Lets the iPhone app (app/src) use the game rules (rust/) through WebAssembly"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+erins_first_incremental = { path = "../../rust", default-features = false }
+js-sys = "0.3"
+# The wasm-bindgen program that turns the build into JavaScript must have exactly this version (see app/build-wasm.sh).
+wasm-bindgen = "=0.2.131"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
