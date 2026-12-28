@@ -50,7 +50,7 @@ async function look(name) {
       if (y < 0 || y > h || (box && (y < box.top || y > box.bottom)) || b.className.includes?.('about')) continue;
       const hit = document.elementFromPoint(x, y);
       if (hit && !b.contains(hit) && !hit.contains(b)) out.push(`something lies over "${label}": ${hit.className || hit.tagName}`);
-      if (b.scrollWidth > b.clientWidth + 2 && b.textContent.trim() && !b.querySelector('.cut') && !b.matches('.tag, .gem, .balls') && !b.classList.contains('all')) out.push(`"${label}" does not fit its button (${b.scrollWidth} of ${b.clientWidth})`);
+      if (b.scrollWidth > b.clientWidth + 2 && b.textContent.trim() && !b.querySelector('.cut') && !b.matches('.tag, .gem') && !b.classList.contains('all')) out.push(`"${label}" does not fit its button (${b.scrollWidth} of ${b.clientWidth})`);
     }
     for (const e of (top ?? document).querySelectorAll('span, b, small, p, div')) {
       if (e.childElementCount || !e.textContent.trim()) continue;
@@ -222,16 +222,16 @@ await shot('badge');
 await load(1600);
 await ask(() => { const d = JSON.parse(erin.g.save_json()); d.heroes.forEach((h) => delete h.ball); erin.g.load_json(JSON.stringify(d)); erin.refresh(); });
 check('the balls are free', await state(() => [0, 1, 2, 3].every((k) => erin.g.balls_free(k) === 1)));
-await press('Balls');
+await tab('Balls');
 await wait(200);
 await shot('w_balls');
-await ask(() => [...document.querySelectorAll('.window .grid button')][0].click());
+await ask(() => [...document.querySelectorAll('main .grid button')][0].click());
 await wait(150);
 await shot('w_balls_chosen');
-await press('Give The Ball', '.window');
+await press('Give The Ball');
 check('the ball is with a monster', await state(() => Array.from({ length: erin.g.hero_count() }, (_, i) => erin.g.hero_ball(i)).some((b) => b === 3) && erin.g.balls_free(3) === 0));
 await shot('w_balls_given');
-await press('Close', '.window');
+await tab('Monsters');
 await ask(() => { const i = Array.from({ length: erin.g.hero_count() }, (_, k) => k).find((k) => erin.g.hero_ball(k) >= 0); document.querySelectorAll('article')[i].scrollIntoView({ block: 'center' }); });
 await shot('ball_on_row');
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { g, list, live, num, refresh, s } from '../lib/state.svelte';
+  import { g, list, live, num, refresh } from '../lib/state.svelte';
   import { save } from '../lib/save';
   import { play } from '../lib/sound';
   import Ball from '../ui/Ball.svelte';
@@ -10,8 +10,9 @@
   const bestFree = () => [3, 2, 1, 0].find((k) => g.balls_free(k) > 0) ?? -1;
   let kind = $state(bestFree());
   let chosen = $state(0);
-  // The strongest first. Worked out once, so nobody jumps away under your finger.
-  const team = Array.from({ length: g.hero_count() - 1 }, (_, k) => k + 1).filter((i) => g.hero_level(i) > 0).map((i) => [i, g.hero_dps(i)]).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+  // The strongest first. Only worked out again when somebody joins, so nobody jumps away under your finger.
+  const heroes = $derived(live(() => g.hero_count()));
+  const team = $derived(Array.from({ length: heroes - 1 }, (_, k) => k + 1).filter((i) => g.hero_level(i) > 0).map((i) => [i, g.hero_dps(i)]).sort((a, b) => b[1] - a[1]).map((x) => x[0]));
   const old = $derived(chosen ? live(() => g.hero_ball(chosen)) : -1);
   const ok = $derived(live(() => chosen > 0 && g.can_give_ball(chosen, kind)));
   const says = $derived(kind < 0 ? 'Every ball is with a monster.' : !chosen ? 'Pick a monster.'
@@ -27,8 +28,9 @@
   }
 </script>
 
+<div class="page">
 <h2>Balls</h2>
-<p class="note">Give a monster a ball for more damage. It stays there until you ascend, then all balls come back to you. Every region has one of each.</p>
+<p class="note">A ball stays with its monster until you ascend, then it comes back.</p>
 <div class="kinds">
   {#each kinds as b (b.k)}
     <button class:in={kind === b.k} disabled={b.free === 0} onclick={() => { kind = b.k; play('click'); }}><Ball kind={b.k} size={32} /><b>x{b.x}</b><span>{b.all ? `${b.free} Of ${b.all}` : FROM[b.k]}</span></button>
@@ -42,16 +44,19 @@
   {/each}
 </div>
 <p class="says" class:good={ok}>{says}</p>
-<div class="foot"><button class="go" disabled={!ok} onclick={give}>Give The Ball</button><button onclick={() => (s.window = null)}>Close</button></div>
+<button class="go give" disabled={!ok} onclick={give}>Give The Ball</button>
+</div>
 
 <style>
   .kinds { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
   .kinds button { min-width: 0; padding: 5px 2px; display: flex; flex-direction: column; align-items: center; gap: 1px; background: var(--row); border-color: var(--row-edge); color: var(--ink); font-size: 13px; }
+  h2 { flex: none; } .note { flex: none; }
   b { font-size: 15px; font-weight: 800; }
-  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; max-height: 42vh; align-content: start; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; flex: 1; min-height: 0; align-content: start; }
   .grid button { min-width: 0; height: 110px; padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--row); border-color: var(--row-edge); color: var(--ink); font-size: 13px; content-visibility: auto; contain-intrinsic-size: 80px 110px; }
   button.in { background: #ffdf7e !important; border-color: #d99a00 !important; box-shadow: inset 0 0 0 2px #d99a00; }
   .cut { max-width: 100%; } small { font-size: 12px; color: var(--soft); } .line { gap: 3px; }
   .pic { position: relative; height: 50px; } .has { position: absolute; left: -9px; bottom: -3px; }
-  .says { text-align: center; font-weight: 700; }
+  .give { flex: none; font-weight: 800; }
+  .says { flex: none; margin: 0; text-align: center; font-weight: 700; }
 </style>

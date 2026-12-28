@@ -6,9 +6,9 @@ await init({ module_or_path: wasm });
 /** The game. Its rules live in Rust (rust/src); app/wasm/src/lib.rs lists everything it can be asked. */
 export const g = new Bridge();
 
-export type Page = 'monsters' | 'gyms' | 'jobs' | 'ascend' | 'more' | 'berries' | 'dex' | 'shiny' | 'keys';
+export type Page = 'monsters' | 'gyms' | 'jobs' | 'ascend' | 'more' | 'berries' | 'dex' | 'shiny' | 'keys' | 'balls';
 export type Window =
-  | { kind: 'partner' | 'quiz' | 'options' | 'help' | 'card' | 'medals' | 'hall' | 'ascend' | 'rename' | 'offline' | 'balls' }
+  | { kind: 'partner' | 'quiz' | 'options' | 'help' | 'card' | 'medals' | 'hall' | 'ascend' | 'rename' | 'offline' }
   | { kind: 'ready'; region: number; who: number }
   | { kind: 'pick'; job: number; title: string }
   | { kind: 'plant'; plot: number }

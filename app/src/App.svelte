@@ -13,8 +13,9 @@
   import Berries from './pages/Berries.svelte';
   import Dex from './pages/Dex.svelte';
   import Shiny from './pages/Shiny.svelte';
+  import Balls from './pages/Balls.svelte';
   import Keys from './pages/Keys.svelte';
-  const pages = { monsters: Monsters, gyms: Gyms, jobs: Jobs, ascend: Ascend, more: More, berries: Berries, dex: Dex, shiny: Shiny, keys: Keys };
+  const pages = { monsters: Monsters, gyms: Gyms, jobs: Jobs, ascend: Ascend, more: More, berries: Berries, dex: Dex, shiny: Shiny, keys: Keys, balls: Balls };
   const Page = $derived(pages[s.page]);
 </script>
 

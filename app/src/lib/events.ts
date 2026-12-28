@@ -209,7 +209,7 @@ const HINTS: Record<string, [string, () => boolean]> = {
   ascend: ['You can ascend now! Look under Ascend: you start again, but Battle Points make you stronger for good.', () => g.points_waiting() >= 1],
   roamer: ['A roaming legendary is near! It waits for you. Pick a good party first, then press its button.', () => g.roamer_near() > 0],
   mega: ["The Key Stone is yours! Press the M on a monster's picture to Mega Evolve it.", () => g.has_key_stone()],
-  balls: ['A ball! Press it next to Best, and give it to the monster you like best.', () => [0, 1, 2, 3].some((k) => g.balls_free(k) > 0)],
+  balls: ['A ball! Press the ball at the bottom, and give it to the monster you like best.', () => [0, 1, 2, 3].some((k) => g.balls_free(k) > 0)],
   tower: ['The Battle Tower is open! You find it under Gyms. Every floor pays Battle Points once.', () => g.has_tower()],
   quiz: ["Who's That Pokémon? Press the question mark and name the shadow. Right answers pay gold.", () => g.quiz().length > 0],
   tired: ['Stuck? A Big one loses 1% of its HP for every hour it stands in your way. Try again later!', () => g.tired_percent() >= 1],
