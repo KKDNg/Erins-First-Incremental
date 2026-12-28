@@ -699,6 +699,9 @@ pub struct Hero {
     /// Has had Pokérus.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub virus: bool,
+    /// The ball it was given, as a position in BALLS + 1 (0 = none).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ball: u8,
     /// Position in NATURES. The Trainer has none.
     #[serde(default = "no_nature")]
     pub nature: u8,
@@ -717,6 +720,10 @@ pub struct Hero {
     pub gold_moves: i32,
 }
 
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
 impl Hero {
     pub fn new(d: &Data, number: u32) -> Hero {
         let mut h = Hero {
@@ -731,6 +738,7 @@ impl Hero {
             away: false,
             eggs: 0,
             virus: false,
+            ball: 0,
             nature: NO_NATURE,
             ability: None,
             first_cost: 0.0,
@@ -798,6 +806,7 @@ impl Hero {
             * if level >= MASTER_LEVEL && self.number != TRAINER { MASTER_BOOST } else { 1.0 }
             * if self.flavour() == Some(SPICY) { NATURE_POWER } else { 1.0 }
             * self.party_boost
+            * if self.ball > 0 { BALLS[self.ball as usize - 1].2 } else { 1.0 }
             * (1.0 + EGG_BOOST * self.eggs as f64)
             * if self.mega { MEGA_BOOST } else { 1.0 }
             * if self.virus { VIRUS_BOOST } else { 1.0 }
@@ -1139,6 +1148,7 @@ impl Default for Game {
             away: false,
             eggs: 0,
             virus: false,
+            ball: 0,
             nature: NO_NATURE,
             ability: None,
             first_cost: TRAINER_COST,
@@ -2485,6 +2495,7 @@ impl Game {
         let champions = (0..REGIONS).filter(|&r| g.badges[r] >> CHAMPION & 1 == 1).map(|r| data.region_ends[r] * PER + 1).max().unwrap_or(1);
         g.best_ever = g.best_ever.max(g.highest).max(champions);
         g.show_party();
+        g.check_balls();
         for h in &mut g.heroes {
             h.eggs = data.creature(h.number).map_or(0, |c| g.eggs.iter().filter(|&&f| f == c.family).count() as u32);
             h.shiny = data.creature(h.number).map_or(0, |c| g.shinies.iter().filter(|&&f| f == c.family).count() as u32);

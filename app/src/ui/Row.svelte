@@ -6,6 +6,7 @@
   import { play } from '../lib/sound';
   import { toast } from '../lib/toast';
   import { buyUpgrade, upgradesOf, upgradeText, type Upgrade } from '../lib/upgrades';
+  import Ball from './Ball.svelte';
   import Icon from './Icon.svelte';
   import Pic from './Pic.svelte';
   import Type from './Type.svelte';
@@ -32,7 +33,7 @@
       upgrades: level >= 1 || n === 0 ? upgradesOf(i) : [],
       shiny: g.times_shiny(n), eggs: n > 0 ? g.eggs_of(n) : 0, virus: g.has_virus(i), away: g.is_away(i),
       chosen: team.includes(i), closed: team.length >= g.party_size() || g.in_battle(),
-      mega: g.is_mega(i), canMega: g.can_mega(i), partner: n === 0 ? g.partner() : 0,
+      ball: g.hero_ball(i), mega: g.is_mega(i), canMega: g.can_mega(i), partner: n === 0 ? g.partner() : 0,
     };
   }
   $effect(() => {
@@ -105,6 +106,7 @@
           <button class="face" aria-label="Your Partner" onclick={partner}>{#if r.partner > 0}<Pic n={r.partner} size={58} />{:else if you}<img src={you} alt="Trainer" width="58" height="58" />{:else}<i>T</i>{/if}</button>
         {:else}
           <button class="face" class:away={r.away} aria-label="In Or Out Of Your Party" onclick={() => toggle(i)}><Pic {n} size={50} /></button>
+          {#if r.ball >= 0}<button class="ball" aria-label={g.ball_name(r.ball)} onclick={() => toast(`${g.ball_name(r!.ball)}: x${g.ball_boost(r!.ball)} Damage Until You Ascend`, 3)}><Ball kind={r.ball} size={24} /></button>{/if}
           {#if r.canMega}<button class="gem" class:on={r.mega} aria-label="Mega Evolve" onclick={mega}>M</button>{/if}
           <button class="party" class:in={r.chosen} class:shut={!r.chosen && (r.closed || r.away)} onclick={() => toggle(i)}>{r.away ? 'At Work' : r.chosen ? 'In Party' : '+ Party'}</button>
         {/if}
@@ -139,6 +141,7 @@
   .party.shut { background: #84735a; border-color: #5f5240; }
   .party::after { content: ''; position: absolute; left: -4px; right: -6px; bottom: -6px; height: 40px; }
   .gem { position: absolute; right: -2px; top: -2px; width: 26px; min-height: 0; height: 26px; padding: 0; border-radius: 50%; font-size: 13px; font-weight: 800; background: #74619a; border-color: #453663; }
+  .ball { position: absolute; left: -3px; top: 30px; min-height: 0; padding: 0; border: 0; background: none; display: flex; }
   .gem.on { background: #c2307f; border-color: var(--gold); }
   .gem::after { content: ''; position: absolute; inset: -8px; }
 </style>

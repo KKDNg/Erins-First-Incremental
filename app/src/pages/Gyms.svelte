@@ -2,6 +2,7 @@
   import { trainer } from '../lib/pics';
   import { CHAMPION, g, GYMS, list, live, num, s, TOWER, TRAINERS } from '../lib/state.svelte';
   import { s_ } from '../lib/text';
+  import Ball from '../ui/Ball.svelte';
   import Badge from '../ui/Badge.svelte';
   import Pic from '../ui/Pic.svelte';
   import Turn from '../ui/Turn.svelte';
@@ -30,11 +31,12 @@
 
 {#snippet card(w: number)}
   {@const l = live(() => look(w))}
+  {@const ball = g.ball_from(w)}
   {@const face = trainer(g.trainer_name(r, w))}
   <div class="card gym" class:won={l.times > 0}>
     <Badge {r} who={w} times={l.times} />
     <div class="grow">
-      <div class="cut name">{g.trainer_prize(r, w)}</div>
+      <div class="line name"><span class="cut">{g.trainer_prize(r, w)}</span>{#if ball >= 0}<Ball kind={ball} size={20} />{/if}</div>
       <div class="cut who">{g.trainer_name(r, w)}, {g.trainer_place(r, w)}</div>
       <div class="cut good prize">{l.prize}</div>
       <div class="team">{#each list(g.trainer_team(r, w)) as n}<Pic {n} size={26} shiny={false} />{/each}</div>

@@ -226,6 +226,10 @@ pub const PIKACHU: u32 = 25;
 pub const PARTNER_BOOST: f64 = 1.5;
 pub const PARTNER_EVOLVES: [u32; 2] = [160, 360];
 
+/// Balls (owner's idea, 2026-12-28): shinies without the luck. Name, who gives one in every region (a gym, or the Champion),
+/// and what it does for the damage of the one monster you give it to. They come back when you ascend.
+pub const BALLS: [(&str, usize, f64); 4] = [("Poké Ball", 0, 1.25), ("Great Ball", 3, 1.5), ("Ultra Ball", 7, 2.0), ("Master Ball", CHAMPION, 3.0)];
+
 /// What each region's Champion gives you: a name, and what it does.
 pub const KEY_ITEMS: [(&str, &str); REGIONS] = [
     ("Key Stone", "One of your monsters can Mega Evolve and do x3 damage. Press the M on its picture; you can switch at any time."),
@@ -509,6 +513,42 @@ impl Game {
         }
         self.show_party();
         true
+    }
+
+    // ----- balls -----
+
+    /// Balls of this kind you have, on a monster or not: one for every region where you beat that trainer.
+    pub fn balls(&self, kind: usize) -> usize {
+        (0..REGIONS).filter(|&r| self.has_badge(r, BALLS[kind].1)).count()
+    }
+
+    pub fn balls_free(&self, kind: usize) -> usize {
+        self.balls(kind).saturating_sub(self.heroes.iter().filter(|h| h.ball as usize == kind + 1).count())
+    }
+
+    /// Give this monster a ball. It stays, also when it evolves, until you ascend. Only a better one can take its place,
+    /// and then the old one comes back.
+    pub fn can_give_ball(&self, i: usize, kind: usize) -> bool {
+        i > 0 && i < self.heroes.len() && kind < BALLS.len() && !self.busy() && self.balls_free(kind) > 0 && self.heroes[i].level > 0 && (self.heroes[i].ball as usize) < kind + 1
+    }
+
+    pub fn give_ball(&mut self, i: usize, kind: usize) -> bool {
+        let ok = self.can_give_ball(i, kind);
+        if ok {
+            self.heroes[i].ball = kind as u8 + 1;
+        }
+        ok
+    }
+
+    /// Never more on the team than there are.
+    pub(crate) fn check_balls(&mut self) {
+        let mut left = [0, 1, 2, 3].map(|k| self.balls(k));
+        for h in &mut self.heroes {
+            match left.get_mut((h.ball as usize).wrapping_sub(1)) {
+                Some(n) if *n > 0 && h.number != TRAINER => *n -= 1,
+                _ => h.ball = 0,
+            }
+        }
     }
 
     // ----- mystery gifts -----
@@ -1656,6 +1696,39 @@ mod tests {
         }
         assert_eq!(g.heroes.iter().filter(|h| h.virus).count(), 6, "the whole party, and nobody else");
         assert_eq!(Game::from_json(&d, &g.to_json()).unwrap().heroes, g.heroes);
+    }
+
+    #[test]
+    fn balls_boost_one_monster_until_you_ascend() {
+        let d = Data::load();
+        let mut g = after(&d, 40);
+        g.heroes.iter_mut().for_each(|h| h.level = 20);
+        assert!(!g.give_ball(1, 0), "none yet");
+        (g.badges[0], g.badges[1]) = (0x1fff, 0b1001);
+        assert_eq!([0, 1, 2, 3].map(|k| g.balls(k)), [2, 2, 1, 1]);
+        // The badges boost everyone, so compare from here
+        let was = [g.hero_dps(&d, 1), g.hero_dps(&d, 2)];
+        assert!(g.give_ball(1, 0) && !g.give_ball(1, 0) && (g.hero_dps(&d, 1) / was[0] - 1.25).abs() < 1e-9 && g.hero_dps(&d, 2) == was[1]);
+        assert!(g.give_ball(1, 3) && g.balls_free(0) == 2 && g.balls_free(3) == 0, "a better one takes its place");
+        assert!((g.hero_dps(&d, 1) / was[0] - 3.0).abs() < 1e-9 && !g.give_ball(2, 3) && !g.give_ball(1, 2) && !g.give_ball(0, 0));
+        let back = Game::from_json(&d, &g.to_json()).unwrap();
+        assert!(back.heroes[1].ball == 4 && back.balls_free(3) == 0);
+        // It stays when the monster evolves
+        let i = g.heroes.iter().position(|h| h.number == 40).unwrap();
+        assert!(g.give_ball(i, 2));
+        let mut young = after(&d, 1);
+        (young.badges[0], young.heroes[1].level) = (1, 5);
+        assert!(young.give_ball(1, 0));
+        young.recruit(&d, 2, &mut vec![]);
+        assert!(young.heroes[1].number == 2 && young.heroes[1].ball == 1);
+        // Ascending gives them back
+        assert!(g.ascend(&d) && g.balls_free(3) == 1 && g.balls_free(2) == 1 && g.heroes.iter().all(|h| h.ball == 0));
+        // A save can't have more than were earned
+        g.recruit(&d, 1, &mut vec![]);
+        g.recruit(&d, 4, &mut vec![]);
+        g.heroes.iter_mut().for_each(|h| h.ball = 4);
+        let back = Game::from_json(&d, &g.to_json()).unwrap();
+        assert_eq!([0, 1, 2].map(|i| back.heroes[i].ball), [0, 4, 0]);
     }
 
     #[test]

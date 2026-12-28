@@ -77,8 +77,9 @@ The rule for every step: if it makes the game harder to explain, leave it out.
 ## Next
 
 - [ ] Hear from the owner which of the new things are fun, and which are too much
-- [ ] The rival (owner's decisions, 2026-12-28): **surprise visits**, not a race; beating him gives gold and Battle Points only, unless a further mechanic is agreed. One rival per region, with the partner that beats yours. The owner is not sure yet and asked when exactly he appears. Claude's proposal: three visits a region, each right after a Big one in a random zone of a stretch: before gym 1, between gyms 4 and 5, between gym 8 and the league
-- [ ] Poké, Great, Ultra and Master Balls: NOT for catching roaming legendaries (the owner said no). The owner likes them as a non-luck version of shinies (2026-12-28): an upgrade on one monster you choose, shown on its row. Placement is being decided on the [iPhone screen grid](https://claude.ai/artifact/8NfeduSmcxXtiU8cXfePgG). First guess: Great +50%, Ultra x2, Master x3, all given back when ascending
+- [x] Decided: no rival (owner, 2026-12-28)
+- [x] Poké, Great, Ultra and Master Balls: a non-luck version of shinies, one for a monster of your choice, all back when you ascend (owner, 2026-12-28)
+- [x] A year for somebody who looks twice a day (owner, 2026-12-28)
 - [ ] The owner likes all new mechanics but wants to change how they work: ask what. Idea: gifts, jobs and Who's That Pokémon also give berries and balls
 - [ ] Switch over: once the owner is happy with the new app on the iPhone, the old address leads to it and the Godot version goes
 - [x] Built 2026-12-28. The owner wants Rust with "an appropriate front-end" and asked for advice (2026-12-28). It must become a **personal app that works offline** (owner, same day). Claude's advice: keep the Rust rules, replace Godot by Svelte and TypeScript, packed with Tauri 2. **It will mostly be played on an iPhone, and there will be no desktop view** (owner, same day), so Claude suggests a Home Screen web app that works offline. The owner said yes to the rebuild

@@ -3,11 +3,15 @@
   import { g, list, live, num, QTYS, refresh, s } from '../lib/state.svelte';
   import { play } from '../lib/sound';
   import { toast } from '../lib/toast';
+  import Ball from '../ui/Ball.svelte';
   import Pic from '../ui/Pic.svelte';
   import Row from '../ui/Row.svelte';
 
   const dps = $derived(live(() => num(g.dps())));
   const ready = $derived(live(() => g.upgrades_ready()));
+  /** The best ball you have, and how many still wait for a monster. */
+  const ball = $derived(live(() => [3, 2, 1, 0].find((k) => g.balls_free(k) > 0) ?? [3, 2, 1, 0].find((k) => g.balls(k) > 0) ?? -1));
+  const waiting = $derived(live(() => [0, 1, 2, 3].reduce((n, k) => n + g.balls_free(k), 0)));
   const party = $derived(live(() => list(g.party())));
   const boost = $derived(live(() => g.party_boost()));
   const team = $derived(live(() => Array.from({ length: g.hero_count() }, (_, i) => g.hero_number(i))));
@@ -71,6 +75,7 @@
     {#each Array(6) as _, k}
       <button class:full={k < party.length} aria-label={k < party.length ? `Take ${g.name_of(g.hero_number(party[k]))} Out` : 'Empty Place In Your Party'} onclick={() => slot(k)}>{#if k < party.length}<Pic n={g.hero_number(party[k])} size={40} />{:else}+{/if}</button>
     {/each}
+    {#if ball >= 0}<button class="balls" aria-label="Balls" onclick={() => (s.window = { kind: 'balls' })}><Ball kind={ball} size={28} />{#if waiting}<em>{waiting}</em>{/if}</button>{/if}
     <button class="best" onclick={best}>Best</button>
   </div>
   <div class="scroll stack" bind:this={scroll}>
@@ -87,6 +92,8 @@
   .slots { gap: 4px; }
   .slots button { flex: 1 1 0; min-width: 0; height: 46px; padding: 0; display: grid; place-items: center; background: #e9d5a4; border-color: #c4a566; color: #94733a; font-size: 20px; }
   .slots .full { background: #fff3cf; border-color: #b8860b; }
+  .slots .balls { flex: 0 0 44px; position: relative; background: #fff3cf; border-color: var(--gold); }
+  .balls em { position: absolute; right: -4px; top: -7px; min-width: 19px; padding: 0 4px; border-radius: 10px; background: #c62f2f; color: #fff; font: 800 13px/19px Nunito, sans-serif; }
   .slots .best { flex: 0 0 56px; background: var(--purple); border-color: #41196b; color: #fff; font-size: 15px; font-weight: 800; }
   .scroll { gap: 5px; }
 </style>

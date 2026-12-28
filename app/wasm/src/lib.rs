@@ -721,6 +721,39 @@ impl Bridge {
     pub fn megas_at_once(&self) -> i32 {
         self.game.megas_at_once() as i32
     }
+    // ----- balls -----
+
+    pub fn ball_kinds(&self) -> i32 {
+        mechanics::BALLS.len() as i32
+    }
+    pub fn ball_name(&self, kind: i32) -> String {
+        mechanics::BALLS.get(kind as usize).map_or(String::new(), |b| b.0.into())
+    }
+    pub fn ball_boost(&self, kind: i32) -> f64 {
+        mechanics::BALLS.get(kind as usize).map_or(1.0, |b| b.2)
+    }
+    /// All you have, and the ones no monster has yet.
+    pub fn balls(&self, kind: i32) -> i32 {
+        if (0..self.ball_kinds()).contains(&kind) { self.game.balls(kind as usize) as i32 } else { 0 }
+    }
+    pub fn balls_free(&self, kind: i32) -> i32 {
+        if (0..self.ball_kinds()).contains(&kind) { self.game.balls_free(kind as usize) as i32 } else { 0 }
+    }
+    /// The ball this trainer gives, or -1.
+    pub fn ball_from(&self, who: i32) -> i32 {
+        mechanics::BALLS.iter().position(|b| b.1 as i32 == who).map_or(-1, |k| k as i32)
+    }
+    /// The ball a monster has, or -1.
+    pub fn hero_ball(&self, i: i32) -> i32 {
+        self.ok_hero(i).map_or(-1, |i| self.game.heroes[i].ball as i32 - 1)
+    }
+    pub fn can_give_ball(&self, i: i32, kind: i32) -> bool {
+        kind >= 0 && self.ok_hero(i).is_some_and(|i| self.game.can_give_ball(i, kind as usize))
+    }
+    pub fn give_ball(&mut self, i: i32, kind: i32) -> bool {
+        kind >= 0 && self.ok_hero(i).is_some_and(|i| self.game.give_ball(i, kind as usize))
+    }
+
     pub fn mega_boost(&self) -> i32 {
         mechanics::MEGA_BOOST as i32
     }

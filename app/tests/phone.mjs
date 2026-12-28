@@ -50,7 +50,7 @@ async function look(name) {
       if (y < 0 || y > h || (box && (y < box.top || y > box.bottom)) || b.className.includes?.('about')) continue;
       const hit = document.elementFromPoint(x, y);
       if (hit && !b.contains(hit) && !hit.contains(b)) out.push(`something lies over "${label}": ${hit.className || hit.tagName}`);
-      if (b.scrollWidth > b.clientWidth + 2 && b.textContent.trim() && !b.querySelector('.cut') && !b.matches('.tag, .gem') && !b.classList.contains('all')) out.push(`"${label}" does not fit its button (${b.scrollWidth} of ${b.clientWidth})`);
+      if (b.scrollWidth > b.clientWidth + 2 && b.textContent.trim() && !b.querySelector('.cut') && !b.matches('.tag, .gem, .balls') && !b.classList.contains('all')) out.push(`"${label}" does not fit its button (${b.scrollWidth} of ${b.clientWidth})`);
     }
     for (const e of (top ?? document).querySelectorAll('span, b, small, p, div')) {
       if (e.childElementCount || !e.textContent.trim()) continue;
@@ -217,6 +217,21 @@ check('Brock is beaten', await state(() => erin.g.has_badge(0, 0)));
 await wait(300);
 await shot('badge');
 
+// ----- balls
+await load(1600);
+await press('Balls');
+await wait(200);
+await shot('w_balls');
+await ask(() => [...document.querySelectorAll('.window .grid button')][0].click());
+await wait(150);
+await shot('w_balls_chosen');
+await press('Give The Ball', '.window');
+check('the ball is with a monster', await state(() => Array.from({ length: erin.g.hero_count() }, (_, i) => erin.g.hero_ball(i)).some((b) => b === 3) && erin.g.balls_free(3) === 0));
+await shot('w_balls_given');
+await press('Close', '.window');
+await ask(() => { const i = Array.from({ length: erin.g.hero_count() }, (_, k) => k).find((k) => erin.g.hero_ball(k) >= 0); document.querySelectorAll('article')[i].scrollIntoView({ block: 'center' }); });
+await shot('ball_on_row');
+
 // ----- the league and the tower
 await load(1600);
 await tab('Gyms');
@@ -239,10 +254,10 @@ await press('Ascend For');
 await wait(200);
 await press('Ascend', '.window .foot');
 await wait(300);
-check('back at the start with points', await state(() => erin.g.zone() === 1 && erin.g.points() > 0 && erin.s.window?.kind === 'partner'));
+check('back at the start with points', await state(() => erin.g.zone() === erin.g.start_zone() && erin.g.points() > 0 && erin.s.window?.kind === 'partner'));
 await press('Pikachu', '.window');
 await load(1600);
-await ask(() => { const d = JSON.parse(erin.g.save_json()); d.bp = 1000; erin.g.load_json(JSON.stringify(d)); for (let k = 0; k < 10; k++) erin.g.buy_item(3, 1); erin.refresh(); });
+await ask(() => { const d = JSON.parse(erin.g.save_json()); d.bp = 1000; d.items[3] = 0; d.skipped = 0; erin.g.load_json(JSON.stringify(d)); for (let k = 0; k < 10; k++) erin.g.buy_item(3, 1); erin.refresh(); });
 await tab('Ascend');
 await ask(() => [...document.querySelectorAll('.item')][3].scrollIntoView({ block: 'center' }));
 await shot('max_repel');

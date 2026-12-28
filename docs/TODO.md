@@ -84,13 +84,14 @@ Last updated: 2026-12-28. Claude shows this list at the end of each finished tas
 
 ## Later (owner asked to be reminded)
 - [ ] Decide: how should the new mechanics change? (the owner likes them all, but wants to change how they work)
-- [ ] Decide: who should the year be for? Now: somebody who drops in every four hours takes about a year (365 days on average), twice a day 955, never away 196
-- [ ] The rival: surprise visits for gold and points (decided 2026-12-28). Decide: when he appears, and any extra mechanics
-- [ ] Balls: an upgrade on one monster you choose (the owner likes it, 2026-12-28). Decide: where the ball goes on the row
+- [x] A year for somebody who looks twice a day: 338 to 387 days, depending on luck (2026-12-28)
+- [x] Decided: no rival (2026-12-28)
+- [x] Balls from gyms and Champions for one monster each, back when you ascend (2026-12-28)
+- [x] Messages have a place of their own and cover nothing (2026-12-28)
 - [ ] Say what to move on the iPhone screen, also on the grid: https://claude.ai/artifact/8NfeduSmcxXtiU8cXfePgG
 - [ ] Try the new app on the iPhone: https://kkdng.github.io/Erins-First-Incremental/app/ , and say what to change
 - [ ] Decide: when does the new app replace the old game?
-- [ ] Last balance pass: the last leagues are long walls (up to 25 days for the four-hour player), and the numbers are close to the limit
+- [ ] Last balance pass, once all features are in
 - [ ] Later: pictures and music
 
 ## Pictures to add (owner)

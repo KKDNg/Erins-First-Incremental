@@ -202,6 +202,21 @@ fn trainer_targets(g: &Game, d: &Data, r: usize, who: usize) -> Targets {
     (who..=last).flat_map(|w| d.regions[r].trainers[w].team.iter().map(|m| (m.0 as usize - 1, 1.0))).collect()
 }
 
+/// The best free balls go to the strongest monsters. They stay until ascending, so not before the journey has come far.
+fn give_balls(g: &mut Game) {
+    if g.busy() || g.highest * 2 < g.best_ever {
+        return;
+    }
+    for kind in (0..BALLS.len()).rev() {
+        while g.balls_free(kind) > 0 {
+            let best = (1..g.heroes.len()).filter(|&i| g.heroes[i].ball == 0).max_by(|&a, &b| g.heroes[a].raw().total_cmp(&g.heroes[b].raw()));
+            if !best.is_some_and(|i| g.give_ball(i, kind)) {
+                break;
+            }
+        }
+    }
+}
+
 /// Put the monsters that do most against these creatures in the party.
 fn pick_party(g: &mut Game, d: &Data, t: &Targets) {
     if g.busy() || g.heroes.len() < 2 {
@@ -577,6 +592,7 @@ impl Run {
         let aims = targets(&self.game, d, true);
         let here = targets(&self.game, d, false);
         pick_party(&mut self.game, d, &here);
+        give_balls(&mut self.game);
         loop {
             self.buy_trainer_boosts();
             let g = &self.game;
