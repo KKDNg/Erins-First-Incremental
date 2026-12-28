@@ -90,3 +90,19 @@ Without it the game still runs, with drawn placeholders and letters in place of 
     cd rust && cargo run --release --example tune            # find the HP again so the journey takes a year (once, at the end: see HANDOVER)
     cd rust && cargo run --release --example year            # when each region is reached and beaten
     cd godot && godot --path . --resolution 720x1280 --script res://tests/screenshots.gd -- /tmp   # screenshots
+
+## The iPhone app (`app/`)
+
+Needs Node 22, Python with Pillow, Rust with `rustup target add wasm32-unknown-unknown`, and `cargo install wasm-bindgen-cli --version 0.2.131 --locked`.
+
+```sh
+python3 tools/app_pics.py    # pictures and sounds, after changing images/
+sh app/build-wasm.sh         # the rules, after changing rust/ or app/wasm/
+cd app && npm ci
+npm run dev                  # try it while changing it
+npm run check                # find mistakes
+npx vite build               # the finished app in app/dist
+node tests/phone.mjs dist /tmp/phone 393 852
+```
+
+GitHub does all of this after every push and publishes it under `/app/`.

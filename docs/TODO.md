@@ -77,14 +77,16 @@ Last updated: 2026-12-28. Claude shows this list at the end of each finished tas
 - [x] Who's That Pokémon only asks about ones you have met: checked, now with a test (2026-12-28)
 - [x] Type skills and Max Elixir removed (2026-12-28)
 - [x] Gyms can be won again once per ascension (2026-12-28)
+- [x] The screens rebuilt as an iPhone app that works offline, on a test address (2026-12-28)
 
 ## Later (owner asked to be reminded)
 - [ ] Decide: how should the new mechanics change? (the owner likes them all, but wants to change how they work)
 - [ ] Decide: who should the year be for? Now: somebody who drops in every four hours takes about a year (365 days on average), twice a day 955, never away 196
 - [ ] The rival: surprise visits for gold and points (decided 2026-12-28). Decide: when he appears, and any extra mechanics
 - [ ] Balls: an upgrade on one monster you choose (the owner likes it, 2026-12-28). Decide: where the ball goes on the row
-- [ ] Arrange the iPhone screen on the grid: https://claude.ai/artifact/8NfeduSmcxXtiU8cXfePgG
-- [ ] Decide: rebuild the screens in Svelte, as an app for iPhone that works offline?
+- [ ] Say what to move on the iPhone screen, also on the grid: https://claude.ai/artifact/8NfeduSmcxXtiU8cXfePgG
+- [ ] Try the new app on the iPhone: https://kkdng.github.io/Erins-First-Incremental/app/ , and say what to change
+- [ ] Decide: when does the new app replace the old game?
 - [ ] Last balance pass: the last leagues are long walls (up to 25 days for the four-hour player), and the numbers are close to the limit
 - [ ] Later: pictures and music
 
@@ -92,6 +94,6 @@ Last updated: 2026-12-28. Claude shows this list at the end of each finished tas
 - [ ] Optional, see images/NAMES.md: balls, berries, key items and held items (images/items), Z-Crystals and trophies (images/badges), the Trainer (images/other). The Elite Four's ribbons are not needed
 
 ## Known issues to fix at some point
-- [ ] Test on a real phone
+- [ ] The new app is only tested in Chrome that acts like an iPhone, not on a real one
 - [ ] Move off godot-rust 0.5.0 once a newer version builds for the web
 - [ ] The game data spreadsheet still describes the old rules (types as monsters)
