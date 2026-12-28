@@ -219,6 +219,8 @@ await shot('badge');
 
 // ----- balls
 await load(1600);
+await ask(() => { const d = JSON.parse(erin.g.save_json()); d.heroes.forEach((h) => delete h.ball); erin.g.load_json(JSON.stringify(d)); erin.refresh(); });
+check('the balls are free', await state(() => [0, 1, 2, 3].every((k) => erin.g.balls_free(k) === 1)));
 await press('Balls');
 await wait(200);
 await shot('w_balls');

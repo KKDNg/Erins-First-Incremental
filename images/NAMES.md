@@ -184,4 +184,4 @@ Also in `images/items`: `Figy Berry.png`, `Iapapa Berry.png`, `Wiki Berry.png`, 
 
 ## Balls
 
-`Poke Ball.png`, `Great Ball.png`, `Ultra Ball.png` and `Master Ball.png`, also in `images/items`. The first three are for an idea that is not in the game yet. `Master Ball.png` is the symbol that counts how often a shiny was found. Without it the game draws a plain purple ball.
+`Poke Ball.png`, `Great Ball.png`, `Ultra Ball.png` and `Master Ball.png`, also in `images/items`. They are the balls you give to your monsters; without a picture the game draws a coloured one. `Master Ball.png` is also the symbol that counts how often a shiny was found. Without it the game draws a plain purple ball.
