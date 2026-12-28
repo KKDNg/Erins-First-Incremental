@@ -55,13 +55,12 @@ pct = lambda x: round(x, 4)
 region = lambda n: next(r["name"] for r in reversed(d["regions"]) if n >= r["first"])
 
 rules = [
-    ["Zones", "Wins to clear a zone", c("KILLS_NEEDED"), "wins", "How many creatures you beat to open the next zone"],
+    ["Zones", "Wins to clear a zone", c("KILLS_NEEDED"), "wins", "How many creatures you beat to open the next zone; zones 1 to 9 take only as many as their number"],
     ["Zones", "Zones per creature", c("PER"), "zones", "The last of them has the Big one"],
     ["Zones", "Time to beat a Big one", c("BOSS_TIME"), "seconds", ""],
     ["Zones", "HP of a Big one", c("BOSS_HP"), "times", "Compared with a normal one in the same zone"],
     ["Zones", "HP of a Big legendary", c("LEGENDARY_HP"), "times", "On top of the line above"],
-    ["Zones", "Tired Big ones", c("TIRED"), "HP an hour", "What a Big one loses for every hour it stands in your way"],
-    ["Zones", "Tired at most", c("TIRED_MOST"), "of its HP", ""],
+    ["Zones", "Tired walls", c("TIRED"), "of its HP an hour", "What a Big one, or a region's gym leaders and Elite Four, loses while it stands in your way"],
     ["Damage", "Your own damage", c("BASE_DPS"), "damage a second", "Before you have any monsters"],
     ["Damage", "Price of the next level", c("COST_GROWTH"), "times", "Every level costs 7% more than the one before"],
     ["Damage", "Damage doubles every", c("DOUBLE"), "levels", "Of that monster"],
@@ -97,7 +96,7 @@ rules = [
     ["Battle Points", "Each unspent point", c("BP_HELD"), "more damage", ""],
     ["Roaming legendaries", "From zone", c("ROAM_ZONE"), "zone", ""],
     ["Roaming legendaries", "Time to beat one", c("ROAM_TIME"), "seconds", "If it gets away it stays hurt"],
-    ["Roaming legendaries", "Shortest wait for the next", c("ROAM_WAIT"), "seconds", "At most twice that"],
+    ["Roaming legendaries", "Shortest wait for the next", c("ROAM_WAIT"), "seconds", "At most twice that; three wait for you"],
     ["Gifts", "From zone", c("GIFT_ZONE"), "zone", ""],
     ["Gifts", "Shortest wait", c("GIFT_WAIT"), "seconds", "At most twice that; three wait for you"],
     ["Gifts", "Nugget", c("NUGGET"), "seconds of gold", ""],
@@ -115,8 +114,14 @@ rules = [
     ["Pokérus", "Boost", c("VIRUS_BOOST"), "times", "1 win in 21,845 gives it to a party member"],
 ]
 # From `cargo run --release --example spread -- 1 60 240 720 1440` and the tuner; measure again after a retune
-journey = [["Perfect play, all day and night", 1, 6, 20, 41, 93, 127, 179, 250, 364], ["15 minutes, then an hour away", 3, 8, 24, 59, 134, 163, 269, 339, 558], ["15 minutes, then 4 hours away", 8, 17, 54, 129, 306, 367, 571, 666, 1092],
-           ["15 minutes, twice a day", 19, 50, 158, 313, 686, 958, 1324, 1896, 2370], ["15 minutes, once a day", 39, 83, 225, 411, 985, 1357, 1738, 2595, 3156]]
+# From `--example spread -- 4 0 60 240 720 1440`, the average
+journey = [
+    ["Perfect play, all day and night", 1, 6, 20, 42, 104, 134, 201, 265, 384],
+    ["15 minutes, then an hour away", 2, 9, 32, 67, 141, 204, 252, 405, 500],
+    ["15 minutes, then 4 hours away", 7, 21, 61, 131, 289, 410, 513, 762, 941],
+    ["15 minutes, twice a day", 17, 51, 146, 290, 602, 922, 1055, 1712, 1949],
+    ["15 minutes, once a day", 46, 96, 242, 477, 975, 1403, 1701, 2653, 3151],
+]
 
 ws = wb.active
 ws.title = "Start Here"
